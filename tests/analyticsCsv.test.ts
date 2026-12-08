@@ -144,10 +144,9 @@ describe('CheckR Analytics & CSV Service', () => {
       now: new Date(2026, 8, 7, 8, 10, 0),
     });
     // Dave unmarked -> becomes Absent at close
-    await service.closeClassSession(
-      monSession.id,
-      new Date(2026, 8, 7, 8, 50, 0),
-    );
+    await service.closeClassSession(monSession.id, {
+      now: new Date(2026, 8, 7, 8, 50, 0),
+    });
 
     // Week 1: Tue 2026-09-08 (Open session -> 2 unmarked excluded from rate)
     const tueSession = await service.openClassSession({
@@ -192,7 +191,9 @@ describe('CheckR Analytics & CSV Service', () => {
       scheduledStartTime: '08:00',
       now: new Date(2026, 7, 31, 8, 0, 0),
     });
-    await service.closeClassSession(augSession.id, new Date(2026, 7, 31, 8, 30, 0));
+    await service.closeClassSession(augSession.id, {
+      now: new Date(2026, 7, 31, 8, 30, 0),
+    });
 
     const otherSession = await service.openClassSession({
       sectionId: sectionB.id,
@@ -366,10 +367,9 @@ describe('CheckR Analytics & CSV Service', () => {
     expect(openAnalytics.studentSummaries[0].student.active).toBe(false);
 
     // Close session leaving Ana's Errand pass Unreturned
-    await service.closeClassSession(
-      session.id,
-      new Date(2026, 8, 7, 8, 50, 0),
-    );
+    await service.closeClassSession(session.id, {
+      now: new Date(2026, 8, 7, 8, 50, 0),
+    });
     const closedAnalytics = await service.getSectionAnalytics({
       sectionId: section.id,
       period: { kind: 'week', referenceDate: '2026-09-07' },
@@ -436,10 +436,9 @@ describe('CheckR Analytics & CSV Service', () => {
       now: new Date(2026, 8, 7, 8, 10, 30),
     });
     // s3 Unmarked -> becomes Absent on close at 08:45:05
-    await service.closeClassSession(
-      session1.id,
-      new Date(2026, 8, 7, 8, 45, 5),
-    );
+    await service.closeClassSession(session1.id, {
+      now: new Date(2026, 8, 7, 8, 45, 5),
+    });
 
     // Open session2 on 2026-09-08 with s1 Present and s2/s3 Unmarked
     const session2 = await service.openClassSession({
@@ -668,10 +667,9 @@ describe('CheckR Analytics & CSV Service', () => {
       entryMethod: 'manual',
     });
 
-    await service.closeClassSession(
-      session.id,
-      new Date(2026, 8, 10, 8, 45, 0),
-    );
+    await service.closeClassSession(session.id, {
+      now: new Date(2026, 8, 10, 8, 45, 0),
+    });
 
     // 1. Hall Pass Log (non-anonymized, single-session scope)
     const hpLog = await service.exportAnalyticsCsv({
@@ -697,7 +695,6 @@ describe('CheckR Analytics & CSV Service', () => {
       'Overdue',
       'Hall Pass Status',
       'Entry Method',
-      'Return Entry Method',
     ]);
     expect(hpRows[1]).toEqual([
       '2026-09-10',
@@ -711,7 +708,6 @@ describe('CheckR Analytics & CSV Service', () => {
       '2nd floor',
       'Yes',
       'Returned',
-      'qr',
       'qr',
     ]);
     expect(hpRows[2]).toEqual([
@@ -727,7 +723,6 @@ describe('CheckR Analytics & CSV Service', () => {
       'No',
       'Unreturned',
       'manual',
-      '',
     ]);
 
     // 2. Class Session Summary (month scope)

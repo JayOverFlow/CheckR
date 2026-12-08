@@ -8,6 +8,8 @@ import type {
 } from '../db/types.ts';
 import { SCAN_CODE_REGEX } from './scanCode.ts';
 import { classifyArrivalStatus } from './sessions.ts';
+import { toTimestampDate } from '../utils/time.ts';
+import { normalizeOptionalText } from '../utils/text.ts';
 
 export const SCAN_COOLDOWN_MS = 3_000;
 export const EARLY_RETURN_GUARD_SECONDS = 30;
@@ -152,20 +154,6 @@ type UndoEntry =
       previousPass: HallPass;
     };
 
-function toTimestampDate(now?: Date | string): Date {
-  if (now === undefined) return new Date();
-  const date = now instanceof Date ? now : new Date(now);
-  if (Number.isNaN(date.getTime())) {
-    throw new Error(`Invalid timestamp: ${String(now)}`);
-  }
-  return date;
-}
-
-function normalizeOptionalNote(value?: string): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : undefined;
-}
-
 export function createScannerService(db: CheckRDatabase) {
   let lastUnrecognizedAtMs: number | null = null;
   const studentCooldowns = new Map<string, number>();
@@ -257,6 +245,9 @@ export function createScannerService(db: CheckRDatabase) {
 
       if (!session) {
         throw new Error('Class Session not found.');
+      }
+      if (session.status === 'Closed') {
+        throw new Error('Class Session is Closed.');
       }
 
       if (!student) {
@@ -443,7 +434,7 @@ export function createScannerService(db: CheckRDatabase) {
       input: ConfirmHallPassDepartureInput,
     ): Promise<ConfirmHallPassDepartureResult> {
       const timeOutIso = toTimestampDate(input.timeOut).toISOString();
-      const reasonNote = normalizeOptionalNote(input.reasonNote);
+      const reasonNote = normalizeOptionalText(input.reasonNote);
 
       return runAtomicWrite(
         db,

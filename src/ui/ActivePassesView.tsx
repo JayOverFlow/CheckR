@@ -22,6 +22,7 @@ import type {
   HallPassView,
   SessionRosterEntry,
 } from '../service/index.ts';
+import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import {
   formatElapsed,
   formatTime12h,
@@ -30,6 +31,7 @@ import {
 import { HallPassEditDialog } from './HallPassEditDialog.tsx';
 import { ManualAttendanceDialog } from './ManualAttendanceDialog.tsx';
 import {
+  buildManualPassReasonPrompt,
   PassReasonDialog,
   type PassReasonPromptData,
 } from './PassReasonDialog.tsx';
@@ -122,22 +124,23 @@ export function ActivePassesView({
     [roster],
   );
 
-  const thresholdMs = (activeSession?.overdueThresholdMinutes ?? 10) * 60_000;
+  const overdueThresholdMinutes = activeSession?.overdueThresholdMinutes ?? 10;
 
   const liveActivePasses = useMemo(() => {
     return activePasses.map((entry) => {
-      const elapsedMs = Math.max(
-        0,
-        nowTick - new Date(entry.hallPass.timeOut).getTime(),
+      const timing = evaluateHallPassTiming(
+        entry.hallPass,
+        overdueThresholdMinutes,
+        nowTick,
       );
       return {
         ...entry,
-        elapsedMs,
-        elapsedSeconds: Math.floor(elapsedMs / 1000),
-        isOverdue: elapsedMs > thresholdMs,
+        elapsedMs: timing.elapsedMs,
+        elapsedSeconds: timing.elapsedSeconds,
+        isOverdue: timing.isOverdue,
       };
     });
-  }, [activePasses, nowTick, thresholdMs]);
+  }, [activePasses, nowTick, overdueThresholdMinutes]);
 
   const overdueCount = useMemo(
     () => liveActivePasses.filter((p) => p.isOverdue).length,
@@ -214,26 +217,10 @@ export function ActivePassesView({
 
   function handleStartManualPass(student: Student) {
     if (!activeSession) return;
-    const nowIso = new Date().toISOString();
-    const rosterEntry = roster.find((e) => e.student.id === student.id);
-    const existing = rosterEntry?.attendanceRecord ?? null;
-    const needsAutoAttendance = !existing || existing.status === 'Absent';
-    const autoAttendanceStatus = needsAutoAttendance
-      ? service.classifyArrivalStatus(activeSession, nowIso)
-      : null;
-    const activeRestroomCount = activePasses.filter(
-      (p) => p.hallPass.reason === 'Restroom',
-    ).length;
-
     setPassPromptError(null);
-    setPassPrompt({
-      student,
-      timeOut: nowIso,
-      activeRestroomCount,
-      needsAutoAttendance,
-      autoAttendanceStatus,
-      entryMethod: 'manual',
-    });
+    setPassPrompt(
+      buildManualPassReasonPrompt(student, activeSession, roster, activePasses),
+    );
   }
 
   async function handleConfirmPassReason(

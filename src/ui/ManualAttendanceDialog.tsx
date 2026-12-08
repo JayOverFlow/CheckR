@@ -13,7 +13,9 @@ import type {
   HallPassView,
   ScanMode,
 } from '../service/index.ts';
+import { compareStudentsByName } from '../service/roster.ts';
 import type { SessionRosterEntry } from '../service/sessions.ts';
+import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import { formatElapsed, formatTime12h } from '../utils/time.ts';
 import {
   ATTENDANCE_STATUSES,
@@ -109,15 +111,7 @@ export function ManualAttendanceDialog({
         if (aUnmarked !== bUnmarked) return aUnmarked ? -1 : 1;
       }
 
-      const lastCmp = a.student.lastName.localeCompare(
-        b.student.lastName,
-        undefined,
-        { sensitivity: 'base' },
-      );
-      if (lastCmp !== 0) return lastCmp;
-      return a.student.firstName.localeCompare(b.student.firstName, undefined, {
-        sensitivity: 'base',
-      });
+      return compareStudentsByName(a.student, b.student);
     });
 
     if (!q) return sorted;
@@ -177,8 +171,6 @@ export function ManualAttendanceDialog({
       setSavingStudentId(null);
     }
   }
-
-  const thresholdMs = classSession.overdueThresholdMinutes * 60_000;
 
   return (
     <dialog
@@ -246,7 +238,7 @@ export function ManualAttendanceDialog({
           {!isHallPassMode && (
             <input
               type="text"
-              aria-label="Optional note for next mark"
+              aria-label="Optional Attendance Record note"
               value={noteInput}
               onChange={(e) => setNoteInput(e.target.value)}
               placeholder="Optional note (applies to next tap)..."
@@ -268,13 +260,14 @@ export function ManualAttendanceDialog({
                 : undefined;
 
               if (isHallPassMode) {
-                const elapsedMs = activePass
-                  ? Math.max(
-                      0,
-                      nowTick - new Date(activePass.hallPass.timeOut).getTime(),
+                const timing = activePass
+                  ? evaluateHallPassTiming(
+                      activePass.hallPass,
+                      classSession.overdueThresholdMinutes,
+                      nowTick,
                     )
-                  : 0;
-                const isOverdue = activePass ? elapsedMs > thresholdMs : false;
+                  : null;
+                const isOverdue = timing?.isOverdue ?? false;
 
                 return (
                   <li
@@ -300,10 +293,10 @@ export function ManualAttendanceDialog({
                         <span className="scan-code rounded bg-[var(--surface-subtle)] px-1.5 py-0.5">
                           {student.scanCode}
                         </span>
-                        {activePass ? (
+                        {activePass && timing ? (
                           <span className="tabular font-semibold text-[var(--hallpass-ink)]">
                             {activePass.hallPass.reason} ·{' '}
-                            {formatElapsed(Math.floor(elapsedMs / 1000))}
+                            {formatElapsed(timing.elapsedSeconds)}
                           </span>
                         ) : attendanceRecord ? (
                           <span>{attendanceRecord.status}</span>

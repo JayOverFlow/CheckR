@@ -20,6 +20,7 @@ import {
 import { unlockScanAudio } from '../adapters/audio.ts';
 import type { ClassSession, Section, Student } from '../db/types.ts';
 import type { CheckRService } from '../service/index.ts';
+import { getErrorMessage } from '../utils/errors.ts';
 import {
   formatDateIso,
   formatTime12h,
@@ -27,7 +28,6 @@ import {
   parseLocalDateTime,
 } from '../utils/time.ts';
 import { BulkImportDialog } from './BulkImportDialog.tsx';
-import { getBottomSheetProps } from './bottomSheet.ts';
 import { useModalDialog } from './useModalDialog.ts';
 
 interface SectionsViewProps {
@@ -39,13 +39,6 @@ interface SectionsViewProps {
   onOpenSessionScanner: (classSessionId: string) => void;
   onOpenSessionRoster: (classSessionId: string) => void;
   onPrintReplacementCard?: (sectionId: string, studentId: string) => void;
-}
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
-  return 'Could not save changes to local device storage.';
 }
 
 export function SectionsView({
@@ -103,8 +96,14 @@ export function SectionsView({
 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const sessionDialogRef = useRef<HTMLDialogElement | null>(null);
-  const pointerDownOutsideRef = useRef(false);
   const sessionTitleId = useId();
+
+  useModalDialog(
+    dialogRef,
+    editingStudent !== null,
+    closeEditStudent,
+    true,
+  );
 
   useModalDialog(
     sessionDialogRef,
@@ -133,18 +132,6 @@ export function SectionsView({
     [service, activeSectionId],
     [] as ClassSession[],
   );
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (editingStudent) {
-      if (!dialog.open) {
-        dialog.showModal();
-      }
-    } else if (dialog.open) {
-      dialog.close();
-    }
-  }, [editingStudent]);
 
   useEffect(() => {
     setRenamingSection(false);
@@ -277,7 +264,7 @@ export function SectionsView({
 
   async function handleStartOpenSession() {
     setErrorBanner(null);
-    const settings = await service.getAppSettings();
+    const settings = await service.getSettings();
     const now = new Date();
     setSessionDate(formatDateIso(now));
     setSessionStartTime(formatTime24h(now).slice(0, 5));
@@ -747,7 +734,14 @@ export function SectionsView({
         ref={dialogRef}
         className="bottom-sheet"
         aria-label="Edit Student"
-        {...getBottomSheetProps(dialogRef, pointerDownOutsideRef, closeEditStudent)}
+        {...({ closedby: 'any' } as Record<string, string>)}
+        onCancel={(e) => {
+          e.preventDefault();
+          closeEditStudent();
+        }}
+        onClose={() => {
+          if (editingStudent) closeEditStudent();
+        }}
       >
         {editingStudent && (
           <div className="space-y-4">

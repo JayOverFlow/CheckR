@@ -593,7 +593,7 @@ describe('CheckR Hall Pass Service', () => {
       entryMethod: 'manual',
     });
 
-    const openForClose = await service.getOpenHallPassesForClose(session.id);
+    const openForClose = await service.listActiveHallPasses(session.id);
     expect(openForClose.map((p) => p.hallPass.id)).toEqual([
       p1.hallPass.id,
       p2.hallPass.id,
@@ -601,9 +601,12 @@ describe('CheckR Hall Pass Service', () => {
 
     const closeAt = new Date(2026, 8, 1, 9, 0, 0);
     vi.setSystemTime(closeAt);
-    const closed = await service.closeClassSession(session.id, closeAt, {
-      [p1.hallPass.id]: 'returnNow',
-      [p2.hallPass.id]: 'unreturned',
+    const closed = await service.closeClassSession(session.id, {
+      now: closeAt,
+      passResolutions: {
+        [p1.hallPass.id]: 'returnNow',
+        [p2.hallPass.id]: 'unreturned',
+      },
     });
     expect(closed.status).toBe('Closed');
     expect(closed.closedAt).toBe(closeAt.toISOString());
@@ -660,9 +663,12 @@ describe('CheckR Hall Pass Service', () => {
     });
 
     const closeAt = new Date(2026, 8, 1, 9, 0, 0);
-    await service.closeClassSession(session.id, closeAt, {
-      [p1.hallPass.id]: 'unreturned',
-      [p2.hallPass.id]: 'unreturned',
+    await service.closeClassSession(session.id, {
+      now: closeAt,
+      passResolutions: {
+        [p1.hallPass.id]: 'unreturned',
+        [p2.hallPass.id]: 'unreturned',
+      },
     });
 
     // Post-close edit: fill forgotten timeBack on p1 -> transitions Unreturned -> Returned

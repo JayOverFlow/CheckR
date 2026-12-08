@@ -238,7 +238,7 @@ export function SessionRosterView({
   async function handleOpenCloseDialog() {
     if (!activeSession) return;
     setErrorBanner(null);
-    const openPasses = await service.getOpenHallPassesForClose(activeSession.id);
+    const openPasses = await service.listActiveHallPasses(activeSession.id);
     const initialResolutions: Record<string, HallPassCloseResolution> = {};
     for (const entry of openPasses) {
       initialResolutions[entry.hallPass.id] = 'unreturned';
@@ -253,11 +253,7 @@ export function SessionRosterView({
     setErrorBanner(null);
     setClosingSession(true);
     try {
-      await service.closeClassSession(
-        activeSession.id,
-        undefined,
-        passResolutions,
-      );
+      await service.closeClassSession(activeSession.id, { passResolutions });
       setConfirmCloseOpen(false);
       setOpenPassesForClose([]);
     } catch (err) {
@@ -606,21 +602,23 @@ export function SessionRosterView({
 
       {/* Sticky Bottom Thumb Action Bar */}
       <div className="var-b-sticky-foot">
-        <button
-          type="button"
-          onClick={() => {
-            unlockScanAudio();
-            onOpenScanner();
-          }}
-          className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)]"
-        >
-          <ScanLine className="h-4 w-4" />
-          Scan Attendance
-        </button>
+        {activeSession.status === 'Open' && (
+          <button
+            type="button"
+            onClick={() => {
+              unlockScanAudio();
+              onOpenScanner();
+            }}
+            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)]"
+          >
+            <ScanLine className="h-4 w-4" />
+            Scan Attendance
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setManualOpen(true)}
-          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] px-4 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
+          className={`inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] px-4 text-sm font-semibold text-[var(--ink)] hover:bg-[var(--surface-subtle)]${activeSession.status === 'Closed' ? ' flex-1' : ''}`}
         >
           <Search className="h-4 w-4" />
           Manual

@@ -1,5 +1,6 @@
 import { runAtomicWrite, type CheckRDatabase } from '../db/database.ts';
 import type { Section, Student } from '../db/types.ts';
+import { normalizeOptionalText } from '../utils/text.ts';
 import { collectAllScanCodes, generateUniqueScanCode } from './scanCode.ts';
 
 function normalizeRequiredText(value: string, label: string): string {
@@ -8,11 +9,6 @@ function normalizeRequiredText(value: string, label: string): string {
     throw new Error(`${label} is required.`);
   }
   return trimmed;
-}
-
-function normalizeOptionalText(value?: string): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : undefined;
 }
 
 export function compareStudentsByName(a: Student, b: Student): number {

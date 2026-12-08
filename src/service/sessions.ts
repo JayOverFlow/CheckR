@@ -1,7 +1,6 @@
 import { runAtomicWrite, type CheckRDatabase } from '../db/database.ts';
 import {
   DEFAULT_APP_SETTINGS,
-  type AppSettings,
   type AttendanceRecord,
   type AttendanceStatus,
   type ClassSession,
@@ -12,7 +11,13 @@ import {
   type PassReason,
   type Student,
 } from '../db/types.ts';
-import { parseLocalDateTime } from '../utils/time.ts';
+import { evaluateHallPassTiming } from '../utils/hallPass.ts';
+import { normalizeOptionalText } from '../utils/text.ts';
+import {
+  parseLocalDateTime,
+  toIsoTimestamp,
+  toNowMs,
+} from '../utils/time.ts';
 import { compareStudentsByName } from './roster.ts';
 
 export interface SessionRosterEntry {
@@ -62,20 +67,6 @@ export interface OpenClassSessionInput {
   now?: Date | string;
 }
 
-function toIsoTimestamp(now?: Date | string): string {
-  if (now === undefined) return new Date().toISOString();
-  const date = now instanceof Date ? now : new Date(now);
-  if (Number.isNaN(date.getTime())) {
-    throw new Error(`Invalid timestamp: ${String(now)}`);
-  }
-  return date.toISOString();
-}
-
-function normalizeOptionalLabel(value?: string): string | undefined {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : undefined;
-}
-
 function validateNonNegativeMinutes(value: number, fieldName: string): number {
   if (!Number.isFinite(value) || value < 0) {
     throw new Error(`${fieldName} must be 0 or greater.`);
@@ -110,26 +101,18 @@ function toHallPassView(
   student: Student,
   nowMs: number,
 ): HallPassView {
-  const thresholdMs = session.overdueThresholdMinutes * 60_000;
-  const timeOutMs = new Date(hallPass.timeOut).getTime();
-
-  let elapsedMs = 0;
-  let isOverdue = false;
-
-  if (hallPass.status === 'Active') {
-    elapsedMs = Math.max(0, nowMs - timeOutMs);
-    isOverdue = elapsedMs > thresholdMs;
-  } else if (hallPass.status === 'Returned' && hallPass.timeBack) {
-    elapsedMs = Math.max(0, new Date(hallPass.timeBack).getTime() - timeOutMs);
-    isOverdue = elapsedMs > thresholdMs;
-  }
+  const timing = evaluateHallPassTiming(
+    hallPass,
+    session.overdueThresholdMinutes,
+    nowMs,
+  );
 
   return {
     hallPass,
     student,
-    elapsedMs,
-    elapsedSeconds: Math.floor(elapsedMs / 1000),
-    isOverdue,
+    elapsedMs: timing.elapsedMs,
+    elapsedSeconds: timing.elapsedSeconds,
+    isOverdue: timing.isOverdue,
   };
 }
 
@@ -140,7 +123,7 @@ async function hydrateHallPassViews(
   now?: Date | string,
 ): Promise<HallPassView[]> {
   if (passes.length === 0) return [];
-  const nowMs = new Date(toIsoTimestamp(now)).getTime();
+  const nowMs = toNowMs(now);
   const studentIds = Array.from(new Set(passes.map((p) => p.studentId)));
   const students = await db.students.bulkGet(studentIds);
   const studentById = new Map<string, Student>();
@@ -160,16 +143,11 @@ export function createSessionsService(db: CheckRDatabase) {
   return {
     classifyArrivalStatus,
 
-    async getAppSettings(): Promise<AppSettings> {
-      const stored = await db.settings.get('app');
-      return stored ? { ...DEFAULT_APP_SETTINGS, ...stored } : DEFAULT_APP_SETTINGS;
-    },
-
     async openClassSession(input: OpenClassSessionInput): Promise<ClassSession> {
       parseLocalDateTime(input.date, input.scheduledStartTime);
       const date = input.date.trim();
       const scheduledStartTime = input.scheduledStartTime.trim();
-      const label = normalizeOptionalLabel(input.label);
+      const label = normalizeOptionalText(input.label);
       const openedAt = toIsoTimestamp(input.now);
 
       return runAtomicWrite(
@@ -319,7 +297,7 @@ export function createSessionsService(db: CheckRDatabase) {
 
           const nextNote =
             input.note !== undefined
-              ? normalizeOptionalLabel(input.note)
+              ? normalizeOptionalText(input.note)
               : existing?.note;
 
           if (existing) {
@@ -354,25 +332,12 @@ export function createSessionsService(db: CheckRDatabase) {
       );
     },
 
-    async getOpenHallPassesForClose(
-      classSessionId: string,
-      now?: Date | string,
-    ): Promise<HallPassView[]> {
-      return this.listActiveHallPasses(classSessionId, now);
-    },
-
     async closeClassSession(
       classSessionId: string,
-      nowOrOptions?: Date | string | CloseClassSessionOptions,
-      passResolutionsArg?: Record<string, HallPassCloseResolution>,
+      options?: CloseClassSessionOptions,
     ): Promise<ClassSession> {
-      const isDateOrString =
-        nowOrOptions instanceof Date || typeof nowOrOptions === 'string';
-      const nowInput = isDateOrString ? nowOrOptions : nowOrOptions?.now;
-      const passResolutions =
-        passResolutionsArg ??
-        (isDateOrString ? undefined : nowOrOptions?.passResolutions);
-      const closedAt = toIsoTimestamp(nowInput);
+      const closedAt = toIsoTimestamp(options?.now);
+      const passResolutions = options?.passResolutions;
 
       return runAtomicWrite(
         db,
@@ -514,7 +479,7 @@ export function createSessionsService(db: CheckRDatabase) {
         };
 
         if (patch.reasonNote !== undefined) {
-          const normalizedNote = normalizeOptionalLabel(patch.reasonNote);
+          const normalizedNote = normalizeOptionalText(patch.reasonNote);
           if (normalizedNote !== undefined) {
             next.reasonNote = normalizedNote;
           } else {

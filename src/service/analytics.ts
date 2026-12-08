@@ -10,10 +10,12 @@ import {
   type Section,
   type Student,
 } from '../db/types.ts';
+import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import {
   formatDateIso,
   formatTime24h,
   parseLocalDateTime,
+  toNowMs,
 } from '../utils/time.ts';
 import { compareStudentsByName } from './roster.ts';
 
@@ -166,15 +168,6 @@ function formatShortDate(date: Date): string {
   return `${SHORT_MONTH_NAMES[date.getMonth()]} ${date.getDate()}`;
 }
 
-function toNowMs(now?: Date | string): number {
-  if (now === undefined) return Date.now();
-  const parsed = now instanceof Date ? now : new Date(now);
-  if (Number.isNaN(parsed.getTime())) {
-    throw new Error(`Invalid timestamp: ${String(now)}`);
-  }
-  return parsed.getTime();
-}
-
 export function computeAttendanceRate(
   presentCount: number,
   lateCount: number,
@@ -208,37 +201,6 @@ function slugifySegment(value: string, fallback = 'item'): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
   return slug || fallback;
-}
-
-function evaluateHallPassMetrics(
-  pass: HallPass,
-  session: ClassSession,
-  nowMs: number,
-): { durationMs: number | null; durationMinutes: number | null; isOverdue: boolean } {
-  const thresholdMs = session.overdueThresholdMinutes * 60_000;
-  const timeOutMs = new Date(pass.timeOut).getTime();
-
-  if (pass.status === 'Active') {
-    const elapsedMs = Math.max(0, nowMs - timeOutMs);
-    return {
-      durationMs: elapsedMs,
-      durationMinutes: elapsedMs / 60_000,
-      isOverdue: elapsedMs > thresholdMs,
-    };
-  }
-  if (pass.status === 'Returned' && pass.timeBack) {
-    const elapsedMs = Math.max(0, new Date(pass.timeBack).getTime() - timeOutMs);
-    return {
-      durationMs: elapsedMs,
-      durationMinutes: elapsedMs / 60_000,
-      isOverdue: elapsedMs > thresholdMs,
-    };
-  }
-  return {
-    durationMs: null,
-    durationMinutes: null,
-    isOverdue: false,
-  };
 }
 
 export function stepWeek(dateIso: string, delta: number): string {
@@ -607,7 +569,11 @@ function buildSectionAnalytics(dataset: LoadedAnalyticsDataset): SectionAnalytic
         sUnreturnedPasses += 1;
       }
 
-      const metrics = evaluateHallPassMetrics(pass, session, nowMs);
+      const metrics = evaluateHallPassTiming(
+        pass,
+        session.overdueThresholdMinutes,
+        nowMs,
+      );
       if (metrics.isOverdue) {
         overdueCount += 1;
         sOverduePasses += 1;
@@ -968,7 +934,6 @@ function buildReportTable(
       'Overdue',
       'Hall Pass Status',
       'Entry Method',
-      'Return Entry Method',
     ];
 
     const rows: CsvCell[][] = [];
@@ -979,7 +944,11 @@ function buildReportTable(
       for (const pass of passes) {
         const student = dataset.studentsById.get(pass.studentId);
         if (!student) continue;
-        const metrics = evaluateHallPassMetrics(pass, session, dataset.nowMs);
+        const metrics = evaluateHallPassTiming(
+          pass,
+          session.overdueThresholdMinutes,
+          dataset.nowMs,
+        );
         const durationCell =
           metrics.durationMinutes !== null
             ? roundTenths(metrics.durationMinutes)
@@ -998,7 +967,6 @@ function buildReportTable(
           metrics.isOverdue ? 'Yes' : 'No',
           pass.status,
           pass.entryMethod,
-          pass.returnEntryMethod ?? '',
         ]);
       }
     }

@@ -203,6 +203,9 @@ export function createCameraController(
       options.videoEl.srcObject = stream;
       await options.videoEl.play().catch(() => {});
       await acquireWakeLock();
+      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+        scheduleDecodeLoop();
+      }
     } finally {
       recovering = false;
     }
@@ -239,6 +242,7 @@ export function createCameraController(
   const handleVisibilityChange = () => {
     if (disposed) return;
     if (document.visibilityState === 'hidden') {
+      stopDecodeLoop();
       void releaseWakeLock();
       return;
     }

@@ -5,7 +5,7 @@ import {
   type BackupEnvelope,
   type PreferredCamera,
 } from '../db/types.ts';
-import { formatDateIso } from '../utils/time.ts';
+import { formatDateIso, toNowMs, toTimestampDate } from '../utils/time.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BACKUP_REMINDER_DAYS = 7;
@@ -147,6 +147,7 @@ function isValidAppSettings(item: unknown): boolean {
     (item.preferredCamera === 'environment' || item.preferredCamera === 'user') &&
     typeof item.anonymizeExportDefault === 'boolean' &&
     isOptionalString(item.lastBackupAt) &&
+    isOptionalString(item.firstDataMutationAt) &&
     isOptionalString(item.lastDataMutationAt) &&
     isOptionalString(item.lastBackupReminderDismissedAt)
   );
@@ -233,15 +234,6 @@ function validateMinutes(value: number, label: string): number {
   return Math.round(value);
 }
 
-function toTimestampMs(input?: Date | string): number {
-  const date = input instanceof Date ? input : input ? new Date(input) : new Date();
-  const ms = date.getTime();
-  if (Number.isNaN(ms)) {
-    throw new Error('Invalid date value.');
-  }
-  return ms;
-}
-
 export function createBackupService(db: CheckRDatabase) {
   async function getSettings(): Promise<AppSettings> {
     const existing = await db.settings.get('app');
@@ -253,7 +245,7 @@ export function createBackupService(db: CheckRDatabase) {
 
     async getBackupReminderStatus(now?: Date | string): Promise<BackupReminderStatus> {
       const settings = await getSettings();
-      const nowMs = toTimestampMs(now);
+      const nowMs = toNowMs(now);
 
       const backupMs = settings.lastBackupAt ? Date.parse(settings.lastBackupAt) : null;
       const daysSinceBackup =
@@ -274,8 +266,16 @@ export function createBackupService(db: CheckRDatabase) {
         return { shouldRemind: false, daysSinceBackup };
       }
 
+      const firstMutationMs = settings.firstDataMutationAt
+        ? Date.parse(settings.firstDataMutationAt)
+        : NaN;
+      const fallbackMutationMs = Number.isNaN(firstMutationMs)
+        ? mutationMs
+        : firstMutationMs;
       const referenceMs =
-        backupMs !== null && !Number.isNaN(backupMs) ? backupMs : mutationMs;
+        backupMs !== null && !Number.isNaN(backupMs)
+          ? backupMs
+          : fallbackMutationMs;
       if (nowMs - referenceMs < BACKUP_REMINDER_DAYS * DAY_MS) {
         return { shouldRemind: false, daysSinceBackup };
       }
@@ -291,7 +291,7 @@ export function createBackupService(db: CheckRDatabase) {
     },
 
     async dismissBackupReminder(now?: Date | string): Promise<AppSettings> {
-      const dismissedAt = new Date(toTimestampMs(now)).toISOString();
+      const dismissedAt = new Date(toNowMs(now)).toISOString();
       return runAtomicWrite(
         db,
         [db.settings],
@@ -344,7 +344,7 @@ export function createBackupService(db: CheckRDatabase) {
     },
 
     async exportJsonBackup(now?: Date | string): Promise<BackupExportResult> {
-      const nowDate = new Date(toTimestampMs(now));
+      const nowDate = toTimestampDate(now);
       const exportedAt = nowDate.toISOString();
 
       const envelope = await runAtomicWrite(
