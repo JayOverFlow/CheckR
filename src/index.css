@@ -50,12 +50,12 @@ body {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-.app-mount :where(button, input, select, [role="tab"]) {
+.app-mount :where(button, input:not([type="checkbox"]):not([type="radio"]), select, [role="tab"]) {
   min-height: var(--target-size);
 }
 
 @media (pointer: coarse) {
-  .app-mount :where(button, input, select, [role="tab"]) {
+  .app-mount :where(button, input:not([type="checkbox"]):not([type="radio"]), select, [role="tab"]) {
     min-block-size: var(--target-size);
     min-inline-size: var(--target-size);
   }
@@ -102,4 +102,161 @@ dialog.bottom-sheet[open] {
 dialog.bottom-sheet::backdrop {
   background: rgba(15, 23, 42, 0.54);
   overscroll-behavior: contain;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+.print-sheet {
+  display: grid;
+  grid-template-columns: repeat(4, 47.5mm);
+  grid-auto-rows: 55.2mm;
+  width: 190mm;
+  background: #ffffff;
+  color: #000000;
+}
+
+.qr-card {
+  box-sizing: border-box;
+  width: 47.5mm;
+  height: 55.2mm;
+  padding: 2mm 2.5mm;
+  border: 0.5pt dashed #94a3b8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: #ffffff;
+  color: #000000;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.qr-card-svg {
+  width: 39mm;
+  height: 39mm;
+  flex-shrink: 0;
+}
+
+.qr-card-svg svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  shape-rendering: crispEdges;
+}
+
+.qr-card-name {
+  margin: 1.1mm 0 0;
+  width: 100%;
+  text-align: center;
+  font-size: 8.5pt;
+  line-height: 1.15;
+  font-weight: 700;
+  color: #000000;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+
+.qr-card-footer {
+  margin-top: auto;
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1.5mm;
+  font-size: 6.2pt;
+  line-height: 1.1;
+}
+
+.qr-card-meta {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+  color: #334155;
+  font-weight: 600;
+}
+
+.qr-card-section {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qr-card-code {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: #000000;
+}
+
+.qr-card-brand {
+  flex-shrink: 0;
+  font-size: 5.8pt;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #64748b;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .app-mount {
+    display: block !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .app-shell {
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  .app-main {
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  .print-preview-frame {
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+  }
+
+  .print-sheet {
+    margin: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .print-sheet + .print-sheet {
+    break-before: page;
+    page-break-before: always;
+  }
 }
