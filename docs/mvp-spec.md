@@ -50,10 +50,10 @@ CheckR is a single-teacher, single-iPhone, offline-first Home Screen PWA (`displ
 
 ### Attendance Rules
 - **Attendance Record**: unique per `(Class Session, Student)`. Captures **Attendance Status** (`Present`, `Late`, `Absent`, `Excused`), exact `recordedAt` timestamp (always logged—including close time when auto-converted to `Absent`), `entryMethod` (`qr` | `manual`), and optional note.
-- **Late cutoff**: automatic classification comparing scan/record time against `scheduledStartTime + Late Grace Period`, paired with a 1-tap manual `Marking: Present` / `Marking: Late` override pill on the Scanner and 1-tap per-**Student** overrides on the Roster.
+- **Late cutoff**: automatic classification comparing scan/record time against `scheduledStartTime + Late Grace Period`, paired with an `Auto` / `Force Present` / `Force Late` arrival classification control on the Scanner and inline quick-edit overrides on the Roster.
 - **Unmarked → Absent**: active **Students** without an **Attendance Record** remain **Unmarked** while the **Class Session** is `Open` and automatically convert to `Absent` (stamped with `closedAt`) when the **Class Session** transitions to `Closed`.
 - **Edge cases**:
-  - **Duplicate scan**: safe no-op with an amber notice (never overwrites `Present` with `Late`).
+  - **Duplicate scan**: safe no-op with a dismissible notice (never overwrites `Present` with `Late`).
   - **Wrong-Section scan**: rejected with a red warning naming the **Student**'s actual **Section** (never silently added).
   - **Post-close edits**: **Attendance Records** remain editable even on `Closed` **Class Sessions**.
 

@@ -1,15 +1,34 @@
-import type { AttendanceStatus } from '../db/types.ts';
+import type { AttendanceStatus, Student } from '../db/types.ts';
 import type { SessionRosterEntry } from '../service/sessions.ts';
 
 export type RosterStatusFilter = 'All' | 'Unmarked' | AttendanceStatus;
+
+export function matchesStudentQuery(
+  student: Pick<Student, 'lastName' | 'firstName' | 'scanCode' | 'studentId'>,
+  query: string,
+): boolean {
+  const normalizedQuery = query.trim().toLowerCase();
+  if (!normalizedQuery) {
+    return true;
+  }
+
+  const haystack = [
+    `${student.lastName}, ${student.firstName}`,
+    `${student.firstName} ${student.lastName}`,
+    student.scanCode,
+    student.studentId ?? '',
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  return haystack.includes(normalizedQuery);
+}
 
 export function filterRosterEntries(
   entries: readonly SessionRosterEntry[],
   query: string,
   statusFilter: RosterStatusFilter,
 ): SessionRosterEntry[] {
-  const normalizedQuery = query.trim().toLowerCase();
-
   return entries.filter((entry) => {
     if (statusFilter !== 'All') {
       const currentStatus = entry.attendanceRecord?.status ?? 'Unmarked';
@@ -18,20 +37,6 @@ export function filterRosterEntries(
       }
     }
 
-    if (!normalizedQuery) {
-      return true;
-    }
-
-    const { lastName, firstName, scanCode, studentId } = entry.student;
-    const haystack = [
-      `${lastName}, ${firstName}`,
-      `${firstName} ${lastName}`,
-      scanCode,
-      studentId ?? '',
-    ]
-      .join(' ')
-      .toLowerCase();
-
-    return haystack.includes(normalizedQuery);
+    return matchesStudentQuery(entry.student, query);
   });
 }

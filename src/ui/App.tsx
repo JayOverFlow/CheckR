@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  AlertTriangle,
   BarChart3,
   Check,
   ChevronRight,
@@ -28,6 +29,7 @@ import {
   type HallPassView,
   type ScanMode,
 } from '../service/index.ts';
+import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import { ActivePassesView } from './ActivePassesView.tsx';
 import { AnalyticsView } from './AnalyticsView.tsx';
 import {
@@ -68,7 +70,9 @@ export function App() {
   const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
   const [showInstallWarning, setShowInstallWarning] = useState(false);
   const [moreSheetOpen, setMoreSheetOpen] = useState(false);
+  const [nowTick, setNowTick] = useState(() => Date.now());
   const moreDialogRef = useRef<HTMLDialogElement | null>(null);
+  const moreTitleId = useId();
 
   useModalDialog(moreDialogRef, moreSheetOpen, () => setMoreSheetOpen(false));
 
@@ -137,7 +141,28 @@ export function App() {
     sectionSessions.find((s) => s.id === activeClassSessionId) ?? null;
 
   const activePassCount = activePasses.length;
-  const hasOverduePass = activePasses.some((item) => item.isOverdue);
+  const overdueThresholdMinutes =
+    activeClassSession?.overdueThresholdMinutes ?? 10;
+
+  useEffect(() => {
+    if (activePassCount === 0) return;
+    setNowTick(Date.now());
+    const id = window.setInterval(() => setNowTick(Date.now()), 1_000);
+    return () => window.clearInterval(id);
+  }, [activePassCount]);
+
+  const hasOverduePass = useMemo(
+    () =>
+      activePasses.some(
+        (item) =>
+          evaluateHallPassTiming(
+            item.hallPass,
+            overdueThresholdMinutes,
+            nowTick,
+          ).isOverdue,
+      ),
+    [activePasses, overdueThresholdMinutes, nowTick],
+  );
 
   function handleOpenSessionScanner(
     classSessionId: string,
@@ -176,11 +201,7 @@ export function App() {
   return (
     <div className="app-mount flex justify-center">
       <div
-        className={`app-shell flex w-full flex-col bg-[var(--paper)] sm:my-4 sm:rounded-[20px] sm:border sm:border-[var(--border)] overflow-hidden ${
-          isLiveScannerLayout
-            ? 'h-dvh sm:h-[calc(100dvh-2rem)]'
-            : 'min-h-dvh sm:min-h-[calc(100dvh-2rem)]'
-        } ${
+        className={`app-shell flex w-full flex-col bg-[var(--paper)] sm:my-4 sm:rounded-[20px] sm:border sm:border-[var(--border)] overflow-hidden h-dvh sm:h-[calc(100dvh-2rem)] ${
           activeView === 'printableCards' ? 'max-w-[840px]' : 'max-w-[480px]'
         }`}
       >
@@ -452,6 +473,7 @@ export function App() {
           <BottomTabButton
             label="More"
             active={isMoreActive}
+            isMenuTrigger
             onClick={() => setMoreSheetOpen(true)}
             icon={MoreHorizontal}
             ariaExpanded={moreSheetOpen}
@@ -460,15 +482,15 @@ export function App() {
 
         <dialog
           ref={moreDialogRef}
-          closedby="any"
-          aria-labelledby="more-sheet-title"
+          {...({ closedby: 'any' } as Record<string, string>)}
+          aria-labelledby={moreTitleId}
           onClose={() => setMoreSheetOpen(false)}
           className="bottom-sheet no-print"
         >
           <div className="sheet-grabber" aria-hidden="true" />
           <div className="mb-3 flex items-center justify-between gap-2">
             <h1
-              id="more-sheet-title"
+              id={moreTitleId}
               className="font-display text-lg font-bold text-[var(--ink)]"
             >
               More
@@ -520,6 +542,7 @@ interface BottomTabButtonProps {
   badgeCount?: number;
   badgeAlert?: boolean;
   ariaExpanded?: boolean;
+  isMenuTrigger?: boolean;
 }
 
 function BottomTabButton({
@@ -530,12 +553,14 @@ function BottomTabButton({
   badgeCount = 0,
   badgeAlert = false,
   ariaExpanded,
+  isMenuTrigger = false,
 }: BottomTabButtonProps) {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-current={active ? 'page' : undefined}
+      aria-current={!isMenuTrigger && active ? 'page' : undefined}
+      aria-haspopup={isMenuTrigger ? 'dialog' : undefined}
       aria-expanded={ariaExpanded}
       className={`relative flex min-h-[50px] flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[11px] transition-colors ${
         active
@@ -551,11 +576,15 @@ function BottomTabButton({
         />
         {badgeCount > 0 && (
           <span
-            className={`tabular absolute -top-1.5 -right-3 flex h-[17px] min-w-[17px] items-center justify-center rounded-full px-1 text-[10px] font-bold text-white ${
+            className={`tabular absolute -top-1.5 -right-3.5 inline-flex h-[17px] min-w-[17px] items-center justify-center gap-0.5 rounded-full px-1 text-[10px] font-bold text-white ${
               badgeAlert ? 'bg-[var(--alert)]' : 'bg-[var(--primary)]'
             }`}
           >
-            {badgeCount}
+            {badgeAlert && (
+              <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
+            )}
+            <span>{badgeCount}</span>
+            {badgeAlert && <span className="sr-only"> Overdue</span>}
           </span>
         )}
       </span>
@@ -583,6 +612,7 @@ function MoreMenuItem({
     <button
       type="button"
       onClick={onClick}
+      aria-current={active ? 'page' : undefined}
       className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-[var(--surface-low)]"
     >
       <div className="flex min-w-0 items-center gap-3">

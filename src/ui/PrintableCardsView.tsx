@@ -4,6 +4,7 @@ import { Info, Printer, QrCode, Search, X } from 'lucide-react';
 import type { Section, Student } from '../db/types.ts';
 import type { CheckRService } from '../service/index.ts';
 import type { PrintableCard } from '../service/printableCards.ts';
+import { matchesStudentQuery } from './rosterFilter.ts';
 
 export interface CardPrintPreset {
   sectionId: string;
@@ -76,14 +77,13 @@ export function PrintableCardsView({
     [] as PrintableCard[],
   );
 
-  const filteredSubsetStudents = useMemo(() => {
-    const q = subsetQuery.trim().toLowerCase();
-    if (!q) return activeStudents;
-    return activeStudents.filter((student) => {
-      const haystack = `${student.lastName}, ${student.firstName} ${student.firstName} ${student.lastName} ${student.scanCode} ${student.studentId ?? ''}`.toLowerCase();
-      return haystack.includes(q);
-    });
-  }, [activeStudents, subsetQuery]);
+  const filteredSubsetStudents = useMemo(
+    () =>
+      activeStudents.filter((student) =>
+        matchesStudentQuery(student, subsetQuery),
+      ),
+    [activeStudents, subsetQuery],
+  );
 
   const activeIdSet = new Set(activeStudents.map((s) => s.id));
   const validSelectedCount = selectedIds.filter((id) =>
@@ -198,14 +198,13 @@ export function PrintableCardsView({
           {activeStudents.length > 0 && (
             <div className="space-y-3 border-t border-[var(--border)] pt-3">
               <div
-                role="tablist"
+                role="group"
                 aria-label="Card selection mode"
                 className="ios-segmented grid-cols-2"
               >
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={selectionMode === 'all'}
+                  aria-pressed={selectionMode === 'all'}
                   onClick={() => setSelectionMode('all')}
                   className="ios-seg-btn tabular text-xs"
                 >
@@ -213,8 +212,7 @@ export function PrintableCardsView({
                 </button>
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={selectionMode === 'subset'}
+                  aria-pressed={selectionMode === 'subset'}
                   onClick={() => setSelectionMode('subset')}
                   className="ios-seg-btn tabular text-xs"
                 >

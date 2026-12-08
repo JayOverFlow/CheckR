@@ -351,7 +351,7 @@ export function AnalyticsView({
 
         {/* Reporting Window Segmented Control */}
         <div
-          role="tablist"
+          role="group"
           aria-label="Reporting window"
           className="ios-segmented grid-cols-3"
         >
@@ -365,8 +365,7 @@ export function AnalyticsView({
             <button
               key={item.id}
               type="button"
-              role="tab"
-              aria-selected={periodKind === item.id}
+              aria-pressed={periodKind === item.id}
               onClick={() => handleSelectPeriodKind(item.id)}
               className="ios-seg-btn text-xs"
             >
@@ -376,7 +375,7 @@ export function AnalyticsView({
         </div>
       </div>
 
-      {/* Stitch 2x2 KPI Grid */}
+      {/* Key Metrics 2x2 Grid */}
       <section aria-label="Key metrics">
         <div className="tabular grid grid-cols-2 gap-2.5">
           <div className="ios-card p-3.5">
@@ -481,7 +480,7 @@ export function AnalyticsView({
             Attendance Rate = (Present + Late) / (Present + Late + Absent). Late
             Rate = Late / (Present + Late). Excused shown separately
             {attendance && attendance.unmarkedCount > 0
-              ? ` · ${attendance.unmarkedCount} Unmarked in Open sessions excluded.`
+              ? ` · ${attendance.unmarkedCount} Unmarked in Open Class Sessions excluded.`
               : '.'}
           </p>
         </div>

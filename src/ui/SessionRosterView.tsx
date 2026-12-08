@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
@@ -23,6 +23,7 @@ import type {
 } from '../db/types.ts';
 import type { CheckRService, HallPassView } from '../service/index.ts';
 import type { SessionRosterEntry } from '../service/sessions.ts';
+import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import {
   formatElapsed,
   formatTime12h,
@@ -87,6 +88,7 @@ export function SessionRosterView({
     string | null
   >(null);
   const [noteDraft, setNoteDraft] = useState('');
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
   const closeDialogRef = useRef<HTMLDialogElement | null>(null);
   const closeTitleId = useId();
@@ -133,15 +135,46 @@ export function SessionRosterView({
     [] as HallPassView[],
   );
 
+  // Reset stale Unmarked filter when switching to or closing a Class Session.
+  useEffect(() => {
+    if (activeSession?.status === 'Closed' && statusFilter === 'Unmarked') {
+      setStatusFilter('All');
+    }
+  }, [activeSession?.status, statusFilter]);
+
+  const hasActivePass = useMemo(
+    () => sessionPasses.some((entry) => entry.hallPass.status === 'Active'),
+    [sessionPasses],
+  );
+
+  useEffect(() => {
+    if (!hasActivePass) return;
+    setNowTick(Date.now());
+    const id = window.setInterval(() => setNowTick(Date.now()), 1_000);
+    return () => window.clearInterval(id);
+  }, [hasActivePass]);
+
+  const overdueThresholdMinutes = activeSession?.overdueThresholdMinutes ?? 10;
+
   const activePassByStudentId = useMemo(() => {
     const map = new Map<string, HallPassView>();
     for (const entry of sessionPasses) {
       if (entry.hallPass.status === 'Active') {
-        map.set(entry.student.id, entry);
+        const timing = evaluateHallPassTiming(
+          entry.hallPass,
+          overdueThresholdMinutes,
+          nowTick,
+        );
+        map.set(entry.student.id, {
+          ...entry,
+          elapsedMs: timing.elapsedMs,
+          elapsedSeconds: timing.elapsedSeconds,
+          isOverdue: timing.isOverdue,
+        });
       }
     }
     return map;
-  }, [sessionPasses]);
+  }, [sessionPasses, overdueThresholdMinutes, nowTick]);
 
   const tallies = useMemo(() => {
     const counts = {
@@ -223,9 +256,9 @@ export function SessionRosterView({
   const scheduledStartDisplay = formatTime12h(
     parseLocalDateTime(activeSession.date, activeSession.scheduledStartTime),
   );
-  const openedDisplay = formatTime12h(activeSession.openedAt);
+  const openedDisplay = formatTime12h(activeSession.openedAt, true);
   const closedDisplay = activeSession.closedAt
-    ? formatTime12h(activeSession.closedAt)
+    ? formatTime12h(activeSession.closedAt, true)
     : null;
 
   async function handleStatusTap(studentId: string, status: AttendanceStatus) {
@@ -615,7 +648,7 @@ export function SessionRosterView({
                             {formatTime12h(attendanceRecord.recordedAt, true)}
                             {attendanceRecord.updatedAt !==
                             attendanceRecord.recordedAt
-                              ? ` · edited ${formatTime12h(attendanceRecord.updatedAt)}`
+                              ? ` · edited ${formatTime12h(attendanceRecord.updatedAt, true)}`
                               : ''}
                           </span>
                         )}

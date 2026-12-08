@@ -336,14 +336,13 @@ export function ActivePassesView({
 
         {/* Active vs Log Segmented Control */}
         <div
-          role="tablist"
+          role="group"
           aria-label="Hall Pass view"
           className="ios-segmented grid-cols-2"
         >
           <button
             type="button"
-            role="tab"
-            aria-selected={segment === 'active'}
+            aria-pressed={segment === 'active'}
             onClick={() => setSegment('active')}
             className="ios-seg-btn tabular"
           >
@@ -351,8 +350,7 @@ export function ActivePassesView({
           </button>
           <button
             type="button"
-            role="tab"
-            aria-selected={segment === 'log'}
+            aria-pressed={segment === 'log'}
             onClick={() => setSegment('log')}
             className="ios-seg-btn tabular"
           >

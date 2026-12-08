@@ -22,6 +22,7 @@ import {
   STATUS_ACTIVE_BUTTON_CLASSES,
   STATUS_BADGE_CLASSES,
 } from './attendanceStatusStyles.ts';
+import { matchesStudentQuery } from './rosterFilter.ts';
 import { useModalDialog } from './useModalDialog.ts';
 
 interface ManualAttendanceDialogProps {
@@ -115,17 +116,7 @@ export function ManualAttendanceDialog({
     });
 
     if (!q) return sorted;
-    return sorted.filter(({ student }) => {
-      const fullName = `${student.lastName}, ${student.firstName}`.toLowerCase();
-      const reverseName =
-        `${student.firstName} ${student.lastName}`.toLowerCase();
-      return (
-        fullName.includes(q) ||
-        reverseName.includes(q) ||
-        student.scanCode.toLowerCase().includes(q) ||
-        (student.studentId?.toLowerCase().includes(q) ?? false)
-      );
-    });
+    return sorted.filter(({ student }) => matchesStudentQuery(student, q));
   }, [roster, query, isHallPassMode, activePassByStudentId]);
 
   async function handleMark(student: Student, status: AttendanceStatus) {
@@ -369,7 +360,7 @@ export function ManualAttendanceDialog({
                         className={`tabular shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_BADGE_CLASSES[attendanceRecord.status]}`}
                       >
                         {attendanceRecord.status} ·{' '}
-                        {formatTime12h(attendanceRecord.recordedAt)}
+                        {formatTime12h(attendanceRecord.recordedAt, true)}
                       </span>
                     ) : (
                       <span className="shrink-0 rounded-full border border-[var(--border-strong)] bg-[var(--surface-low)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ink-muted)]">

@@ -50,7 +50,7 @@ type WipeAction =
   | { kind: 'all' };
 
 function formatTimestamp12h(isoString: string): string {
-  return `${formatDateIso(isoString)} at ${formatTime12h(isoString, false)}`;
+  return `${formatDateIso(isoString)} at ${formatTime12h(isoString, true)}`;
 }
 
 function formatMegabytes(bytes?: number): string | null {

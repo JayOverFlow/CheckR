@@ -29,6 +29,7 @@ import type {
   SessionRosterEntry,
 } from '../service/index.ts';
 import { getErrorMessage } from '../utils/errors.ts';
+import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import {
   formatDateIso,
   formatTime12h,
@@ -108,6 +109,7 @@ export function SectionsView({
     oldCode: string;
     newCode: string;
   } | null>(null);
+  const [nowTick, setNowTick] = useState(() => Date.now());
 
   const newSectionDialogRef = useRef<HTMLDialogElement | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
@@ -195,18 +197,38 @@ export function SectionsView({
         ]);
       const marked = roster.filter((r) => r.attendanceRecord !== null).length;
       const unmarked = roster.length - marked;
-      const overdueCount = passes.filter((p) => p.isOverdue).length;
       return {
         total: roster.length,
         marked,
         unmarked,
         activePasses: passes.length,
-        overdueCount,
+        passes,
       };
     },
     [service, openSession?.id],
     null,
   );
+
+  const openSessionActivePassCount = openSessionStats?.activePasses ?? 0;
+
+  useEffect(() => {
+    if (openSessionActivePassCount === 0) return;
+    setNowTick(Date.now());
+    const id = window.setInterval(() => setNowTick(Date.now()), 1_000);
+    return () => window.clearInterval(id);
+  }, [openSessionActivePassCount]);
+
+  const openSessionOverdueCount =
+    openSession && openSessionStats
+      ? openSessionStats.passes.filter(
+          (p) =>
+            evaluateHallPassTiming(
+              p.hallPass,
+              openSession.overdueThresholdMinutes,
+              nowTick,
+            ).isOverdue,
+        ).length
+      : 0;
 
   useEffect(() => {
     setRenamingSection(false);
@@ -493,14 +515,14 @@ export function SectionsView({
                   </div>
                   <div
                     className={`rounded-lg px-2.5 py-2 border ${
-                      openSessionStats.overdueCount > 0
+                      openSessionOverdueCount > 0
                         ? 'border-[var(--alert)]/40 bg-[var(--alert-soft)]'
                         : 'border-[var(--border)]/70 bg-[var(--surface-low)]'
                     }`}
                   >
                     <p
                       className={`text-sm font-bold ${
-                        openSessionStats.overdueCount > 0
+                        openSessionOverdueCount > 0
                           ? 'text-[var(--alert)]'
                           : 'text-[var(--ink)]'
                       }`}
@@ -509,13 +531,13 @@ export function SectionsView({
                     </p>
                     <p
                       className={`text-[11px] font-medium ${
-                        openSessionStats.overdueCount > 0
+                        openSessionOverdueCount > 0
                           ? 'text-[var(--alert)]'
                           : 'text-[var(--ink-muted)]'
                       }`}
                     >
-                      {openSessionStats.overdueCount > 0
-                        ? `${openSessionStats.overdueCount} Overdue`
+                      {openSessionOverdueCount > 0
+                        ? `${openSessionOverdueCount} Overdue`
                         : 'Active Passes'}
                     </p>
                   </div>
@@ -867,9 +889,9 @@ export function SectionsView({
                       </div>
                       <p className="tabular truncate text-xs text-[var(--ink-muted)]">
                         {session.label ? `${session.label} · ` : ''}
-                        Opened {formatTime12h(session.openedAt)}
+                        Opened {formatTime12h(session.openedAt, true)}
                         {session.closedAt
-                          ? ` · Closed ${formatTime12h(session.closedAt)}`
+                          ? ` · Closed ${formatTime12h(session.closedAt, true)}`
                           : ''}
                       </p>
                     </div>
