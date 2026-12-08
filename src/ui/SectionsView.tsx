@@ -9,6 +9,9 @@ import {
   Pencil,
   Play,
   Plus,
+  QrCode,
+  RefreshCw,
+  Upload,
   UserCheck,
   UserPlus,
   UserX,
@@ -22,6 +25,8 @@ import {
   formatTime24h,
   parseLocalDateTime,
 } from '../utils/time.ts';
+import { BulkImportDialog } from './BulkImportDialog.tsx';
+import { getBottomSheetProps } from './bottomSheet.ts';
 import { useModalDialog } from './useModalDialog.ts';
 
 interface SectionsViewProps {
@@ -31,6 +36,7 @@ interface SectionsViewProps {
   activeClassSessionId: string | null;
   onSelectSection: (sectionId: string) => void;
   onOpenSessionRoster: (classSessionId: string) => void;
+  onPrintReplacementCard?: (sectionId: string, studentId: string) => void;
 }
 
 function getErrorMessage(error: unknown): string {
@@ -47,6 +53,7 @@ export function SectionsView({
   activeClassSessionId,
   onSelectSection,
   onOpenSessionRoster,
+  onPrintReplacementCard,
 }: SectionsViewProps) {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
@@ -74,15 +81,26 @@ export function SectionsView({
   const [newFirstName, setNewFirstName] = useState('');
   const [newStudentId, setNewStudentId] = useState('');
 
+  // Bulk Import dialog state
+  const [showBulkImport, setShowBulkImport] = useState(false);
+
   // Edit Student bottom-sheet state
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [editLastName, setEditLastName] = useState('');
   const [editFirstName, setEditFirstName] = useState('');
   const [editStudentId, setEditStudentId] = useState('');
   const [transferTargetId, setTransferTargetId] = useState('');
+  const [sheetError, setSheetError] = useState<string | null>(null);
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+  const [regeneratedCodes, setRegeneratedCodes] = useState<{
+    oldCode: string;
+    newCode: string;
+  } | null>(null);
 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const sessionDialogRef = useRef<HTMLDialogElement | null>(null);
+  const pointerDownOutsideRef = useRef(false);
   const sessionTitleId = useId();
 
   useModalDialog(
@@ -128,6 +146,7 @@ export function SectionsView({
   useEffect(() => {
     setRenamingSection(false);
     setShowAddStudent(false);
+    setShowBulkImport(false);
   }, [activeSectionId]);
 
   const activeStudents = students.filter((s) => s.active);
@@ -178,8 +197,20 @@ export function SectionsView({
     }
   }
 
+  function closeEditStudent() {
+    setEditingStudent(null);
+    setSheetError(null);
+    setConfirmRegenerate(false);
+    setRegenerating(false);
+    setRegeneratedCodes(null);
+  }
+
   function openEditStudent(student: Student) {
     setErrorBanner(null);
+    setSheetError(null);
+    setConfirmRegenerate(false);
+    setRegenerating(false);
+    setRegeneratedCodes(null);
     setEditingStudent(student);
     setEditLastName(student.lastName);
     setEditFirstName(student.firstName);
@@ -190,37 +221,54 @@ export function SectionsView({
   async function handleSaveStudent(e: FormEvent) {
     e.preventDefault();
     if (!editingStudent) return;
-    setErrorBanner(null);
+    setSheetError(null);
     try {
       await service.updateStudent(editingStudent.id, {
         lastName: editLastName,
         firstName: editFirstName,
         studentId: editStudentId,
       });
-      setEditingStudent(null);
+      closeEditStudent();
     } catch (err) {
-      setErrorBanner(getErrorMessage(err));
+      setSheetError(getErrorMessage(err));
     }
   }
 
   async function handleToggleActive(student: Student) {
-    setErrorBanner(null);
+    setSheetError(null);
     try {
       const updated = await service.setStudentActive(student.id, !student.active);
       setEditingStudent(updated);
     } catch (err) {
-      setErrorBanner(getErrorMessage(err));
+      setSheetError(getErrorMessage(err));
     }
   }
 
   async function handleTransferStudent() {
     if (!editingStudent || !transferTargetId) return;
-    setErrorBanner(null);
+    setSheetError(null);
     try {
       await service.transferStudent(editingStudent.id, transferTargetId);
-      setEditingStudent(null);
+      closeEditStudent();
     } catch (err) {
-      setErrorBanner(getErrorMessage(err));
+      setSheetError(getErrorMessage(err));
+    }
+  }
+
+  async function handleConfirmRegenerate() {
+    if (!editingStudent) return;
+    const oldCode = editingStudent.scanCode;
+    setRegenerating(true);
+    setSheetError(null);
+    try {
+      const updated = await service.regenerateScanCode(editingStudent.id);
+      setEditingStudent(updated);
+      setConfirmRegenerate(false);
+      setRegeneratedCodes({ oldCode, newCode: updated.scanCode });
+    } catch (err) {
+      setSheetError(getErrorMessage(err));
+    } finally {
+      setRegenerating(false);
     }
   }
 
@@ -471,7 +519,7 @@ export function SectionsView({
                 </button>
               </form>
             ) : (
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <h3 className="truncate text-base font-semibold text-[var(--ink)]">
                     {activeSection.name}
@@ -483,7 +531,7 @@ export function SectionsView({
                       : ''}
                   </p>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => {
@@ -494,6 +542,14 @@ export function SectionsView({
                   >
                     <Pencil className="h-3.5 w-3.5" />
                     Rename
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowBulkImport(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    Bulk Import
                   </button>
                   <button
                     type="button"
@@ -575,14 +631,24 @@ export function SectionsView({
                 Add a Student to automatically assign their unique Scan Code.
               </p>
               {!showAddStudent && (
-                <button
-                  type="button"
-                  onClick={() => setShowAddStudent(true)}
-                  className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)]"
-                >
-                  <UserPlus className="h-4 w-4" />
-                  Add first Student
-                </button>
+                <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddStudent(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)]"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    Add first Student
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowBulkImport(true)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
+                  >
+                    <Upload className="h-4 w-4" />
+                    Bulk Import
+                  </button>
+                </div>
               )}
             </div>
           ) : (
@@ -664,20 +730,20 @@ export function SectionsView({
         </section>
       )}
 
+      <BulkImportDialog
+        open={showBulkImport}
+        section={activeSection}
+        existingStudents={students}
+        service={service}
+        onClose={() => setShowBulkImport(false)}
+      />
+
       {/* Edit / Deactivate / Transfer Student Sheet */}
       <dialog
         ref={dialogRef}
         className="bottom-sheet"
         aria-label="Edit Student"
-        onCancel={(e) => {
-          e.preventDefault();
-          setEditingStudent(null);
-        }}
-        onClick={(e) => {
-          if (e.target === dialogRef.current) {
-            setEditingStudent(null);
-          }
-        }}
+        {...getBottomSheetProps(dialogRef, pointerDownOutsideRef, closeEditStudent)}
       >
         {editingStudent && (
           <div className="space-y-4">
@@ -688,17 +754,68 @@ export function SectionsView({
                 </h3>
                 <p className="scan-code text-[var(--ink-muted)]">
                   Scan Code: {editingStudent.scanCode}
+                  {editingStudent.retiredScanCodes.length > 0 && (
+                    <span className="ml-2 font-sans text-xs">
+                      ({editingStudent.retiredScanCodes.length} retired)
+                    </span>
+                  )}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setEditingStudent(null)}
+                onClick={closeEditStudent}
                 aria-label="Close Student editor"
                 className="inline-flex items-center justify-center rounded-xl border border-[var(--border)] px-3 text-sm text-[var(--ink-muted)]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {sheetError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]" />
+                <span>{sheetError}</span>
+              </div>
+            )}
+
+            {regeneratedCodes && (
+              <div
+                role="status"
+                className="rounded-xl border border-[var(--success)] bg-[var(--success-soft)] p-3 space-y-2 text-xs text-[#14532D]"
+              >
+                <p className="font-semibold">
+                  New Scan Code{' '}
+                  <span className="scan-code">{regeneratedCodes.newCode}</span>{' '}
+                  assigned.
+                </p>
+                <p>
+                  Previous code{' '}
+                  <span className="scan-code">{regeneratedCodes.oldCode}</span>{' '}
+                  is retired. Historical Attendance Records and Hall Passes are
+                  preserved.
+                </p>
+                {onPrintReplacementCard && (
+                  <button
+                    type="button"
+                    disabled={!editingStudent.active}
+                    onClick={() => {
+                      const { sectionId, id } = editingStudent;
+                      closeEditStudent();
+                      onPrintReplacementCard(sectionId, id);
+                    }}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--attendance)] px-3 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)] disabled:cursor-not-allowed disabled:bg-[var(--border)] disabled:text-[var(--ink-muted)]"
+                  >
+                    <QrCode className="h-4 w-4" />
+                    {editingStudent.active
+                      ? 'Print Replacement Card'
+                      : 'Mark Active to Print QR Card'}
+                  </button>
+                )}
+              </div>
+            )}
 
             <form onSubmit={handleSaveStudent} className="space-y-3">
               <div className="grid grid-cols-2 gap-2">
@@ -742,6 +859,24 @@ export function SectionsView({
             </form>
 
             <div className="border-t border-[var(--border)] pt-3 space-y-2.5">
+              {onPrintReplacementCard && !regeneratedCodes && (
+                <button
+                  type="button"
+                  disabled={!editingStudent.active}
+                  onClick={() => {
+                    const { sectionId, id } = editingStudent;
+                    closeEditStudent();
+                    onPrintReplacementCard(sectionId, id);
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--attendance)]/30 bg-[var(--attendance-soft)] px-4 text-sm font-semibold text-[var(--attendance)] hover:bg-[var(--attendance)] hover:text-white disabled:cursor-not-allowed disabled:border-[var(--border)] disabled:bg-[var(--paper)] disabled:text-[var(--ink-muted)]"
+                >
+                  <QrCode className="h-4 w-4" />
+                  {editingStudent.active
+                    ? 'Print Replacement Card'
+                    : 'Mark Active to Print QR Card'}
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => handleToggleActive(editingStudent)}
@@ -786,6 +921,60 @@ export function SectionsView({
                   </button>
                 </div>
               )}
+
+              {/* Scan Code Replacement & Regeneration */}
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--paper)] p-3 space-y-2">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold text-[var(--ink)]">
+                    Lost QR Card & Scan Code
+                  </p>
+                  <p className="text-[11px] text-[var(--ink-muted)]">
+                    Regenerating retires{' '}
+                    <span className="scan-code">{editingStudent.scanCode}</span>{' '}
+                    and preserves all past records.
+                  </p>
+                </div>
+
+                {confirmRegenerate ? (
+                  <div className="rounded-xl border border-[var(--hallpass)] bg-[var(--hallpass-soft)] p-2.5 space-y-2">
+                    <p className="text-xs font-medium text-[var(--hallpass-ink)]">
+                      Retire{' '}
+                      <span className="scan-code">
+                        {editingStudent.scanCode}
+                      </span>{' '}
+                      and mint a new Scan Code? The old card will immediately
+                      stop scanning.
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={regenerating}
+                        onClick={handleConfirmRegenerate}
+                        className="flex-1 rounded-xl bg-[var(--hallpass)] px-3 text-xs font-semibold text-white disabled:opacity-50"
+                      >
+                        {regenerating ? 'Regenerating…' : 'Confirm Regenerate'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={regenerating}
+                        onClick={() => setConfirmRegenerate(false)}
+                        className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--ink)]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRegenerate(true)}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--hallpass)]/40 bg-[var(--hallpass-soft)]/60 px-3 text-sm font-medium text-[var(--hallpass-ink)] hover:bg-[var(--hallpass-soft)]"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                    Regenerate Scan Code
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         )}
