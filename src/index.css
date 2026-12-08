@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+:root {
+  --desk: #E8ECEA;
+  --paper: #F7F8F6;
+  --surface: #FFFFFF;
+  --surface-subtle: #EFF2F0;
+  --border: #DDE2DF;
+  --border-strong: #C5CEC9;
+  --ink: #0F172A;
+  --ink-muted: #475569;
+  --focus-ring: #0F172A;
+
+  --chamber: #090D12;
+  --chamber-soft: #141B24;
+
+  --attendance: #135D4B;
+  --attendance-strong: #0E493B;
+  --attendance-soft: #E6F4EF;
+
+  --success: #15803D;
+  --success-soft: #DCFCE7;
+
+  --hallpass: #B45309;
+  --hallpass-soft: #FEF3C7;
+  --hallpass-ink: #92400E;
+
+  --alert: #C81E1E;
+  --alert-soft: #FEE2E2;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --target-size: 44px;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--desk);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.app-mount {
+  min-height: 100dvh;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.app-mount :where(button, input, select, [role="tab"]) {
+  min-height: var(--target-size);
+}
+
+@media (pointer: coarse) {
+  .app-mount :where(button, input, select, [role="tab"]) {
+    min-block-size: var(--target-size);
+    min-inline-size: var(--target-size);
+  }
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.scan-code {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+}
+
+dialog.bottom-sheet {
+  border: none;
+  padding: 0;
+  background: transparent;
+  max-width: none;
+  max-height: none;
+}
+
+dialog.bottom-sheet[open] {
+  position: fixed;
+  inset: auto 0 0 0;
+  width: min(480px, 100vw);
+  margin: 0 auto;
+  background: var(--surface);
+  color: var(--ink);
+  border-top-left-radius: 22px;
+  border-top-right-radius: 22px;
+  padding: 16px 16px max(18px, env(safe-area-inset-bottom, 0px));
+  max-height: 85dvh;
+  overflow-y: auto;
+  box-shadow: 0 -12px 36px rgba(15, 23, 42, 0.25);
+}
+
+dialog.bottom-sheet::backdrop {
+  background: rgba(15, 23, 42, 0.54);
+  overscroll-behavior: contain;
+}
