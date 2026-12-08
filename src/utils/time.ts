@@ -1,0 +1,52 @@
+function toDate(input: Date | string | number): Date {
+  const date = input instanceof Date ? input : new Date(input);
+  if (Number.isNaN(date.getTime())) {
+    throw new Error(`Invalid date value: ${String(input)}`);
+  }
+  return date;
+}
+
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+/** Format a timestamp in local 12-hour standard time with AM/PM for in-app UI. */
+export function formatTime12h(
+  input: Date | string | number,
+  includeSeconds = false,
+): string {
+  const date = toDate(input);
+  const hours24 = date.getHours();
+  const period = hours24 >= 12 ? 'PM' : 'AM';
+  const hours12 = hours24 % 12 || 12;
+  const minutes = pad2(date.getMinutes());
+  if (!includeSeconds) {
+    return `${hours12}:${minutes} ${period}`;
+  }
+  const seconds = pad2(date.getSeconds());
+  return `${hours12}:${minutes}:${seconds} ${period}`;
+}
+
+/** Format a timestamp in local 24-hour HH:mm:ss for CSV exports. */
+export function formatTime24h(input: Date | string | number): string {
+  const date = toDate(input);
+  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
+}
+
+/** Format a date as local YYYY-MM-DD. */
+export function formatDateIso(input: Date | string | number = new Date()): string {
+  const date = toDate(input);
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+/** Format elapsed seconds as mm:ss (or h:mm:ss when >= 1 hour). */
+export function formatElapsed(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(clamped / 3600);
+  const minutes = Math.floor((clamped % 3600) / 60);
+  const seconds = clamped % 60;
+  if (hours > 0) {
+    return `${hours}:${pad2(minutes)}:${pad2(seconds)}`;
+  }
+  return `${pad2(minutes)}:${pad2(seconds)}`;
+}
