@@ -8,15 +8,18 @@ export const ATTENDANCE_STATUSES: readonly AttendanceStatus[] = [
 ];
 
 export const STATUS_BADGE_CLASSES: Record<AttendanceStatus, string> = {
-  Present: 'bg-[var(--success-soft)] text-[var(--success)]',
-  Late: 'bg-[var(--hallpass-soft)] text-[var(--hallpass-ink)]',
-  Absent: 'bg-[var(--alert-soft)] text-[var(--alert)]',
-  Excused: 'bg-[var(--surface-subtle)] text-[var(--ink)]',
+  Present:
+    'border border-[var(--attendance)]/25 bg-[var(--attendance-soft)] text-[var(--attendance-strong)]',
+  Late: 'border border-[var(--hallpass)]/30 bg-[var(--hallpass-soft)] text-[var(--hallpass-ink)]',
+  Absent:
+    'border border-[var(--alert)]/30 bg-[var(--alert-soft)] text-[var(--alert)]',
+  Excused:
+    'border border-[var(--excused)]/25 bg-[var(--excused-soft)] text-[var(--excused)]',
 };
 
 export const STATUS_ACTIVE_BUTTON_CLASSES: Record<AttendanceStatus, string> = {
   Present: 'border-[var(--attendance)] bg-[var(--attendance)] text-white',
   Late: 'border-[var(--hallpass)] bg-[var(--hallpass)] text-white',
   Absent: 'border-[var(--alert)] bg-[var(--alert)] text-white',
-  Excused: 'border-[#334155] bg-[#334155] text-white',
+  Excused: 'border-[var(--excused)] bg-[var(--excused)] text-white',
 };

@@ -186,15 +186,19 @@ export function ManualAttendanceDialog({
         if (open) handleClose();
       }}
     >
+      <div className="sheet-grabber" aria-hidden="true" />
       <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-start justify-between gap-2">
           <div>
-            <h1 id={titleId} className="text-base font-bold text-[var(--ink)]">
+            <h1
+              id={titleId}
+              className="font-display text-lg font-bold text-[var(--ink)]"
+            >
               {isHallPassMode ? 'Manual Hall Pass' : 'Manual Attendance'}
             </h1>
             <p className="text-xs text-[var(--ink-muted)]">
               {isHallPassMode
-                ? 'Active Hall Pass holders appear first · Return or start a pass'
+                ? 'Active Hall Pass holders appear first · Return or issue a Hall Pass'
                 : 'Unmarked Students appear first · 1-tap to record'}
             </p>
           </div>
@@ -206,33 +210,39 @@ export function ManualAttendanceDialog({
                 ? 'Close Manual Hall Pass'
                 : 'Close Manual Attendance'
             }
-            className="inline-flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--paper)] px-3 text-[var(--ink-muted)]"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         {errorMessage && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-xl border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+            className="flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
           >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]" />
+            <AlertCircle
+              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
+              aria-hidden="true"
+            />
             <span>{errorMessage}</span>
           </div>
         )}
 
         <div className="space-y-2">
           <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--ink-muted)]" />
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--outline)]"
+              aria-hidden="true"
+            />
             <input
               type="search"
               autoFocus={open}
-              aria-label="Search Student by name or Scan Code"
+              aria-label="Search Student by name, Scan Code, or ID"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search name, Scan Code, or ID..."
-              className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] py-2 pr-3 pl-9 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
+              className="ios-input bg-[var(--surface)] pl-9 text-sm"
             />
           </div>
           {!isHallPassMode && (
@@ -242,12 +252,12 @@ export function ManualAttendanceDialog({
               value={noteInput}
               onChange={(e) => setNoteInput(e.target.value)}
               placeholder="Optional note (applies to next tap)..."
-              className="w-full rounded-xl border border-[var(--border)] bg-[var(--paper)] px-3 py-2 text-xs text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
+              className="ios-input bg-[var(--surface)] text-xs"
             />
           )}
         </div>
 
-        <ul className="sheet-list divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--paper)]">
+        <ul className="sheet-list ios-list">
           {sortedAndFiltered.length === 0 ? (
             <li className="p-4 text-center text-sm text-[var(--ink-muted)]">
               No matching Students in this Class Session.
@@ -311,9 +321,9 @@ export function ManualAttendanceDialog({
                         type="button"
                         disabled={isSaving}
                         onClick={() => handleManualReturn(activePass)}
-                        className="shrink-0 rounded-xl bg-[var(--attendance)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--attendance-strong)]"
+                        className="shrink-0 rounded-[8px] bg-[var(--attendance)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--attendance-strong)]"
                       >
-                        Return
+                        Mark Returned
                       </button>
                     ) : (
                       <button
@@ -323,9 +333,9 @@ export function ManualAttendanceDialog({
                           handleClose();
                           onStartHallPass?.(student);
                         }}
-                        className="shrink-0 rounded-xl bg-[var(--hallpass)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--hallpass-ink)]"
+                        className="shrink-0 rounded-[8px] bg-[var(--hallpass)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--hallpass-ink)]"
                       >
-                        Start Pass
+                        Issue Hall Pass
                       </button>
                     )}
                   </li>
@@ -333,7 +343,10 @@ export function ManualAttendanceDialog({
               }
 
               return (
-                <li key={student.id} className="space-y-2 bg-[var(--surface)] p-3">
+                <li
+                  key={student.id}
+                  className="space-y-2 bg-[var(--surface)] p-3"
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="truncate text-sm font-semibold text-[var(--ink)]">
@@ -359,7 +372,7 @@ export function ManualAttendanceDialog({
                         {formatTime12h(attendanceRecord.recordedAt)}
                       </span>
                     ) : (
-                      <span className="shrink-0 rounded-full border border-[var(--border-strong)] bg-[var(--paper)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ink-muted)]">
+                      <span className="shrink-0 rounded-full border border-[var(--border-strong)] bg-[var(--surface-low)] px-2.5 py-0.5 text-xs font-semibold text-[var(--ink-muted)]">
                         Unmarked
                       </span>
                     )}
@@ -377,8 +390,8 @@ export function ManualAttendanceDialog({
                           onClick={() => handleMark(student, status)}
                           className={
                             active
-                              ? `rounded-lg border px-1.5 text-xs font-semibold ${STATUS_ACTIVE_BUTTON_CLASSES[status]}`
-                              : 'rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] px-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]'
+                              ? `rounded-[8px] border px-1.5 text-xs font-semibold ${STATUS_ACTIVE_BUTTON_CLASSES[status]}`
+                              : 'rounded-[8px] border border-[var(--border)] bg-[var(--surface-low)] px-1.5 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]'
                           }
                         >
                           {status}

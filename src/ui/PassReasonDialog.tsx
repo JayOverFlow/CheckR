@@ -91,10 +91,14 @@ export function PassReasonDialog({
     >
       {prompt && (
         <div className="space-y-3">
+          <div className="sheet-grabber" aria-hidden="true" />
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <h1 id={titleId} className="text-base font-bold text-[var(--ink)]">
-                Start Hall Pass
+              <h1
+                id={titleId}
+                className="font-display text-lg font-bold text-[var(--ink)]"
+              >
+                Issue Hall Pass
               </h1>
               <p className="tabular truncate text-xs font-medium text-[var(--ink-muted)]">
                 {prompt.student.lastName}, {prompt.student.firstName} · Time Out{' '}
@@ -105,7 +109,7 @@ export function PassReasonDialog({
               type="button"
               disabled={submitting}
               onClick={onCancel}
-              className="shrink-0 rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] px-3 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
+              className="ios-btn-secondary shrink-0 px-3 text-xs"
             >
               Cancel
             </button>
@@ -114,9 +118,12 @@ export function PassReasonDialog({
           {prompt.activeRestroomCount > 0 && (
             <div
               role="status"
-              className="flex items-start gap-2 rounded-xl border border-[var(--hallpass)]/35 bg-[var(--hallpass-soft)] px-3 py-2 text-xs text-[var(--hallpass-ink)]"
+              className="flex items-start gap-2 rounded-[10px] border border-[var(--hallpass)]/35 bg-[var(--hallpass-soft)] px-3 py-2 text-xs text-[var(--hallpass-ink)]"
             >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hallpass)]" />
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hallpass)]"
+                aria-hidden="true"
+              />
               <span>
                 {prompt.activeRestroomCount}{' '}
                 {prompt.activeRestroomCount === 1
@@ -130,12 +137,15 @@ export function PassReasonDialog({
           {prompt.needsAutoAttendance && prompt.autoAttendanceStatus && (
             <div
               role="status"
-              className="flex items-start gap-2 rounded-xl border border-[var(--attendance)]/35 bg-[var(--attendance-soft)] px-3 py-2 text-xs text-[var(--attendance-strong)]"
+              className="flex items-start gap-2 rounded-[10px] border border-[var(--attendance)]/30 bg-[var(--attendance-soft)] px-3 py-2 text-xs text-[var(--attendance-strong)]"
             >
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--attendance)]" />
+              <Info
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--attendance)]"
+                aria-hidden="true"
+              />
               <span>
-                Currently not marked Present/Late — starting a Hall Pass will
-                automatically record Attendance as{' '}
+                Currently not marked Present/Late — issuing a Hall Pass will
+                automatically record Attendance Status as{' '}
                 <strong>{prompt.autoAttendanceStatus}</strong>.
               </span>
             </div>
@@ -144,7 +154,7 @@ export function PassReasonDialog({
           {errorMessage && (
             <div
               role="alert"
-              className="rounded-xl border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+              className="rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
             >
               {errorMessage}
             </div>
@@ -156,7 +166,7 @@ export function PassReasonDialog({
             value={reasonNote}
             onChange={(e) => setReasonNote(e.target.value)}
             placeholder="Optional note (e.g., 2nd floor, nurse)..."
-            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] px-3 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
+            className="ios-input bg-[var(--surface)] text-sm"
           />
 
           <div className="reason-grid">

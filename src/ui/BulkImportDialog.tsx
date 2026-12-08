@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 import { AlertCircle, FileSpreadsheet, Upload, X } from 'lucide-react';
 import type { Section, Student } from '../db/types.ts';
-import type { BulkRosterPreviewRow, CheckRService } from '../service/index.ts';
+import type {
+  BulkRosterPreviewRow,
+  CheckRService,
+} from '../service/index.ts';
 import { getErrorMessage } from '../utils/errors.ts';
 import { useModalDialog } from './useModalDialog.ts';
 
@@ -24,6 +27,7 @@ export function BulkImportDialog({
 }: BulkImportDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const titleId = useId();
   const isOpen = open && section !== null;
 
   const [rawText, setRawText] = useState('');
@@ -64,7 +68,12 @@ export function BulkImportDialog({
 
   function updateRow(
     rowId: string,
-    patch: Partial<Pick<BulkRosterPreviewRow, 'lastName' | 'firstName' | 'studentId' | 'selected'>>,
+    patch: Partial<
+      Pick<
+        BulkRosterPreviewRow,
+        'lastName' | 'firstName' | 'studentId' | 'selected'
+      >
+    >,
   ) {
     setErrorMessage(null);
     setRows((prev) =>
@@ -106,12 +115,18 @@ export function BulkImportDialog({
     setSaving(true);
     setErrorMessage(null);
     try {
-      const created = await service.bulkCreateStudents(section.id, selectedRows);
+      const created = await service.bulkCreateStudents(
+        section.id,
+        selectedRows,
+      );
       onImported?.(created);
       onClose();
     } catch (err) {
       setErrorMessage(
-        getErrorMessage(err, 'Could not import Students to local device storage.'),
+        getErrorMessage(
+          err,
+          'Could not import Students to local device storage.',
+        ),
       );
     } finally {
       setSaving(false);
@@ -125,7 +140,7 @@ export function BulkImportDialog({
     <dialog
       ref={dialogRef}
       className="bottom-sheet"
-      aria-label="Bulk Import Students"
+      aria-labelledby={titleId}
       {...({ closedby: 'any' } as Record<string, string>)}
       onCancel={(e) => {
         e.preventDefault();
@@ -137,11 +152,15 @@ export function BulkImportDialog({
     >
       {section && (
         <div className="space-y-3.5">
+          <div className="sheet-grabber" aria-hidden="true" />
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <h3 className="text-base font-semibold text-[var(--ink)]">
+              <h1
+                id={titleId}
+                className="font-display text-lg font-bold text-[var(--ink)]"
+              >
                 Bulk Import Students
-              </h3>
+              </h1>
               <p className="truncate text-xs text-[var(--ink-muted)]">
                 Target Section: {section.name}
               </p>
@@ -150,32 +169,35 @@ export function BulkImportDialog({
               type="button"
               onClick={onClose}
               aria-label="Close Bulk Import"
-              className="inline-flex items-center justify-center rounded-xl border border-[var(--border)] px-3 text-sm text-[var(--ink-muted)]"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
           {errorMessage && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-xl border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+              className="flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]" />
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
+                aria-hidden="true"
+              />
               <span>{errorMessage}</span>
             </div>
           )}
 
-          <div className="space-y-2">
+          <div className="ios-card p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="bulk-roster-textarea"
-                className="text-xs font-medium text-[var(--ink)]"
+                className="text-xs font-semibold text-[var(--ink)]"
               >
                 Paste roster lines or CSV/TSV
               </label>
-              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]">
-                <Upload className="h-3.5 w-3.5" />
+              <label className="ios-btn-secondary min-h-[44px] cursor-pointer px-3 text-xs">
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 Choose CSV / TSV
                 <input
                   ref={fileInputRef}
@@ -194,47 +216,54 @@ export function BulkImportDialog({
               placeholder={
                 'Dela Cruz, Juan\nMaria Santos\nReyes, Paolo, LRN-2026-003'
               }
-              className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)]"
+              className="w-full rounded-[8px] border border-[var(--border)] bg-[var(--surface-low)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--primary)] focus:bg-[var(--surface)]"
             />
             <p className="text-[11px] text-[var(--ink-muted)]">
-              Supports <span className="font-medium">Last, First</span>,{' '}
-              <span className="font-medium">First Last</span>, or CSV/TSV with
-              optional Student ID / LRN. Blank lines and header rows are skipped.
+              Supports <span className="font-semibold">Last, First</span>,{' '}
+              <span className="font-semibold">First Last</span>, or CSV/TSV with
+              optional Student ID / LRN. Blank lines and header rows are
+              skipped.
             </p>
           </div>
 
           {rows.length > 0 && (
             <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--paper)] px-3 py-2">
+              <div className="ios-card flex items-center justify-between gap-2 px-3 py-2">
                 <div className="flex items-center gap-2 text-xs">
-                  <FileSpreadsheet className="h-4 w-4 text-[var(--attendance)]" />
+                  <FileSpreadsheet
+                    className="h-4 w-4 text-[var(--primary)]"
+                    aria-hidden="true"
+                  />
                   <span className="tabular font-semibold text-[var(--ink)]">
                     {selectedCount} of {rows.length} selected
                   </span>
                   {duplicateCount > 0 && (
-                    <span className="tabular rounded-full bg-[var(--hallpass-soft)] px-2 py-0.5 font-medium text-[var(--hallpass-ink)]">
-                      {duplicateCount} duplicate{duplicateCount === 1 ? '' : 's'}
+                    <span className="tabular rounded-full bg-[var(--hallpass-soft)] px-2 py-0.5 font-semibold text-[var(--hallpass-ink)]">
+                      {duplicateCount} duplicate
+                      {duplicateCount === 1 ? '' : 's'}
                     </span>
                   )}
                 </div>
                 <button
                   type="button"
                   onClick={toggleAllNonDuplicates}
-                  className="rounded-lg px-2 text-xs font-medium text-[var(--attendance)] hover:bg-[var(--attendance-soft)]"
+                  className="rounded-lg px-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-low)]"
                 >
                   Toggle new
                 </button>
               </div>
 
-              <div className="max-h-[38dvh] space-y-2 overflow-y-auto pr-0.5">
+              <div className="max-h-[36dvh] overflow-y-auto pr-0.5">
                 <table className="w-full border-collapse">
                   <thead className="sr-only">
                     <tr>
-                      <th>Include</th>
-                      <th>Last name, First name, and Student ID</th>
+                      <th scope="col">Include</th>
+                      <th scope="col">
+                        Last name, First name, and Student ID
+                      </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] bg-[var(--surface)] block">
+                  <tbody className="ios-list block">
                     {rows.map((row, index) => (
                       <tr
                         key={row.rowId}
@@ -252,7 +281,7 @@ export function BulkImportDialog({
                               })
                             }
                             aria-label={`Include row ${index + 1}: ${row.lastName}, ${row.firstName}`}
-                            className="h-5 w-5 accent-[var(--attendance)]"
+                            className="h-5 w-5 accent-[var(--primary)]"
                           />
                         </td>
                         <td className="min-w-0 flex-1 space-y-1.5">
@@ -277,7 +306,7 @@ export function BulkImportDialog({
                               }
                               aria-label={`Row ${index + 1} Last name`}
                               placeholder="Last name"
-                              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] px-2.5 text-sm text-[var(--ink)]"
+                              className="ios-input text-sm"
                             />
                             <input
                               type="text"
@@ -289,7 +318,7 @@ export function BulkImportDialog({
                               }
                               aria-label={`Row ${index + 1} First name`}
                               placeholder="First name"
-                              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] px-2.5 text-sm text-[var(--ink)]"
+                              className="ios-input text-sm"
                             />
                           </div>
                           <input
@@ -302,7 +331,7 @@ export function BulkImportDialog({
                             }
                             aria-label={`Row ${index + 1} Student ID`}
                             placeholder="Student ID / LRN (optional)"
-                            className="w-full rounded-lg border border-[var(--border)] bg-[var(--paper)] px-2.5 text-xs text-[var(--ink)]"
+                            className="ios-input text-xs"
                           />
                         </td>
                       </tr>
@@ -313,21 +342,23 @@ export function BulkImportDialog({
             </div>
           )}
 
-          <div className="flex items-center gap-2 pt-1">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               disabled={saving || selectedCount === 0}
               onClick={handleSave}
-              className="flex-1 rounded-xl bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="ios-btn-primary flex-1 text-sm"
             >
               {saving
                 ? 'Importing…'
-                : `Import ${selectedCount} ${selectedCount === 1 ? 'Student' : 'Students'}`}
+                : `Import ${selectedCount} ${
+                    selectedCount === 1 ? 'Student' : 'Students'
+                  }`}
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--ink-muted)]"
+              className="ios-btn-secondary px-4 text-sm"
             >
               Cancel
             </button>

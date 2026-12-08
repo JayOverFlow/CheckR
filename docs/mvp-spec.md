@@ -104,42 +104,53 @@ Use `Dexie.js` + `dexie-react-hooks` over six object stores:
 
 ## 4. iPhone Mobile UI, Ergonomics & Scanning Flow
 
-### Navigation & Time Formatting Rules
-- **Single-URL in-app view state**: manage active views (`Scanner`, `Roster`, `Active Passes`, `Sections & Roster`, `Printable Cards`, `Analytics / Overview`, `Settings`) in React state with **no URL hash routing** and **no client-side router**, keeping the iOS `MediaStream` alive across mode switches and preventing standalone PWA camera permission resets.
-- **Time display**: render **all** in-app UI and scan feedback timestamps in **12-hour standard time with AM/PM** (e.g., `8:04:12 AM`, `8:00 AM`), while storing exact ISO/epoch seconds internally and formatting CSV exports in 24-hour `HH:mm:ss`.
+### Design System (`CheckR iOS`) & Offline Assets
+- **Visual language**: Light-mode Apple HIG inset-grouped layout (`#F2F2F7` canvas, `#FFFFFF` inset cards, `1px` `#D1D1D6` hairlines, `#111111` primary chrome/actions, `10px` card/input radii, `8px` control radii, `9999px` pills, PWA `theme_color: #F2F2F7`) paired with the dark `#090D12` optical viewfinder chamber.
+- **Restrained semantic accents** (always paired with icons + labels): Attendance / `Present` emerald (`#135D4B` / `#15803D`), **Hall Pass** / `Late` amber (`#B45309`), **Overdue** / `Absent` / errors / destructive actions red (`#C81E1E`), `Excused` cool slate-blue (`#334155` / `#E2E8F0`), and **Unmarked** neutral gray.
+- **Typography & icons**: Self-hosted, Workbox-precached `@fontsource/plus-jakarta-sans` (Large Titles & headings), `@fontsource/instrument-sans` (body & controls), and `@fontsource/source-code-pro` (`tabular-nums` for **Scan Codes**, timers, and counts), paired with bundled `lucide-react` SVGs — zero external CDN fetches.
+- **Touch targets & safe areas**: Every interactive control enforces `>= 44px` minimum hit area, and headers, bottom tab bars, and native `<dialog>` bottom sheets respect `viewport-fit=cover` + `env(safe-area-inset-top/bottom)`.
 
-### Open Class Session — Variant B (`Thumb Deck`)
-- **Scanner screen**:
-  - **Top ~58% edge-to-edge optical viewfinder**: `<video autoplay playsinline muted>` (`facingMode: 'environment'` default, `1920×1080` ideal), minimal translucent HUD pills (`<Section> · marked/total` and tappable `Active / Overdue` chip), subtle framing guide sized for ~20 cm scan distance, and a bottom-anchored confirmation banner directly above the thumb zone.
-  - **Lower ~42% Thumb Deck**:
-    - Full-width `52px` high-contrast color-coded 2-way `Attendance` | `Hall Pass` mode toggle that keeps the `MediaStream` alive across switches.
-    - Contextual strip: tappable `Marking: Present` / `Marking: Late` status pill in `Attendance` mode, or active-pass summary strip in `Hall Pass` mode, paired with a 1-tap `Manual` button.
-    - 4-column thumb utility row: `Flip`, `Audio`, `Unmarked`, `Passes`.
-- **Roster & Active Passes sub-views**:
-  - Full-height scrollable lists (camera auto-paused when leaving the Scanner view) with a sticky bottom thumb action bar (`Scan Attendance` or `Scan Hall Pass` + `Manual`).
-  - Every `Active` **Hall Pass** row displays a live elapsed timer, **Overdue** highlight when past threshold, and a direct **1-tap `Return` button**.
+### Navigation & Time Formatting Rules
+- **Single-URL in-app view state**: Manage active views (`Sections`, `Scanner`, `Roster`, `Passes`, `Printable QR Cards`, `Analytics`, `Settings`) in React state with **no URL hash routing** and **no client-side router**, keeping the iOS `MediaStream` alive across mode switches and preventing standalone PWA camera permission resets.
+- **App chrome**:
+  - Sticky `52px` top header with the `C` brand badge + tappable active **Section** pill on the left and quick `Analytics` and `Settings` circular icon buttons on the right.
+  - Fixed 5-tab iOS bottom bar (`Sections`, `Scanner`, `Roster`, `Passes` with live active-pass count badge turning red on **Overdue**, and `More`).
+  - Tapping **`More`** opens a lightweight native `<dialog>` bottom sheet linking to **Printable QR Cards**, **Analytics & CSV Exports**, and **Settings & Backups** without tearing down the live Scanner unless navigating away.
+  - Global non-blocking banners (`PwaUpdateBanner`, Home Screen install warning, and 7-day JSON backup reminder) render cleanly below the header and stay hidden on the live `Open` Scanner.
+- **Time display**: Render **all** in-app UI and scan feedback timestamps in **12-hour standard time with AM/PM** (`8:04:12 AM` on recorded timestamps, `8:00 AM` on scheduled start times), while storing exact ISO/epoch seconds internally and formatting CSV exports in 24-hour `HH:mm:ss`.
+
+### Open Class Session — Live Scanner (`100dvh` Thumb Deck)
+- **Scanner screen** (viewport-locked `100dvh` between the compact `52px` top bar and fixed 5-tab bottom bar, omitting redundant page title and duplicate nav pills so the viewfinder maximizes height even on compact iPhones):
+  - **Edge-to-edge optical viewfinder**: `<video autoplay playsinline muted>` (`facingMode: 'environment'` default, `1920×1080` ideal), minimal HUD pills (`<Section or Label> · marked/total` and tappable `Active / Overdue` chip), subtle emerald/amber framing reticle with animated scanline sized for ~20 cm scan distance (with 4-second blur hint), and a bottom-anchored non-shifting confirmation banner directly above the Thumb Deck.
+  - **Compact CheckR iOS Thumb Deck**:
+    - Full-width color-coded 2-way `Attendance` (emerald) | `Hall Pass` (amber) segmented mode switch that keeps the `MediaStream` alive across switches.
+    - Contextual strip: 3-way `Auto (Present/Late)` | `Force Present` | `Force Late` segmented control in `Attendance` mode, or tappable active-pass summary card in `Hall Pass` mode.
+    - Thumb action row: `Flip`, `Audio` / `Muted`, and `Manual Lookup`.
+- **Roster & Passes views**:
+  - **Roster**: Compact iOS inset **Student** rows with summary strip (`Present`, `Late`, `Absent`, `Excused`, `Unmarked`), search (`Student`, **Scan Code**, or `LRN`), status filter pills, active **Hall Pass** indicator, and an inline expandable status + note editor on tap; includes **Class Session** switcher, **Close Session** modal (with per-active-pass resolution), session **Hall Passes** list, `Scan Attendance`, and `Manual` lookup.
+  - **Passes**: Non-overlapping **`Active (N)` | `Log (N)`** segmented tabs (defaulting to `Log` on `Closed` **Class Sessions**, with `Log` showing both `Returned` and `Unreturned` passes + edit buttons), live 1-second elapsed timers, **Overdue** red border/badge alerts, 1-tap `Mark Returned`, `+ Issue Hall Pass`, `Scan Hall Pass`, and **Hall Pass** edit/delete sheet.
 
 ### Camera Lifecycle & iOS Recovery
 - Request Screen Wake Lock (`navigator.wakeLock`) while the Scanner view is active.
-- Auto-pause the camera on screen lock or tab switch; provide a 1-tap **Scan** button (from sub-views or paused banner) to re-acquire the camera and unlock Web Audio via user gesture.
-- **Context-aware starting mode**: a newly opened **Class Session** starts in `Attendance` mode; the selected mode remains sticky across screen locks; tapping **Scan** from Roster opens `Attendance` mode; tapping **Scan** from Active Passes opens `Hall Pass` mode (never auto-switched on a timer).
-- **Flip Camera**: toggles between `environment` and `user`; horizontally mirrors the `<video>` preview when front-facing while decoding unmirrored frames.
-- **Black/frozen frame recovery**: listen to `document.visibilitychange` (`visible`) and `track.onunmute`; if `track.readyState === 'ended'`, re-acquire `getUserMedia`; otherwise reset `video.srcObject = null`, wait `100ms`, re-attach `stream`, and call `video.play()`.
+- Auto-pause the camera on screen lock or tab switch; provide a 1-tap **Resume Camera** button (or tab switch) to re-acquire the camera and unlock Web Audio via user gesture.
+- **Context-aware starting mode**: A newly opened **Class Session** starts in `Attendance` mode; the selected mode remains sticky across screen locks; tapping **Scan Attendance** from Roster opens `Attendance` mode; tapping **Scan Hall Pass** from Passes opens `Hall Pass` mode (never auto-switched on a timer).
+- **Flip Camera**: Toggles between `environment` and `user`; horizontally mirrors the `<video>` preview when front-facing while decoding unmirrored frames.
+- **Black/frozen frame recovery**: Listen to `document.visibilitychange` (`visible`) and `track.onunmute`; if `track.readyState === 'ended'`, re-acquire `getUserMedia`; otherwise reset `video.srcObject = null`, wait `100ms`, re-attach `stream`, and call `video.play()`.
 
 ### Hall Pass Scan Flow & Instant Feedback
 - **Automatic Out / Return detection** in `Hall Pass` mode:
-  - **Out** (no `Active` **Hall Pass**): capture exact **Time Out**, pause scanning, and open a native `<dialog>` **Pass Reason** bottom sheet (`Restroom`, `Clinic`, `Errand`, `Office/Guidance`, `Other` + optional note), showing any soft `Restroom` notice and auto-attendance notice, plus **Cancel** to abort accidental scans.
-  - **Return** (`Active` **Hall Pass** exists): if elapsed `≥ 30` seconds, log `Returned` with exact **Time Back** immediately (0 extra taps); if `< 30` seconds since **Time Out**, show an amber *"Just left Xs ago — Mark Returned?"* confirmation guard to prevent lingering-card phantom returns.
+  - **Out** (no `Active` **Hall Pass**): capture exact **Time Out**, pause scanning, and open the canonical native `<dialog>` **Pass Reason** bottom sheet (`Restroom`, `Clinic`, `Errand`, `Office/Guidance`, `Other` + optional note), showing any soft `Restroom` concurrency notice and auto-attendance notice, plus **Cancel** to abort accidental scans.
+  - **Return** (`Active` **Hall Pass** exists): if elapsed `≥ 30` seconds, log `Returned` with exact **Time Back** immediately (0 extra taps, banner displays elapsed duration and exact return time); if `< 30` seconds since **Time Out**, show a persistent amber *"Just left Xs ago — Mark Returned?"* confirmation guard (`Mark Returned` / `Keep Active`) to prevent lingering-card phantom returns.
 - **Feedback, Cooldown & Manual Sheet**:
-  - Full-width color-coded banners (`green` = logged, `amber` = duplicate/soft warning, `red` = wrong **Section** or unrecognized QR) + distinct Web Audio synthesized chimes/buzzes (respecting mute toggle) + compact `Undo` button (~5 seconds) on logged scans.
+  - Full-width semantic banners (`green` = logged `Present` / **Hall Pass** started or returned, `amber` = `Late` / auto-attendance / early-return guard, `neutral` = duplicate scan with `X` dismiss, `red` = wrong **Section** or unrecognized QR with direct `Lookup` CTA) + distinct Web Audio synthesized chimes/buzzes (respecting mute toggle) + compact `Undo` button (~5 seconds) on logged scans.
   - **3-second per-Student cooldown** (and 3-second cooldown for unrecognized QR codes) so a lingering card never spams while the next **Student** scans immediately.
   - Native `<dialog>` **Manual** quick-search sheet smart-sorted by active mode (**Unmarked** first in `Attendance`; `Active` **Hall Pass** holders first in `Hall Pass`).
 
 ### Secondary Views
-- **Sections & Roster**: create/edit **Sections**, add/import/edit/deactivate/transfer **Students**, view/regenerate **Scan Codes**, launch **Class Sessions**.
-- **Printable QR Cards**: configure full **Section** or selected **Students**, print-preview with **100% / Actual Size** reminder, trigger `window.print()`.
-- **Analytics / Overview & Session History**: period KPIs, **Pass Reason** breakdown, per-**Student** drilldown, **Class Session** history inspection/editing, and 4 CSV exports.
-- **Settings & Data Safety**: default **Late Grace Period** and **Overdue** threshold, persistent storage status, JSON backup/restore, **Anonymize export** toggle, **Delete Section**, and **Clear All App Data**.
+- **Sections**: Open **Class Session** summary card (`marked/total`, **Unmarked**, `Active Passes`, `Open Scanner` / `View Roster`), inset-grouped **Section** switcher with per-**Section** active **Student** count and session status, **Section Setup** actions, `New Section` and `Start Class Session` modal sheets, recent **Class Sessions**, and the full active/inactive **Student** roster with `Rename`, `Add Student`, `Bulk Import`, and `Edit Student` (`Transfer`, `Print Replacement Card`, and confirmation-guarded `Regenerate Scan Code`).
+- **Printable QR Cards**: CheckR iOS controls, subset search/filter input, live A4 `4 × 5` preview (wide desktop container preserved) with **100% / Actual Size** reminder, untouched `@media print` A4 card geometry and `#000`/`#fff` QR output, and no 1-tap regeneration buttons on preview tiles.
+- **Analytics & CSV Exports**: **Section** switcher, `This Week` / `This Month` / `All Time` + `< Prev / Next >`, 2×2 KPI grid (`Attendance Rate`, `Late Rate` = `Late / (Present + Late)`, `Passes / Session`, `Avg Pass Time`), `Present` / `Late` / `Absent` / `Excused` breakdown, `Overdue` / `Unreturned` counts, all 5 **Pass Reasons** with `% (count)` bars, **Anonymize export** switch, **Export scope** selector, all 4 Excel-safe CSV exports, **Class Session History**, and per-**Student** drilldown sheet.
+- **Settings & Data Safety**: Editable **Late Grace Period** and **Overdue** threshold defaults, `Scan Audio Tone` switch, `Preferred Camera` selector, **Anonymize export by default** switch, persistent storage status + request button, `Last backup` timestamp, JSON backup & restore preview modal, **Section** picker for **Delete Section**, and double-confirmed **Clear All App Data**.
 
 ---
 

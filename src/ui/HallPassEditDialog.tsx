@@ -124,10 +124,14 @@ export function HallPassEditDialog({
       }}
     >
       {passView && (
-        <form onSubmit={handleSave} className="space-y-3.5">
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="sheet-grabber" aria-hidden="true" />
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <h1 id={titleId} className="text-base font-bold text-[var(--ink)]">
+              <h1
+                id={titleId}
+                className="font-display text-lg font-bold text-[var(--ink)]"
+              >
                 Edit Hall Pass
               </h1>
               <p className="tabular truncate text-xs text-[var(--ink-muted)]">
@@ -139,29 +143,32 @@ export function HallPassEditDialog({
               type="button"
               onClick={onClose}
               aria-label="Close Edit Hall Pass"
-              className="inline-flex items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--paper)] px-3 text-[var(--ink-muted)]"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]"
             >
-              <X className="h-4 w-4" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
 
           {errorMessage && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-xl border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+              className="flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]" />
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
+                aria-hidden="true"
+              />
               <span>{errorMessage}</span>
             </div>
           )}
 
-          <div className="space-y-2">
+          <div className="ios-card p-3.5 space-y-3">
             <label className="block space-y-1 text-xs font-semibold text-[var(--ink)]">
               <span>Pass Reason</span>
               <select
                 value={reason}
                 onChange={(e) => setReason(e.target.value as PassReason)}
-                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] px-3 text-sm font-medium text-[var(--ink)]"
+                className="ios-input text-sm font-medium"
               >
                 {PASS_REASONS.map((r) => (
                   <option key={r} value={r}>
@@ -178,7 +185,7 @@ export function HallPassEditDialog({
                 value={reasonNote}
                 onChange={(e) => setReasonNote(e.target.value)}
                 placeholder="Optional note..."
-                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] px-3 text-sm font-normal text-[var(--ink)]"
+                className="ios-input text-sm font-normal"
               />
             </label>
 
@@ -186,7 +193,7 @@ export function HallPassEditDialog({
               <span className="block text-xs font-semibold text-[var(--ink)]">
                 Hall Pass Status
               </span>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="ios-segmented grid-cols-3">
                 {HALL_PASS_STATUSES.map((option) => {
                   const selected = status === option;
                   return (
@@ -202,11 +209,7 @@ export function HallPassEditDialog({
                           setTimeBackStr('');
                         }
                       }}
-                      className={
-                        selected
-                          ? 'rounded-xl border border-[var(--hallpass)] bg-[var(--hallpass)] px-2 text-xs font-semibold text-white'
-                          : 'rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] px-2 text-xs font-medium text-[var(--ink)]'
-                      }
+                      className="ios-seg-btn text-xs"
                     >
                       {option}
                     </button>
@@ -224,7 +227,7 @@ export function HallPassEditDialog({
                   required
                   value={timeOutStr}
                   onChange={(e) => setTimeOutStr(e.target.value)}
-                  className="tabular w-full rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] px-2.5 text-sm font-medium text-[var(--ink)]"
+                  className="ios-input tabular text-sm font-medium"
                 />
               </label>
 
@@ -240,21 +243,21 @@ export function HallPassEditDialog({
                       setStatus('Returned');
                     }
                   }}
-                  className="tabular w-full rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] px-2.5 text-sm font-medium text-[var(--ink)]"
+                  className="ios-input tabular text-sm font-medium"
                 />
               </label>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 pt-1">
+          <div className="flex items-center gap-2">
             {!confirmDelete ? (
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => setConfirmDelete(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--alert)]/40 bg-[var(--alert-soft)] px-3 text-xs font-semibold text-[var(--alert)]"
+                className="inline-flex items-center gap-1.5 rounded-[8px] border border-[var(--alert)]/40 bg-[var(--alert-soft)] px-3 text-xs font-semibold text-[var(--alert)]"
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 Delete
               </button>
             ) : (
@@ -262,7 +265,7 @@ export function HallPassEditDialog({
                 type="button"
                 disabled={saving}
                 onClick={handleDelete}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--alert)] px-3 text-xs font-semibold text-white"
+                className="inline-flex items-center gap-1.5 rounded-[8px] bg-[var(--alert)] px-3 text-xs font-semibold text-white"
               >
                 Confirm Delete
               </button>
@@ -271,9 +274,9 @@ export function HallPassEditDialog({
             <button
               type="submit"
               disabled={saving}
-              className="flex-1 rounded-xl bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)]"
+              className="ios-btn-primary flex-1 text-sm"
             >
-              {saving ? 'Saving...' : 'Save Changes'}
+              {saving ? 'Saving…' : 'Save Changes'}
             </button>
           </div>
         </form>

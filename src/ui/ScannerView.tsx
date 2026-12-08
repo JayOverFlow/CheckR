@@ -5,10 +5,13 @@ import {
   Camera,
   CheckCircle2,
   ClipboardList,
+  Footprints,
+  Info,
   RefreshCw,
   Search,
   Volume2,
   VolumeX,
+  X,
   XCircle,
 } from 'lucide-react';
 import { playScanTone, unlockScanAudio } from '../adapters/audio.ts';
@@ -26,10 +29,21 @@ import {
   type Section,
   type Student,
 } from '../db/types.ts';
-import type { CheckRService, HallPassView, ScanMode } from '../service/index.ts';
-import { classifyArrivalStatus, type SessionRosterEntry } from '../service/sessions.ts';
+import type {
+  CheckRService,
+  HallPassView,
+  ScanMode,
+} from '../service/index.ts';
+import {
+  classifyArrivalStatus,
+  type SessionRosterEntry,
+} from '../service/sessions.ts';
 import { evaluateHallPassTiming } from '../utils/hallPass.ts';
-import { formatTime12h, parseLocalDateTime } from '../utils/time.ts';
+import {
+  formatElapsed,
+  formatTime12h,
+  parseLocalDateTime,
+} from '../utils/time.ts';
 import { ManualAttendanceDialog } from './ManualAttendanceDialog.tsx';
 import {
   buildManualPassReasonPrompt,
@@ -53,10 +67,12 @@ interface ScannerViewProps {
 
 interface ScanBannerState {
   id: number;
-  tone: 'green' | 'amber' | 'red';
+  tone: 'green' | 'amber' | 'red' | 'neutral';
   title: string;
   detail: string;
   undoToken?: string;
+  dismissible?: boolean;
+  showLookupAction?: boolean;
   persist?: boolean;
   earlyReturn?: {
     hallPassId: string;
@@ -65,6 +81,17 @@ interface ScanBannerState {
 }
 
 type AttendanceOverride = 'Present' | 'Late' | null;
+
+function formatReturnedPassDetail(hallPass: HallPass): string {
+  const timeBackDisplay = formatTime12h(hallPass.timeBack!, true);
+  const outMs = Date.parse(hallPass.timeOut);
+  const backMs = Date.parse(hallPass.timeBack!);
+  if (Number.isFinite(outMs) && Number.isFinite(backMs) && backMs >= outMs) {
+    const elapsedSeconds = Math.floor((backMs - outMs) / 1_000);
+    return `Returned (${hallPass.reason}) · ${formatElapsed(elapsedSeconds)} · ${timeBackDisplay}`;
+  }
+  return `Returned (${hallPass.reason}) · ${timeBackDisplay}`;
+}
 
 export function ScannerView({
   service,
@@ -145,11 +172,10 @@ export function ScannerView({
     return { total: roster.length, marked, unmarked };
   }, [roster]);
 
-  const effectiveAttendanceStatus = useMemo(() => {
-    if (attendanceOverride) return attendanceOverride;
+  const autoAttendanceStatus = useMemo(() => {
     if (!classSession) return 'Present' as const;
     return classifyArrivalStatus(classSession, new Date(nowTick));
-  }, [attendanceOverride, classSession, nowTick]);
+  }, [classSession, nowTick]);
 
   // Refresh every 1s while Active Hall Passes exist (live Overdue check), otherwise 15s for Late grace cutoff.
   useEffect(() => {
@@ -212,7 +238,7 @@ export function ScannerView({
         if (result.mode === 'attendance') {
           setBanner({
             id,
-            tone: 'green',
+            tone: result.record.status === 'Late' ? 'amber' : 'green',
             title: `${result.student.lastName}, ${result.student.firstName}`,
             detail: `Marked ${result.record.status} · ${formatTime12h(result.record.recordedAt, true)}`,
             undoToken: result.undoToken,
@@ -222,7 +248,7 @@ export function ScannerView({
             id,
             tone: 'green',
             title: `${result.student.lastName}, ${result.student.firstName}`,
-            detail: `Returned (${result.hallPass.reason}) · ${formatTime12h(result.hallPass.timeBack!, true)}`,
+            detail: formatReturnedPassDetail(result.hallPass),
             undoToken: result.undoToken,
           });
         }
@@ -253,9 +279,10 @@ export function ScannerView({
         playScanTone('warning', settings.soundMuted);
         setBanner({
           id,
-          tone: 'amber',
+          tone: 'neutral',
           title: `${result.student.lastName}, ${result.student.firstName}`,
           detail: `Already ${result.existingRecord.status} (${formatTime12h(result.existingRecord.recordedAt, true)})`,
+          dismissible: true,
         });
       } else if (result.outcome === 'wrongSection') {
         playScanTone('error', settings.soundMuted);
@@ -264,6 +291,7 @@ export function ScannerView({
           tone: 'red',
           title: `Wrong Section · ${result.student.lastName}, ${result.student.firstName}`,
           detail: `Enrolled in ${result.actualSectionName} · ${formatTime12h(result.recordedAt, true)}`,
+          showLookupAction: true,
         });
       } else if (result.outcome === 'unrecognized') {
         playScanTone('error', settings.soundMuted);
@@ -277,6 +305,7 @@ export function ScannerView({
           tone: 'red',
           title: 'QR Not Accepted',
           detail: `${detailByReason[result.reason]} · ${formatTime12h(result.recordedAt, true)}`,
+          showLookupAction: true,
         });
       }
     } catch (error) {
@@ -287,6 +316,7 @@ export function ScannerView({
         title: 'Scan Could Not Be Saved',
         detail:
           error instanceof Error ? error.message : 'Device storage error.',
+        dismissible: true,
       });
     } finally {
       inFlightScanRef.current = false;
@@ -371,14 +401,6 @@ export function ScannerView({
     await service.updateSettings({ soundMuted: nextMuted });
   }
 
-  function handleCycleOverride() {
-    setAttendanceOverride((prev) => {
-      if (prev === null) return 'Present';
-      if (prev === 'Present') return 'Late';
-      return null;
-    });
-  }
-
   async function handleUndo() {
     if (!banner?.undoToken) return;
     const token = banner.undoToken;
@@ -390,7 +412,7 @@ export function ScannerView({
   function handleManualRecorded(student: Student, record: AttendanceRecord) {
     setBanner({
       id: Date.now() + Math.random(),
-      tone: 'green',
+      tone: record.status === 'Late' ? 'amber' : 'green',
       title: `${student.lastName}, ${student.firstName}`,
       detail: `Marked ${record.status} (Manual) · ${formatTime12h(record.recordedAt, true)}`,
     });
@@ -460,7 +482,7 @@ export function ScannerView({
         id: Date.now() + Math.random(),
         tone: 'green',
         title: `${res.student.lastName}, ${res.student.firstName}`,
-        detail: `Returned (${res.hallPass.reason}) · ${formatTime12h(res.hallPass.timeBack!, true)}`,
+        detail: formatReturnedPassDetail(res.hallPass),
         undoToken: res.undoToken,
       });
     } catch (error) {
@@ -471,6 +493,7 @@ export function ScannerView({
         title: 'Return Failed',
         detail:
           error instanceof Error ? error.message : 'Could not return pass.',
+        dismissible: true,
       });
     }
   }
@@ -486,7 +509,7 @@ export function ScannerView({
       id: Date.now() + Math.random(),
       tone: 'green',
       title: `${student.lastName}, ${student.firstName}`,
-      detail: `Returned (${hallPass.reason}) · ${formatTime12h(hallPass.timeBack!, true)}`,
+      detail: formatReturnedPassDetail(hallPass),
       undoToken,
     });
   }
@@ -494,17 +517,17 @@ export function ScannerView({
   if (!activeSection || !classSession) {
     return (
       <div className="p-4">
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
-          <h2 className="text-base font-semibold text-[var(--ink)]">
+        <div className="ios-card p-5 space-y-3">
+          <h1 className="font-display text-lg font-bold text-[var(--ink)]">
             No Open Class Session
-          </h2>
+          </h1>
           <p className="text-sm text-[var(--ink-muted)]">
             Open a Class Session from Sections to launch the QR Scanner.
           </p>
           <button
             type="button"
             onClick={onOpenSections}
-            className="rounded-xl bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)]"
+            className="ios-btn-primary"
           >
             Go to Sections
           </button>
@@ -519,28 +542,28 @@ export function ScannerView({
     );
     return (
       <div className="p-4">
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
-          <h2 className="text-base font-semibold text-[var(--ink)]">
+        <div className="ios-card p-5 space-y-3">
+          <h1 className="font-display text-lg font-bold text-[var(--ink)]">
             Class Session is Closed
-          </h2>
+          </h1>
           <p className="text-sm text-[var(--ink-muted)]">
             {activeSection.name} · {classSession.date} ({start12h}) is Closed.
-            Open a new Class Session to scan QR cards, or review and edit records
-            in the Roster.
+            Open a new Class Session to scan QR cards, or review and edit
+            records in Roster.
           </p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={onOpenRoster}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)]"
+              className="ios-btn-primary"
             >
-              <ClipboardList className="h-4 w-4" />
+              <ClipboardList className="h-4 w-4" aria-hidden="true" />
               Open Roster
             </button>
             <button
               type="button"
               onClick={onOpenSections}
-              className="rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] px-4 text-sm font-medium text-[var(--ink)]"
+              className="ios-btn-secondary"
             >
               Sections
             </button>
@@ -554,7 +577,7 @@ export function ScannerView({
 
   return (
     <div className="var-b-shell">
-      {/* Top ~58% Edge-to-Edge Viewfinder */}
+      {/* Top Edge-to-Edge Optical Viewfinder */}
       <div className="var-b-viewfinder">
         <video
           ref={videoRef}
@@ -565,15 +588,22 @@ export function ScannerView({
           className={`var-b-video${isFrontCamera ? ' mirrored' : ''}`}
         />
 
-        {/* Top Translucent HUD Pills */}
+        {/* Top HUD Pills */}
         <div className="var-b-hud-top">
-          <div className="hud-pill truncate">
-            <span className="truncate">{activeSection.name}</span>
+          <button
+            type="button"
+            onClick={onOpenRoster}
+            className="hud-pill truncate"
+            aria-label={`Roster progress: ${tallies.marked} of ${tallies.total} marked`}
+          >
+            <span className="truncate">
+              {classSession.label || activeSection.name}
+            </span>
             <span aria-hidden="true">·</span>
             <span className="tabular shrink-0">
               {tallies.marked}/{tallies.total}
             </span>
-          </div>
+          </button>
 
           <button
             type="button"
@@ -584,6 +614,7 @@ export function ScannerView({
             }`}
           >
             <span
+              aria-hidden="true"
               className={`inline-block h-2 w-2 rounded-full ${
                 overdueCount > 0
                   ? 'bg-red-400'
@@ -614,7 +645,9 @@ export function ScannerView({
               <span>
                 {showFurtherBackHint
                   ? 'Hold slightly further back if blurry (~20 cm)'
-                  : 'Frame QR card ~20 cm away'}
+                  : scanMode === 'hallPass'
+                    ? 'Scan Student QR card to start or return a Hall Pass'
+                    : 'Frame Student QR card ~20 cm away'}
               </span>
             </div>
           </>
@@ -623,12 +656,15 @@ export function ScannerView({
         {/* Camera Paused / Error Overlay */}
         {!cameraLive && (
           <div className="vf-paused-overlay">
-            <Camera className="h-9 w-9 text-slate-300" />
-            <div className="space-y-1 max-w-xs">
+            <Camera
+              className="h-9 w-9 text-[#AEAEB2]"
+              aria-hidden="true"
+            />
+            <div className="max-w-xs space-y-1">
               <p className="text-sm font-semibold">
                 {cameraError ? 'Camera Unavailable' : 'Camera Paused'}
               </p>
-              <p className="text-xs text-slate-300">
+              <p className="text-xs text-[#AEAEB2]">
                 {cameraError ??
                   'Tap below to resume live QR scanning with rear camera.'}
               </p>
@@ -637,24 +673,24 @@ export function ScannerView({
               <button
                 type="button"
                 onClick={handleResumeCamera}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)]"
+                className="inline-flex items-center gap-1.5 rounded-[8px] bg-white px-4 text-sm font-semibold text-[#111111]"
               >
-                <Camera className="h-4 w-4" />
+                <Camera className="h-4 w-4" aria-hidden="true" />
                 Resume Camera
               </button>
               <button
                 type="button"
                 onClick={() => setManualOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-white/25 bg-white/10 px-4 text-sm font-semibold text-white"
+                className="inline-flex items-center gap-1.5 rounded-[8px] border border-white/25 bg-white/10 px-4 text-sm font-semibold text-white"
               >
-                <Search className="h-4 w-4" />
-                Manual
+                <Search className="h-4 w-4" aria-hidden="true" />
+                Manual Lookup
               </button>
             </div>
           </div>
         )}
 
-        {/* Bottom-Anchored Confirmation Banner */}
+        {/* Bottom-Anchored Non-Shifting Confirmation Banner */}
         {banner && (
           <div
             className="var-b-banner-slot"
@@ -672,15 +708,30 @@ export function ScannerView({
               aria-live="polite"
               className={`scan-banner ${banner.tone}`}
             >
-              <div className="flex items-start gap-2.5 min-w-0">
+              <div className="flex min-w-0 items-start gap-2.5">
                 {banner.tone === 'green' && (
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" />
+                  <CheckCircle2
+                    className="mt-0.5 h-5 w-5 shrink-0"
+                    aria-hidden="true"
+                  />
                 )}
                 {banner.tone === 'amber' && (
-                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+                  <AlertTriangle
+                    className="mt-0.5 h-5 w-5 shrink-0"
+                    aria-hidden="true"
+                  />
                 )}
                 {banner.tone === 'red' && (
-                  <XCircle className="mt-0.5 h-5 w-5 shrink-0" />
+                  <XCircle
+                    className="mt-0.5 h-5 w-5 shrink-0"
+                    aria-hidden="true"
+                  />
+                )}
+                {banner.tone === 'neutral' && (
+                  <Info
+                    className="mt-0.5 h-5 w-5 shrink-0"
+                    aria-hidden="true"
+                  />
                 )}
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold">{banner.title}</p>
@@ -708,14 +759,38 @@ export function ScannerView({
                     Keep Active
                   </button>
                 </div>
+              ) : banner.undoToken ? (
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  className="banner-btn"
+                >
+                  Undo
+                </button>
+              ) : banner.showLookupAction ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBanner(null);
+                    setBannerFocusHeld(false);
+                    setManualOpen(true);
+                  }}
+                  className="banner-btn solid"
+                >
+                  Lookup
+                </button>
               ) : (
-                banner.undoToken && (
+                banner.dismissible && (
                   <button
                     type="button"
-                    onClick={handleUndo}
-                    className="banner-btn"
+                    onClick={() => {
+                      setBanner(null);
+                      setBannerFocusHeld(false);
+                    }}
+                    aria-label="Dismiss scan notice"
+                    className="banner-btn px-2"
                   >
-                    Undo
+                    <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                 )
               )}
@@ -724,9 +799,9 @@ export function ScannerView({
         )}
       </div>
 
-      {/* Lower ~42% Thumb Deck */}
+      {/* Compact CheckR iOS Thumb Deck */}
       <div className="var-b-deck">
-        {/* 52px Full-Width Mode Toggle */}
+        {/* Semantic Mode Switch: Attendance (emerald) | Hall Pass (amber) */}
         <div
           className="mode-switch"
           role="group"
@@ -760,83 +835,82 @@ export function ScannerView({
           </button>
         </div>
 
-        {/* Contextual Strip + Manual Button */}
-        <div className="var-b-context-row">
-          {scanMode === 'attendance' ? (
+        {/* Mode-Specific Control Strip */}
+        {scanMode === 'attendance' ? (
+          <div
+            role="group"
+            aria-label="Arrival classification"
+            className="ios-segmented grid-cols-3"
+          >
             <button
               type="button"
-              onClick={handleCycleOverride}
-              aria-label={`Attendance marking mode: ${effectiveAttendanceStatus}${
-                attendanceOverride ? ' override' : ' automatic grace period'
-              }. Tap to change.`}
-              className="marking-pill"
+              aria-pressed={attendanceOverride === null}
+              onClick={() => setAttendanceOverride(null)}
+              className="ios-seg-btn text-xs"
             >
-              <span
-                className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${
-                  effectiveAttendanceStatus === 'Present'
-                    ? 'bg-[var(--success)]'
-                    : 'bg-[var(--hallpass)]'
-                }`}
-              />
-              <span className="truncate">
-                Marking: {effectiveAttendanceStatus}
-              </span>
-              <span className="shrink-0 rounded-md bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ink-muted)]">
-                {attendanceOverride ? 'Override' : 'Auto (Grace)'}
-              </span>
+              Auto ({autoAttendanceStatus})
             </button>
-          ) : (
             <button
               type="button"
-              onClick={onOpenPasses}
-              className="marking-pill justify-between"
+              aria-pressed={attendanceOverride === 'Present'}
+              onClick={() => setAttendanceOverride('Present')}
+              className="ios-seg-btn text-xs"
             >
-              <span className="truncate text-[var(--ink-muted)]">
+              Force Present
+            </button>
+            <button
+              type="button"
+              aria-pressed={attendanceOverride === 'Late'}
+              onClick={() => setAttendanceOverride('Late')}
+              className="ios-seg-btn text-xs"
+            >
+              Force Late
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={onOpenPasses}
+            className="ios-card flex w-full items-center justify-between gap-2 px-3 py-2 text-xs"
+          >
+            <span className="flex min-w-0 items-center gap-2 text-[var(--ink)]">
+              <Footprints
+                className="h-4 w-4 shrink-0 text-[var(--hallpass)]"
+                aria-hidden="true"
+              />
+              <span className="truncate font-medium">
                 {activePassCount === 0
                   ? 'No Active Hall Passes'
                   : `Out: ${activePasses[0].student.lastName}, ${activePasses[0].student.firstName}${
                       activePassCount > 1 ? ` +${activePassCount - 1}` : ''
                     }`}
               </span>
-              <span
-                className={`tabular shrink-0 font-bold ${
-                  overdueCount > 0
-                    ? 'text-[var(--alert)]'
-                    : 'text-[var(--hallpass-ink)]'
-                }`}
-              >
-                {overdueCount > 0
-                  ? `${overdueCount} overdue`
-                  : `${activePassCount} out`}
-              </span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setManualOpen(true)}
-            className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-white ${
-              scanMode === 'hallPass'
-                ? 'bg-[var(--hallpass)] hover:bg-[var(--hallpass-ink)]'
-                : 'bg-[var(--attendance)] hover:bg-[var(--attendance-strong)]'
-            }`}
-          >
-            <Search className="h-4 w-4" />
-            Manual
+            </span>
+            <span
+              className={`tabular shrink-0 rounded-full px-2 py-0.5 font-bold ${
+                overdueCount > 0
+                  ? 'bg-[var(--alert-soft)] text-[var(--alert)]'
+                  : 'bg-[var(--hallpass-soft)] text-[var(--hallpass-ink)]'
+              }`}
+            >
+              {overdueCount > 0
+                ? `${overdueCount} Overdue`
+                : `${activePassCount} Active`}
+            </span>
           </button>
-        </div>
+        )}
 
-        {/* 4-Column Thumb Utility Row */}
-        <div className="var-b-util-row">
+        {/* Thumb Action Row: Flip, Audio, Manual Lookup */}
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleFlipCamera}
             aria-label={`Flip camera (currently ${
               isFrontCamera ? 'front' : 'rear'
             })`}
-            className="util-pill"
+            className="ios-btn-secondary shrink-0 px-3 text-xs"
           >
-            <RefreshCw className="h-4 w-4 text-[var(--ink-muted)]" />
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
             <span>Flip</span>
           </button>
 
@@ -844,36 +918,29 @@ export function ScannerView({
             type="button"
             aria-pressed={settings.soundMuted}
             onClick={handleToggleMute}
-            className="util-pill"
+            className="ios-btn-secondary shrink-0 px-3 text-xs"
           >
             {settings.soundMuted ? (
-              <VolumeX className="h-4 w-4 text-[var(--alert)]" />
+              <VolumeX
+                className="h-4 w-4 text-[var(--alert)]"
+                aria-hidden="true"
+              />
             ) : (
-              <Volume2 className="h-4 w-4 text-[var(--attendance)]" />
+              <Volume2
+                className="h-4 w-4 text-[var(--attendance)]"
+                aria-hidden="true"
+              />
             )}
             <span>{settings.soundMuted ? 'Muted' : 'Audio'}</span>
           </button>
 
           <button
             type="button"
-            onClick={onOpenRoster}
-            className="util-pill"
+            onClick={() => setManualOpen(true)}
+            className="ios-btn-primary flex-1 text-sm"
           >
-            <strong className="tabular text-sm leading-none text-[var(--ink)]">
-              {tallies.unmarked}
-            </strong>
-            <span>Unmarked</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenPasses}
-            className="util-pill"
-          >
-            <strong className="tabular text-sm leading-none text-[var(--ink)]">
-              {activePassCount}
-            </strong>
-            <span>Passes</span>
+            <Search className="h-4 w-4" aria-hidden="true" />
+            Manual Lookup
           </button>
         </div>
       </div>
