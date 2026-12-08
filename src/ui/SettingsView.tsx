@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type ChangeEvent,
@@ -8,23 +9,30 @@ import {
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
-  AlertTriangle,
+  Camera,
   CheckCircle2,
+  ChevronRight,
   Download,
-  HardDrive,
   ShieldAlert,
   ShieldCheck,
   Trash2,
   Upload,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
+import { unlockScanAudio } from '../adapters/audio.ts';
 import { shareOrDownloadFile } from '../adapters/exportFile.ts';
 import {
   getStorageStatus,
   requestPersistentStorage,
   type StorageStatus,
 } from '../adapters/storage.ts';
-import { DEFAULT_APP_SETTINGS, type Section } from '../db/types.ts';
+import {
+  DEFAULT_APP_SETTINGS,
+  type PreferredCamera,
+  type Section,
+} from '../db/types.ts';
 import type { BackupPreview } from '../service/backup.ts';
 import type { CheckRService } from '../service/index.ts';
 import { getErrorMessage } from '../utils/errors.ts';
@@ -42,7 +50,7 @@ type WipeAction =
   | { kind: 'all' };
 
 function formatTimestamp12h(isoString: string): string {
-  return `${formatDateIso(isoString)} at ${formatTime12h(isoString, false)}`;
+  return `${formatDateIso(isoString)} at ${formatTime12h(isoString, true)}`;
 }
 
 function formatMegabytes(bytes?: number): string | null {
@@ -68,7 +76,9 @@ export function SettingsView({
   const [overdueInput, setOverdueInput] = useState(
     String(DEFAULT_APP_SETTINGS.defaultOverdueThresholdMinutes),
   );
-  const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(null);
+  const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(
+    null,
+  );
   const [statusNotice, setStatusNotice] = useState<{
     tone: 'success' | 'error';
     text: string;
@@ -91,6 +101,8 @@ export function SettingsView({
   const restoreDialogRef = useRef<HTMLDialogElement | null>(null);
   const wipeDialogRef = useRef<HTMLDialogElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const restoreTitleId = useId();
+  const wipeTitleId = useId();
 
   useEffect(() => {
     setGraceInput(String(settings.defaultLateGracePeriodMinutes));
@@ -142,10 +154,15 @@ export function SettingsView({
     setStatusNotice(null);
     const grace = Number(graceInput);
     const overdue = Number(overdueInput);
-    if (!Number.isFinite(grace) || grace < 0 || !Number.isFinite(overdue) || overdue < 0) {
+    if (
+      !Number.isFinite(grace) ||
+      grace < 0 ||
+      !Number.isFinite(overdue) ||
+      overdue < 0
+    ) {
       setStatusNotice({
         tone: 'error',
-        text: 'Grace period and overdue threshold must be 0 or more minutes.',
+        text: 'Late Grace Period and Overdue threshold must be 0 or more minutes.',
       });
       return;
     }
@@ -160,6 +177,36 @@ export function SettingsView({
       setStatusNotice({
         tone: 'error',
         text: getErrorMessage(error, 'Could not save settings.'),
+      });
+    }
+  }
+
+  async function handleToggleAudio() {
+    setStatusNotice(null);
+    const nextMuted = !settings.soundMuted;
+    if (!nextMuted) {
+      unlockScanAudio();
+    }
+    try {
+      await service.updateSettings({ soundMuted: nextMuted });
+    } catch (error) {
+      setStatusNotice({
+        tone: 'error',
+        text: getErrorMessage(error, 'Could not update audio setting.'),
+      });
+    }
+  }
+
+  async function handleToggleCamera() {
+    setStatusNotice(null);
+    const nextCamera: PreferredCamera =
+      settings.preferredCamera === 'environment' ? 'user' : 'environment';
+    try {
+      await service.updateSettings({ preferredCamera: nextCamera });
+    } catch (error) {
+      setStatusNotice({
+        tone: 'error',
+        text: getErrorMessage(error, 'Could not update preferred camera.'),
       });
     }
   }
@@ -258,7 +305,10 @@ export function SettingsView({
       setRestorePreview(null);
       setStatusNotice({
         tone: 'error',
-        text: getErrorMessage(error, 'Restore failed. Existing data is unchanged.'),
+        text: getErrorMessage(
+          error,
+          'Restore failed. Existing data is unchanged.',
+        ),
       });
     } finally {
       setIsWorking(false);
@@ -301,21 +351,34 @@ export function SettingsView({
   const usageLabel = formatMegabytes(storageStatus?.estimate?.usage);
 
   return (
-    <div className="space-y-4 p-4 pb-8">
+    <div className="space-y-5 p-4 pb-6">
+      <div>
+        <h1 className="ios-title">Settings</h1>
+        <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+          On-device pilot preferences, storage, and JSON backups
+        </p>
+      </div>
+
       {statusNotice && (
         <div
           role={statusNotice.tone === 'error' ? 'alert' : 'status'}
           className={
             statusNotice.tone === 'error'
-              ? 'flex items-start justify-between gap-3 rounded-xl border border-[var(--alert)] bg-[var(--alert-soft)] px-3.5 py-2.5 text-sm text-[#7F1D1D]'
-              : 'flex items-start justify-between gap-3 rounded-xl border border-[var(--success)] bg-[var(--success-soft)] px-3.5 py-2.5 text-sm text-[#14532D]'
+              ? 'flex items-start justify-between gap-3 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3.5 py-2.5 text-sm text-[#7F1D1D]'
+              : 'flex items-start justify-between gap-3 rounded-[10px] border border-[var(--attendance)]/35 bg-[var(--attendance-soft)] px-3.5 py-2.5 text-sm text-[var(--attendance-strong)]'
           }
         >
           <div className="flex items-start gap-2 pt-0.5">
             {statusNotice.tone === 'error' ? (
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]" />
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
+                aria-hidden="true"
+              />
             ) : (
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--success)]" />
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--attendance)]"
+                aria-hidden="true"
+              />
             )}
             <span>{statusNotice.text}</span>
           </div>
@@ -325,272 +388,384 @@ export function SettingsView({
             aria-label="Dismiss message"
             className="inline-flex items-center justify-center rounded-lg px-2 hover:bg-black/5"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       )}
 
-      {/* 1. Class Session & Export Defaults */}
-      <section
-        aria-label="Class Session defaults"
-        className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3.5"
-      >
-        <div>
-          <h2 className="text-base font-semibold text-[var(--ink)]">
-            Class Session Defaults
-          </h2>
-          <p className="text-xs text-[var(--ink-muted)]">
-            Applied automatically when you open a new Class Session or export CSVs.
-          </p>
-        </div>
+      {/* 1. Class Session & Scanner Defaults */}
+      <section aria-labelledby="session-defaults-heading">
+        <h2 id="session-defaults-heading" className="ios-section-label">
+          Class Session Defaults
+        </h2>
 
-        <form onSubmit={handleSaveDefaults} className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <label className="text-xs font-medium text-[var(--ink)]">
-              Late Grace Period (min)
-              <input
-                type="number"
-                min={0}
-                max={120}
-                step={1}
-                required
-                value={graceInput}
-                onChange={(e) => setGraceInput(e.target.value)}
-                className="tabular mt-1 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] px-3 text-base text-[var(--ink)]"
-              />
+        <form onSubmit={handleSaveDefaults} className="space-y-2.5">
+          <div className="ios-list">
+            <label className="flex items-center justify-between gap-3 px-3.5 py-2">
+              <div className="min-w-0">
+                <span className="block text-[15px] font-medium text-[var(--ink)]">
+                  Late Grace Period
+                </span>
+                <span className="block text-xs text-[var(--ink-muted)]">
+                  Minutes after start before Late
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <input
+                  type="number"
+                  min={0}
+                  max={120}
+                  step={1}
+                  required
+                  value={graceInput}
+                  onChange={(e) => setGraceInput(e.target.value)}
+                  className="tabular w-16 rounded-lg border border-[var(--border)] bg-[var(--surface-low)] px-2 text-right text-sm font-semibold text-[var(--ink)]"
+                />
+                <span className="text-xs font-medium text-[var(--ink-muted)]">
+                  min
+                </span>
+              </div>
             </label>
-            <label className="text-xs font-medium text-[var(--ink)]">
-              Overdue threshold (min)
-              <input
-                type="number"
-                min={0}
-                max={120}
-                step={1}
-                required
-                value={overdueInput}
-                onChange={(e) => setOverdueInput(e.target.value)}
-                className="tabular mt-1 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] px-3 text-base text-[var(--ink)]"
-              />
+
+            <label className="flex items-center justify-between gap-3 px-3.5 py-2">
+              <div className="min-w-0">
+                <span className="block text-[15px] font-medium text-[var(--ink)]">
+                  Overdue Threshold
+                </span>
+                <span className="block text-xs text-[var(--ink-muted)]">
+                  Flag Active Hall Pass as Overdue
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <input
+                  type="number"
+                  min={0}
+                  max={120}
+                  step={1}
+                  required
+                  value={overdueInput}
+                  onChange={(e) => setOverdueInput(e.target.value)}
+                  className="tabular w-16 rounded-lg border border-[var(--border)] bg-[var(--surface-low)] px-2 text-right text-sm font-semibold text-[var(--ink)]"
+                />
+                <span className="text-xs font-medium text-[var(--ink-muted)]">
+                  min
+                </span>
+              </div>
             </label>
+
+            <div className="p-3">
+              <button type="submit" className="ios-btn-primary w-full text-sm">
+                Save Defaults
+              </button>
+            </div>
           </div>
-          <button
-            type="submit"
-            className="w-full rounded-xl bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)]"
-          >
-            Save Defaults
-          </button>
         </form>
 
-        <div className="border-t border-[var(--border)] pt-3">
+        <div className="ios-list mt-3">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={!settings.soundMuted}
+            onClick={handleToggleAudio}
+            className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              {settings.soundMuted ? (
+                <VolumeX
+                  className="h-4 w-4 shrink-0 text-[var(--ink-muted)]"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Volume2
+                  className="h-4 w-4 shrink-0 text-[var(--attendance)]"
+                  aria-hidden="true"
+                />
+              )}
+              <div className="min-w-0">
+                <p className="text-[15px] font-medium text-[var(--ink)]">
+                  Scan Audio Tone
+                </p>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Chime on logged QR scans, alert on errors
+                </p>
+              </div>
+            </div>
+            <span
+              aria-hidden="true"
+              className={
+                !settings.soundMuted
+                  ? 'inline-flex h-7 w-12 shrink-0 items-center justify-end rounded-full bg-[var(--primary)] p-0.5 transition-colors'
+                  : 'inline-flex h-7 w-12 shrink-0 items-center justify-start rounded-full bg-[var(--border-strong)] p-0.5 transition-colors'
+              }
+            >
+              <span className="h-6 w-6 rounded-full bg-white shadow-xs" />
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleCamera}
+            className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left hover:bg-[var(--surface-low)]"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Camera
+                className="h-4 w-4 shrink-0 text-[var(--ink)]"
+                aria-hidden="true"
+              />
+              <div className="min-w-0">
+                <p className="text-[15px] font-medium text-[var(--ink)]">
+                  Preferred Camera
+                </p>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Tap to switch between Rear and Front camera
+                </p>
+              </div>
+            </div>
+            <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-[var(--ink-muted)]">
+              {settings.preferredCamera === 'environment' ? 'Rear' : 'Front'}
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </span>
+          </button>
+
           <button
             type="button"
             role="switch"
             aria-checked={settings.anonymizeExportDefault}
             onClick={handleToggleAnonymize}
-            className="flex w-full items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--paper)] px-3.5 py-2.5 text-left"
+            className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left"
           >
-            <div>
-              <p className="text-sm font-medium text-[var(--ink)]">
+            <div className="min-w-0">
+              <p className="text-[15px] font-medium text-[var(--ink)]">
                 Anonymize export by default
               </p>
               <p className="text-xs text-[var(--ink-muted)]">
-                Replace Student names with Scan Codes and omit Student ID / LRN in CSV exports.
+                Use Scan Codes and omit Student ID / LRN in CSV exports
               </p>
             </div>
             <span
               aria-hidden="true"
               className={
                 settings.anonymizeExportDefault
-                  ? 'inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-[var(--attendance)] p-0.5 justify-end'
-                  : 'inline-flex h-6 w-11 shrink-0 items-center rounded-full bg-[var(--border-strong)] p-0.5 justify-start'
+                  ? 'inline-flex h-7 w-12 shrink-0 items-center justify-end rounded-full bg-[var(--primary)] p-0.5 transition-colors'
+                  : 'inline-flex h-7 w-12 shrink-0 items-center justify-start rounded-full bg-[var(--border-strong)] p-0.5 transition-colors'
               }
             >
-              <span className="h-5 w-5 rounded-full bg-white shadow-xs" />
+              <span className="h-6 w-6 rounded-full bg-white shadow-xs" />
             </span>
           </button>
         </div>
       </section>
 
-      {/* 2. Local Storage Persistence */}
-      <section
-        aria-label="Local storage status"
-        className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <HardDrive className="mt-0.5 h-5 w-5 shrink-0 text-[var(--ink-muted)]" />
-            <div>
-              <h2 className="text-base font-semibold text-[var(--ink)]">
-                On-Device Storage
-              </h2>
-              <p className="text-xs text-[var(--ink-muted)]">
-                All Student records stay locally on this device only.
-              </p>
+      {/* 2. Storage & JSON Backup */}
+      <section aria-labelledby="storage-backup-heading">
+        <h2 id="storage-backup-heading" className="ios-section-label">
+          Storage &amp; Backup
+        </h2>
+
+        <div className="ios-list">
+          <div className="px-3.5 py-3 space-y-2">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold text-[var(--ink)]">
+                  On-Device Storage
+                </p>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  All records stay locally on this device only.
+                </p>
+              </div>
+              {storageStatus && (
+                <span
+                  className={
+                    storageStatus.persisted
+                      ? 'inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--attendance)]/25 bg-[var(--attendance-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--attendance-strong)]'
+                      : 'inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--hallpass)]/30 bg-[var(--hallpass-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--hallpass-ink)]'
+                  }
+                >
+                  {storageStatus.persisted ? (
+                    <>
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      Persistent
+                    </>
+                  ) : (
+                    <>
+                      <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                      Best-Effort
+                    </>
+                  )}
+                </span>
+              )}
             </div>
+
+            <div className="tabular flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--ink-muted)]">
+              <span>
+                Last backup:{' '}
+                <strong className="text-[var(--ink)]">
+                  {settings.lastBackupAt
+                    ? formatTimestamp12h(settings.lastBackupAt)
+                    : 'Never'}
+                </strong>
+              </span>
+              {usageLabel && (
+                <span>
+                  Used: <strong className="text-[var(--ink)]">{usageLabel}</strong>
+                </span>
+              )}
+            </div>
+
+            {storageStatus && !storageStatus.persisted && (
+              <button
+                type="button"
+                onClick={handleRequestPersistence}
+                className="ios-btn-secondary w-full text-xs"
+              >
+                Request Persistent Storage
+              </button>
+            )}
           </div>
 
-          {storageStatus && (
-            <span
-              className={
-                storageStatus.persisted
-                  ? 'inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--success-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--success)]'
-                  : 'inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--hallpass-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--hallpass-ink)]'
-              }
-            >
-              {storageStatus.persisted ? (
-                <>
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  Persistent
-                </>
-              ) : (
-                <>
-                  <ShieldAlert className="h-3.5 w-3.5" />
-                  Best-Effort
-                </>
-              )}
-            </span>
-          )}
-        </div>
-
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--paper)] px-3.5 py-2.5 text-xs text-[var(--ink-muted)] space-y-1">
-          <p>
-            Last backup:{' '}
-            <span className="font-semibold text-[var(--ink)]">
-              {settings.lastBackupAt
-                ? formatTimestamp12h(settings.lastBackupAt)
-                : 'Never'}
-            </span>
-          </p>
-          {usageLabel && (
-            <p className="tabular">
-              Storage used: <span className="font-medium text-[var(--ink)]">{usageLabel}</span>
-            </p>
-          )}
-        </div>
-
-        {storageStatus && !storageStatus.persisted && (
-          <button
-            type="button"
-            onClick={handleRequestPersistence}
-            className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] px-4 text-sm font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
-          >
-            Request Persistent Storage
-          </button>
-        )}
-      </section>
-
-      {/* 3. JSON Backup & Restore */}
-      <section
-        aria-label="JSON backup and restore"
-        className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3"
-      >
-        <div>
-          <h2 className="text-base font-semibold text-[var(--ink)]">
-            JSON Backup & Restore
-          </h2>
-          <p className="text-xs text-[var(--ink-muted)]">
-            Save a full copy to Files, iCloud Drive, or your laptop, or restore a CheckR backup file.
-          </p>
-        </div>
-
-        <div className="space-y-2.5">
           <button
             type="button"
             disabled={isWorking}
             onClick={handleExportBackup}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)] disabled:opacity-50"
+            className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)] disabled:opacity-50"
           >
-            <Download className="h-4 w-4" />
-            Export JSON Backup
+            <div className="flex items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)] text-white"
+              >
+                <Download className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-[15px] font-semibold text-[var(--ink)]">
+                  Export Full Backup (JSON)
+                </p>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Save to Files, iCloud Drive, or laptop
+                </p>
+              </div>
+            </div>
+            <ChevronRight
+              className="h-4 w-4 text-[var(--outline)]"
+              aria-hidden="true"
+            />
           </button>
 
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            onChange={handleFileSelected}
-            className="sr-only"
-            aria-label="Choose JSON backup file"
-          />
-          <button
-            type="button"
-            disabled={isWorking}
-            onClick={() => fileInputRef.current?.click()}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] px-4 text-sm font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)] disabled:opacity-50"
-          >
-            <Upload className="h-4 w-4" />
-            Restore from JSON Backup
-          </button>
+          <div className="relative">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleFileSelected}
+              className="sr-only"
+              aria-label="Choose JSON backup file"
+            />
+            <button
+              type="button"
+              disabled={isWorking}
+              onClick={() => fileInputRef.current?.click()}
+              className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)] disabled:opacity-50"
+            >
+              <div className="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-subtle)] text-[var(--ink)]"
+                >
+                  <Upload className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-[15px] font-semibold text-[var(--ink)]">
+                    Restore from JSON Backup
+                  </p>
+                  <p className="text-xs text-[var(--ink-muted)]">
+                    Preview counts before replacing device data
+                  </p>
+                </div>
+              </div>
+              <ChevronRight
+                className="h-4 w-4 text-[var(--outline)]"
+                aria-hidden="true"
+              />
+            </button>
+          </div>
         </div>
       </section>
 
-      {/* 4. Data Wipe */}
-      <section
-        aria-label="Data wipe"
-        className="rounded-2xl border border-[var(--alert)]/40 bg-[var(--surface)] p-4 space-y-3.5"
-      >
-        <div className="flex items-start gap-2">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--alert)]" />
-          <div>
-            <h2 className="text-base font-semibold text-[var(--ink)]">
-              Delete Data
-            </h2>
-            <p className="text-xs text-[var(--ink-muted)]">
-              Permanent removal. Export a JSON backup first before deleting records.
-            </p>
-          </div>
-        </div>
+      {/* 3. Delete Data */}
+      <section aria-labelledby="delete-data-heading">
+        <h2 id="delete-data-heading" className="ios-section-label">
+          Delete Data
+        </h2>
 
-        {sections.length > 0 && (
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--paper)] p-3 space-y-2">
-            <label className="block text-xs font-medium text-[var(--ink)]">
-              Delete a single Section (removes its Students, Class Sessions, and Logs)
-              <select
-                value={deleteTargetId}
-                onChange={(e) => setDeleteTargetId(e.target.value)}
-                className="mt-1.5 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-2.5 text-sm text-[var(--ink)]"
+        <div className="ios-list">
+          {sections.length > 0 && (
+            <div className="p-3.5 space-y-2.5">
+              <label className="block text-xs font-semibold text-[var(--ink)]">
+                Delete a single Section (removes its Students, Class Sessions,
+                and logs)
+                <select
+                  value={deleteTargetId}
+                  onChange={(e) => setDeleteTargetId(e.target.value)}
+                  className="ios-input mt-1.5 text-sm font-medium"
+                >
+                  {sections.map((section) => (
+                    <option key={section.id} value={section.id}>
+                      {section.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                disabled={!selectedDeleteSection}
+                onClick={() => {
+                  if (selectedDeleteSection) {
+                    setWipeModal({
+                      action: {
+                        kind: 'section',
+                        section: selectedDeleteSection,
+                      },
+                      step: 1,
+                    });
+                  }
+                }}
+                className="flex w-full items-center justify-center gap-1.5 rounded-[8px] border border-[var(--alert)]/45 bg-[var(--alert-soft)] px-3 text-sm font-semibold text-[var(--alert)] hover:bg-[var(--alert)] hover:text-white"
               >
-                {sections.map((section) => (
-                  <option key={section.id} value={section.id}>
-                    {section.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              disabled={!selectedDeleteSection}
-              onClick={() => {
-                if (selectedDeleteSection) {
-                  setWipeModal({
-                    action: { kind: 'section', section: selectedDeleteSection },
-                    step: 1,
-                  });
-                }
-              }}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--alert)]/50 bg-[var(--alert-soft)] px-3 text-sm font-semibold text-[#7F1D1D] hover:bg-[var(--alert)] hover:text-white"
-            >
-              <Trash2 className="h-4 w-4" />
-              Delete Section
-            </button>
-          </div>
-        )}
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                Delete Section
+              </button>
+            </div>
+          )}
 
-        <button
-          type="button"
-          onClick={() => setWipeModal({ action: { kind: 'all' }, step: 1 })}
-          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--alert)] bg-[var(--surface)] px-4 text-sm font-semibold text-[var(--alert)] hover:bg-[var(--alert-soft)]"
-        >
-          <Trash2 className="h-4 w-4" />
-          Clear All App Data
-        </button>
+          <button
+            type="button"
+            onClick={() => setWipeModal({ action: { kind: 'all' }, step: 1 })}
+            className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left text-[var(--alert)] hover:bg-[var(--alert-soft)]/50"
+          >
+            <div className="flex items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--alert-soft)] text-[var(--alert)]"
+              >
+                <Trash2 className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-[15px] font-semibold">Clear All App Data</p>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Permanently remove all Sections, Students, and Class Sessions
+                </p>
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+          </button>
+        </div>
       </section>
 
       {/* Restore Confirmation Sheet */}
       <dialog
         ref={restoreDialogRef}
         className="bottom-sheet"
-        aria-label="Confirm JSON restore"
+        aria-labelledby={restoreTitleId}
         {...({ closedby: 'any' } as Record<string, string>)}
         onCancel={(e) => {
           e.preventDefault();
@@ -602,55 +777,64 @@ export function SettingsView({
       >
         {restorePreview && (
           <div className="space-y-4">
+            <div className="sheet-grabber" aria-hidden="true" />
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 className="text-base font-semibold text-[var(--ink)]">
+                <h1
+                  id={restoreTitleId}
+                  className="font-display text-lg font-bold text-[var(--ink)]"
+                >
                   Replace All Data with Backup?
-                </h3>
+                </h1>
                 <p className="text-xs text-[var(--ink-muted)]">
-                  Backup created {formatTimestamp12h(restorePreview.preview.exportedAt)}
+                  Backup created{' '}
+                  {formatTimestamp12h(restorePreview.preview.exportedAt)}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setRestorePreview(null)}
                 aria-label="Close restore confirmation"
-                className="inline-flex items-center justify-center rounded-xl border border-[var(--border)] px-3 text-[var(--ink-muted)]"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--paper)] p-2.5">
-                <p className="tabular text-lg font-bold text-[var(--ink)]">
+            <div className="tabular grid grid-cols-3 gap-2 text-center">
+              <div className="ios-card p-2.5">
+                <p className="text-lg font-bold text-[var(--ink)]">
                   {restorePreview.preview.counts.sections}
                 </p>
                 <p className="text-xs text-[var(--ink-muted)]">Sections</p>
               </div>
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--paper)] p-2.5">
-                <p className="tabular text-lg font-bold text-[var(--ink)]">
+              <div className="ios-card p-2.5">
+                <p className="text-lg font-bold text-[var(--ink)]">
                   {restorePreview.preview.counts.students}
                 </p>
                 <p className="text-xs text-[var(--ink-muted)]">Students</p>
               </div>
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--paper)] p-2.5">
-                <p className="tabular text-lg font-bold text-[var(--ink)]">
+              <div className="ios-card p-2.5">
+                <p className="text-lg font-bold text-[var(--ink)]">
                   {restorePreview.preview.counts.classSessions}
                 </p>
-                <p className="text-xs text-[var(--ink-muted)]">Class Sessions</p>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Class Sessions
+                </p>
               </div>
             </div>
 
-            <p className="rounded-xl border border-[var(--hallpass)]/40 bg-[var(--hallpass-soft)] px-3.5 py-2.5 text-xs text-[var(--hallpass-ink)]">
-              Restoring replaces all current Sections, Students, Class Sessions, Attendance Records, Hall Passes, and Settings on this device.
+            <p className="rounded-[10px] border border-[var(--hallpass)]/40 bg-[var(--hallpass-soft)] px-3.5 py-2.5 text-xs text-[var(--hallpass-ink)]">
+              Restoring replaces all current Sections, Students, Class Sessions,
+              Attendance Records, Hall Passes, and Settings on this device.
             </p>
 
             <div className="flex gap-2">
               <button
                 type="button"
+                autoFocus
                 onClick={() => setRestorePreview(null)}
-                className="flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--ink)]"
+                className="ios-btn-secondary flex-1"
               >
                 Cancel
               </button>
@@ -658,9 +842,9 @@ export function SettingsView({
                 type="button"
                 disabled={isWorking}
                 onClick={handleConfirmRestore}
-                className="flex-1 rounded-xl bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)] disabled:opacity-50"
+                className="ios-btn-primary flex-1"
               >
-                Replace & Restore
+                Replace &amp; Restore
               </button>
             </div>
           </div>
@@ -671,7 +855,7 @@ export function SettingsView({
       <dialog
         ref={wipeDialogRef}
         className="bottom-sheet"
-        aria-label="Confirm data deletion"
+        aria-labelledby={wipeTitleId}
         {...({ closedby: 'any' } as Record<string, string>)}
         onCancel={(e) => {
           e.preventDefault();
@@ -683,13 +867,17 @@ export function SettingsView({
       >
         {wipeModal && (
           <div className="space-y-4">
+            <div className="sheet-grabber" aria-hidden="true" />
             <div className="flex items-start justify-between gap-2">
               <div>
-                <h3 className="text-base font-semibold text-[var(--ink)]">
+                <h1
+                  id={wipeTitleId}
+                  className="font-display text-lg font-bold text-[var(--ink)]"
+                >
                   {wipeModal.action.kind === 'section'
                     ? `Delete "${wipeModal.action.section.name}"?`
                     : 'Clear All App Data?'}
-                </h3>
+                </h1>
                 <p className="text-xs text-[var(--ink-muted)]">
                   {wipeModal.step === 1
                     ? 'Step 1 of 2: Export a backup before removing data'
@@ -700,15 +888,15 @@ export function SettingsView({
                 type="button"
                 onClick={() => setWipeModal(null)}
                 aria-label="Cancel deletion"
-                className="inline-flex items-center justify-center rounded-xl border border-[var(--border)] px-3 text-[var(--ink-muted)]"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
             {wipeModal.step === 1 ? (
               <>
-                <div className="rounded-xl border border-[var(--hallpass)]/40 bg-[var(--hallpass-soft)] p-3.5 space-y-2 text-xs text-[var(--hallpass-ink)]">
+                <div className="rounded-[10px] border border-[var(--hallpass)]/40 bg-[var(--hallpass-soft)] p-3.5 space-y-1.5 text-xs text-[var(--hallpass-ink)]">
                   <p className="font-semibold">
                     Export a JSON backup first.
                   </p>
@@ -725,24 +913,25 @@ export function SettingsView({
                   onClick={() => {
                     void handleExportBackup();
                   }}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--attendance)] bg-[var(--attendance-soft)] px-4 text-sm font-semibold text-[var(--attendance)]"
+                  className="ios-btn-primary w-full text-sm"
                 >
-                  <Download className="h-4 w-4" />
+                  <Download className="h-4 w-4" aria-hidden="true" />
                   Export JSON Backup First
                 </button>
 
                 <div className="flex gap-2">
                   <button
                     type="button"
+                    autoFocus
                     onClick={() => setWipeModal(null)}
-                    className="flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--ink)]"
+                    className="ios-btn-secondary flex-1"
                   >
                     Cancel
                   </button>
                   <button
                     type="button"
                     onClick={() => setWipeModal({ ...wipeModal, step: 2 })}
-                    className="flex-1 rounded-xl bg-[var(--alert)] px-4 text-sm font-semibold text-white"
+                    className="flex-1 rounded-[8px] bg-[var(--alert)] px-4 text-sm font-semibold text-white hover:bg-[#A61B1B]"
                   >
                     Continue
                   </button>
@@ -750,7 +939,7 @@ export function SettingsView({
               </>
             ) : (
               <>
-                <p className="rounded-xl border border-[var(--alert)] bg-[var(--alert-soft)] p-3.5 text-sm font-medium text-[#7F1D1D]">
+                <p className="rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] p-3.5 text-sm font-medium text-[#7F1D1D]">
                   {wipeModal.action.kind === 'section'
                     ? `This will permanently delete Section "${wipeModal.action.section.name}" and all related records. This cannot be undone.`
                     : 'This will permanently erase all CheckR data on this device. This cannot be undone.'}
@@ -759,8 +948,9 @@ export function SettingsView({
                 <div className="flex gap-2">
                   <button
                     type="button"
+                    autoFocus
                     onClick={() => setWipeModal({ ...wipeModal, step: 1 })}
-                    className="flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--ink)]"
+                    className="ios-btn-secondary flex-1"
                   >
                     Back
                   </button>
@@ -768,7 +958,7 @@ export function SettingsView({
                     type="button"
                     disabled={isWorking}
                     onClick={handleExecuteWipe}
-                    className="flex-1 rounded-xl bg-[var(--alert)] px-4 text-sm font-semibold text-white disabled:opacity-50"
+                    className="flex-1 rounded-[8px] bg-[var(--alert)] px-4 text-sm font-semibold text-white hover:bg-[#A61B1B] disabled:opacity-50"
                   >
                     {wipeModal.action.kind === 'section'
                       ? 'Confirm Delete Section'

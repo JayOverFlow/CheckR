@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Info, Printer, QrCode } from 'lucide-react';
+import { Info, Printer, QrCode, Search, X } from 'lucide-react';
 import type { Section, Student } from '../db/types.ts';
 import type { CheckRService } from '../service/index.ts';
 import type { PrintableCard } from '../service/printableCards.ts';
+import { matchesStudentQuery } from './rosterFilter.ts';
 
 export interface CardPrintPreset {
   sectionId: string;
@@ -40,6 +41,7 @@ export function PrintableCardsView({
 }: PrintableCardsViewProps) {
   const [selectionMode, setSelectionMode] = useState<'all' | 'subset'>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [subsetQuery, setSubsetQuery] = useState('');
 
   useEffect(() => {
     if (!preset) return;
@@ -48,6 +50,7 @@ export function PrintableCardsView({
     }
     setSelectionMode('subset');
     setSelectedIds([preset.studentId]);
+    setSubsetQuery('');
     onConsumePreset?.();
   }, [preset, activeSectionId, onSelectSection, onConsumePreset]);
 
@@ -74,6 +77,14 @@ export function PrintableCardsView({
     [] as PrintableCard[],
   );
 
+  const filteredSubsetStudents = useMemo(
+    () =>
+      activeStudents.filter((student) =>
+        matchesStudentQuery(student, subsetQuery),
+      ),
+    [activeStudents, subsetQuery],
+  );
+
   const activeIdSet = new Set(activeStudents.map((s) => s.id));
   const validSelectedCount = selectedIds.filter((id) =>
     activeIdSet.has(id),
@@ -83,6 +94,7 @@ export function PrintableCardsView({
     onSelectSection(nextSectionId);
     setSelectionMode('all');
     setSelectedIds([]);
+    setSubsetQuery('');
   }
 
   function handleToggleStudent(studentId: string) {
@@ -106,14 +118,17 @@ export function PrintableCardsView({
   if (sections.length === 0) {
     return (
       <div className="p-4">
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center space-y-2">
-          <QrCode className="mx-auto h-7 w-7 text-[var(--ink-muted)]" />
-          <h2 className="text-base font-semibold text-[var(--ink)]">
+        <div className="ios-card p-6 text-center space-y-2">
+          <QrCode
+            className="mx-auto h-7 w-7 text-[var(--outline)]"
+            aria-hidden="true"
+          />
+          <h1 className="font-display text-lg font-bold text-[var(--ink)]">
             No Sections yet
-          </h2>
+          </h1>
           <p className="text-sm text-[var(--ink-muted)]">
-            Create a Section and add Students in the Sections tab before
-            printing QR cards.
+            Create a Section and add Students in Sections before printing QR
+            cards.
           </p>
         </div>
       </div>
@@ -121,15 +136,41 @@ export function PrintableCardsView({
   }
 
   return (
-    <div className="space-y-4 p-4 print:p-0">
-      {/* Screen-only Controls */}
-      <div className="no-print space-y-3">
+    <div className="space-y-4 p-4 pb-6 print:p-0">
+      {/* Screen-only CheckR iOS Controls */}
+      <div className="no-print space-y-3.5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="ios-title">Cards</h1>
+            <p className="tabular mt-0.5 text-xs text-[var(--ink-muted)]">
+              {selectionMode === 'subset'
+                ? `${validSelectedCount} selected · 20 per A4 sheet`
+                : `${activeStudents.length} active ${
+                    activeStudents.length === 1 ? 'Student' : 'Students'
+                  } · 20 per A4 sheet`}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            disabled={cards.length === 0}
+            onClick={() => window.print()}
+            className="ios-btn-primary shrink-0 px-3.5 text-sm"
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            Print ({cards.length})
+          </button>
+        </div>
+
         {/* 100% / Actual Size Reminder Banner */}
         <div
           role="note"
-          className="flex items-start gap-2.5 rounded-xl border border-[#F59E0B]/40 bg-[var(--hallpass-soft)] px-3.5 py-2.5 text-xs text-[#78350F]"
+          className="flex items-start gap-2.5 rounded-[10px] border border-[var(--hallpass)]/35 bg-[var(--hallpass-soft)] px-3.5 py-2.5 text-xs text-[var(--hallpass-ink)]"
         >
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hallpass)]" />
+          <Info
+            className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hallpass)]"
+            aria-hidden="true"
+          />
           <p className="leading-relaxed">
             Print at <strong>100% / Actual Size</strong> on A4 portrait paper
             (disable &ldquo;Fit to Page&rdquo;) so each QR square measures ~39
@@ -138,115 +179,129 @@ export function PrintableCardsView({
         </div>
 
         {/* Section & Selection Controls */}
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 space-y-3">
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-end sm:justify-between">
-            <label className="block flex-1 text-xs font-medium text-[var(--ink)]">
-              Section
-              <select
-                value={activeSectionId ?? ''}
-                onChange={(e) => handleSectionChange(e.target.value)}
-                className="mt-1 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] px-3 text-sm font-medium text-[var(--ink)]"
-              >
-                {sections.map((section) => (
-                  <option key={section.id} value={section.id}>
-                    {section.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <button
-              type="button"
-              disabled={cards.length === 0}
-              onClick={() => window.print()}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)] disabled:cursor-not-allowed disabled:opacity-45"
+        <div className="ios-card p-3.5 space-y-3">
+          <label className="flex items-center justify-between gap-3 text-sm font-medium text-[var(--ink)]">
+            <span className="shrink-0">Section</span>
+            <select
+              value={activeSectionId ?? ''}
+              onChange={(e) => handleSectionChange(e.target.value)}
+              className="ios-input max-w-[65%] text-sm font-semibold"
             >
-              <Printer className="h-4 w-4" />
-              Print Cards ({cards.length})
-            </button>
-          </div>
+              {sections.map((section) => (
+                <option key={section.id} value={section.id}>
+                  {section.name}
+                </option>
+              ))}
+            </select>
+          </label>
 
           {activeStudents.length > 0 && (
-            <div className="space-y-2.5 border-t border-[var(--border)] pt-3">
+            <div className="space-y-3 border-t border-[var(--border)] pt-3">
               <div
                 role="group"
                 aria-label="Card selection mode"
-                className="grid grid-cols-2 gap-1.5 rounded-xl bg-[var(--surface-subtle)] p-1"
+                className="ios-segmented grid-cols-2"
               >
                 <button
                   type="button"
                   aria-pressed={selectionMode === 'all'}
                   onClick={() => setSelectionMode('all')}
-                  className={
-                    selectionMode === 'all'
-                      ? 'rounded-lg bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] shadow-xs'
-                      : 'rounded-lg px-3 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]'
-                  }
+                  className="ios-seg-btn tabular text-xs"
                 >
-                  All Active Students ({activeStudents.length})
+                  All Active ({activeStudents.length})
                 </button>
                 <button
                   type="button"
                   aria-pressed={selectionMode === 'subset'}
                   onClick={() => setSelectionMode('subset')}
-                  className={
-                    selectionMode === 'subset'
-                      ? 'rounded-lg bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] shadow-xs'
-                      : 'rounded-lg px-3 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]'
-                  }
+                  className="ios-seg-btn tabular text-xs"
                 >
-                  Selected Subset ({validSelectedCount})
+                  Select Subset ({validSelectedCount})
                 </button>
               </div>
 
               {selectionMode === 'subset' && (
-                <div className="rounded-xl border border-[var(--border)] bg-[var(--paper)] overflow-hidden">
-                  <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-3 py-2">
-                    <span className="tabular text-xs font-medium text-[var(--ink-muted)]">
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="tabular text-xs font-semibold text-[var(--ink-muted)]">
                       {validSelectedCount} of {activeStudents.length} selected
                     </span>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       <button
                         type="button"
                         onClick={handleSelectAll}
-                        className="rounded-lg px-2.5 text-xs font-semibold text-[var(--attendance)] hover:bg-[var(--attendance-soft)]"
+                        className="ios-btn-secondary px-3 text-xs"
                       >
-                        Select all
+                        Select All
                       </button>
                       <button
                         type="button"
                         onClick={handleClearSelection}
-                        className="rounded-lg px-2.5 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)]"
+                        className="ios-btn-secondary px-3 text-xs"
                       >
                         Clear
                       </button>
                     </div>
                   </div>
-                  <ul className="max-h-56 divide-y divide-[var(--border)] overflow-y-auto bg-[var(--surface)]">
-                    {activeStudents.map((student) => {
-                      const checked = selectedIds.includes(student.id);
-                      return (
-                        <li key={student.id}>
-                          <label className="flex min-h-[44px] cursor-pointer items-center justify-between gap-3 px-3 py-1.5 hover:bg-[var(--paper)]">
-                            <span className="flex min-w-0 items-center gap-2.5">
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => handleToggleStudent(student.id)}
-                                className="h-4.5 w-4.5 shrink-0 accent-[var(--attendance)]"
-                              />
-                              <span className="truncate text-sm font-medium text-[var(--ink)]">
-                                {student.lastName.toUpperCase()},{' '}
-                                {student.firstName}
+
+                  <div className="relative">
+                    <Search
+                      className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--outline)]"
+                      aria-hidden="true"
+                    />
+                    <input
+                      type="search"
+                      aria-label="Filter Students by name or Scan Code"
+                      value={subsetQuery}
+                      onChange={(e) => setSubsetQuery(e.target.value)}
+                      placeholder="Filter Students by name or Scan Code"
+                      className="ios-input pl-9 pr-9 text-sm"
+                    />
+                    {subsetQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSubsetQuery('')}
+                        aria-label="Clear filter"
+                        className="absolute top-1/2 right-1 -translate-y-1/2 inline-flex h-11 w-11 items-center justify-center text-[var(--ink-muted)]"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+
+                  <ul className="ios-list max-h-60 overflow-y-auto">
+                    {filteredSubsetStudents.length === 0 ? (
+                      <li className="p-4 text-center text-xs text-[var(--ink-muted)]">
+                        No matching Students.
+                      </li>
+                    ) : (
+                      filteredSubsetStudents.map((student) => {
+                        const checked = selectedIds.includes(student.id);
+                        return (
+                          <li key={student.id}>
+                            <label className="flex min-h-[46px] cursor-pointer items-center justify-between gap-3 px-3 py-2 hover:bg-[var(--surface-low)]">
+                              <span className="flex min-w-0 items-center gap-2.5">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() =>
+                                    handleToggleStudent(student.id)
+                                  }
+                                  className="h-5 w-5 shrink-0 accent-[var(--primary)]"
+                                />
+                                <span className="truncate text-sm font-semibold text-[var(--ink)]">
+                                  {student.lastName.toUpperCase()},{' '}
+                                  {student.firstName}
+                                </span>
                               </span>
-                            </span>
-                            <span className="scan-code shrink-0 rounded-md bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[var(--ink-muted)]">
-                              {student.scanCode}
-                            </span>
-                          </label>
-                        </li>
-                      );
-                    })}
+                              <span className="scan-code shrink-0 rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[var(--ink-muted)]">
+                                {student.scanCode}
+                              </span>
+                            </label>
+                          </li>
+                        );
+                      })
+                    )}
                   </ul>
                 </div>
               )}
@@ -256,7 +311,7 @@ export function PrintableCardsView({
 
         {/* Preview Header */}
         {cards.length > 0 && (
-          <p className="tabular text-xs font-medium text-[var(--ink-muted)] px-0.5">
+          <p className="tabular ios-section-label !mb-0">
             A4 Portrait Preview · 4 × 5 grid · {pages.length}{' '}
             {pages.length === 1 ? 'page' : 'pages'} ({cards.length}{' '}
             {cards.length === 1 ? 'card' : 'cards'})
@@ -266,25 +321,27 @@ export function PrintableCardsView({
 
       {/* Empty States */}
       {activeStudents.length === 0 ? (
-        <div className="no-print rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center space-y-1.5">
+        <div className="no-print ios-card p-6 text-center space-y-1.5">
           <p className="text-sm font-semibold text-[var(--ink)]">
-            No Active Students in this Section
+            No active Students in this Section
           </p>
           <p className="text-xs text-[var(--ink-muted)]">
-            Add or reactivate Students in the Sections tab to generate QR cards.
+            Add or reactivate Students in Sections to generate printable QR
+            cards.
           </p>
         </div>
       ) : cards.length === 0 ? (
-        <div className="no-print rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 text-center space-y-1.5">
+        <div className="no-print ios-card p-6 text-center space-y-1.5">
           <p className="text-sm font-semibold text-[var(--ink)]">
             No Students selected
           </p>
           <p className="text-xs text-[var(--ink-muted)]">
-            Check one or more Students above, or switch to All Active Students.
+            Check one or more Students above, or switch to All Active.
           </p>
         </div>
       ) : (
-        <div className="print-preview-frame overflow-x-auto rounded-2xl border border-[var(--border)] bg-[var(--desk)] p-3 sm:p-4">
+        /* Physical @media print A4 4x5 geometry & pure #000/#fff QR output intentionally untouched */
+        <div className="print-preview-frame overflow-x-auto rounded-[10px] border border-[var(--border)] bg-[var(--desk)] p-3 sm:p-4">
           <div className="space-y-4 print:space-y-0">
             {pages.map((pageCards, pageIndex) => (
               <section

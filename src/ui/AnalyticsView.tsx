@@ -6,12 +6,9 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Download,
-  FileSpreadsheet,
   Lock,
   Shield,
-  Users,
   X,
 } from 'lucide-react';
 import { shareOrDownloadFile } from '../adapters/exportFile.ts';
@@ -34,6 +31,11 @@ import {
   formatTime12h,
   parseLocalDateTime,
 } from '../utils/time.ts';
+import {
+  computeLateRate,
+  computePassReasonPercent,
+  computePassesPerSession,
+} from './analyticsMetrics.ts';
 import { STATUS_BADGE_CLASSES } from './attendanceStatusStyles.ts';
 import { useModalDialog } from './useModalDialog.ts';
 
@@ -53,10 +55,26 @@ const CSV_REPORTS: Array<{
   label: string;
   hint: string;
 }> = [
-  { id: 'attendance_grid', label: 'Attendance Grid', hint: 'P / L / A / E matrix' },
-  { id: 'attendance_log', label: 'Attendance Log', hint: 'Per-record timestamps' },
-  { id: 'hall_pass_log', label: 'Hall Pass Log', hint: 'Out / back durations' },
-  { id: 'session_summary', label: 'Session Summary', hint: 'Scan timing metrics' },
+  {
+    id: 'attendance_grid',
+    label: 'Attendance Grid',
+    hint: 'Present / Late / Absent / Excused matrix',
+  },
+  {
+    id: 'attendance_log',
+    label: 'Attendance Log',
+    hint: 'Per-record 24h timestamps & notes',
+  },
+  {
+    id: 'hall_pass_log',
+    label: 'Hall Pass Log',
+    hint: 'Time out, time back & durations',
+  },
+  {
+    id: 'session_summary',
+    label: 'Session Summary',
+    hint: 'Class Session attendance & timing metrics',
+  },
 ];
 
 function formatRatePercent(rate: number | null): string {
@@ -81,12 +99,13 @@ export function AnalyticsView({
   const [weekRefDate, setWeekRefDate] = useState<string>(() =>
     formatDateIso(new Date()),
   );
-  const [monthCursor, setMonthCursor] = useState<{ year: number; month: number }>(
-    () => {
-      const now = new Date();
-      return { year: now.getFullYear(), month: now.getMonth() + 1 };
-    },
-  );
+  const [monthCursor, setMonthCursor] = useState<{
+    year: number;
+    month: number;
+  }>(() => {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() + 1 };
+  });
   const [anonymizeOverride, setAnonymizeOverride] = useState<boolean | null>(
     null,
   );
@@ -124,7 +143,11 @@ export function AnalyticsView({
       return { kind: 'week', referenceDate: weekRefDate };
     }
     if (periodKind === 'month') {
-      return { kind: 'month', year: monthCursor.year, month: monthCursor.month };
+      return {
+        kind: 'month',
+        year: monthCursor.year,
+        month: monthCursor.month,
+      };
     }
     return { kind: 'all' };
   }, [periodKind, weekRefDate, monthCursor]);
@@ -162,20 +185,21 @@ export function AnalyticsView({
   if (!activeSection) {
     return (
       <div className="p-4">
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
-          <div className="flex items-center gap-2 text-[var(--attendance)]">
-            <BarChart3 className="h-5 w-5" />
-            <h2 className="text-base font-semibold text-[var(--ink)]">
+        <div className="ios-card p-5 space-y-3">
+          <div className="flex items-center gap-2 text-[var(--ink)]">
+            <BarChart3 className="h-5 w-5" aria-hidden="true" />
+            <h1 className="font-display text-lg font-bold">
               No Section selected
-            </h2>
+            </h1>
           </div>
           <p className="text-sm text-[var(--ink-muted)]">
-            Create a Section and run a Class Session to inspect attendance trends, Hall Pass metrics, and CSV exports.
+            Create a Section and run a Class Session to inspect attendance
+            trends, Hall Pass metrics, and CSV exports.
           </p>
           <button
             type="button"
             onClick={onOpenSections}
-            className="rounded-xl bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)]"
+            className="ios-btn-primary"
           >
             Go to Sections
           </button>
@@ -246,22 +270,66 @@ export function AnalyticsView({
 
   const attendance = analytics?.attendance;
   const hallPasses = analytics?.hallPasses;
+  const lateRate = attendance
+    ? computeLateRate(attendance.presentCount, attendance.lateCount)
+    : null;
+  const passesPerSession =
+    attendance && hallPasses
+      ? computePassesPerSession(hallPasses.totalPasses, attendance.sessionsHeld)
+      : null;
+
   const attTotalForBar = attendance
     ? attendance.presentCount + attendance.lateCount + attendance.absentCount
     : 0;
-  const maxReasonCount = hallPasses
-    ? Math.max(1, ...PASS_REASONS.map((r) => hallPasses.reasonBreakdown[r]))
-    : 1;
 
   return (
-    <div className="var-b-subview">
-      {/* Sticky Filter Header */}
-      <div className="var-b-subview-header space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-[var(--ink)]">
-            Analytics &amp; Exports
-          </h2>
-          {sections.length > 1 ? (
+    <div className="space-y-5 p-4 pb-6">
+      {/* Large iOS Title & Window Controls */}
+      <div className="space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <h1 className="ios-title">Analytics</h1>
+            <p className="tabular mt-0.5 text-xs text-[var(--ink-muted)]">
+              {bounds.label} ·{' '}
+              {attendance
+                ? `${attendance.sessionsHeld} Class ${
+                    attendance.sessionsHeld === 1 ? 'Session' : 'Sessions'
+                  }`
+                : 'Loading…'}
+              {periodKind === 'week' ? ' · Mon–Fri' : ''}
+            </p>
+          </div>
+
+          {periodKind !== 'all' && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleStepPeriod(-1)}
+                aria-label={
+                  periodKind === 'week' ? 'Previous week' : 'Previous month'
+                }
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-low)]"
+              >
+                <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleStepPeriod(1)}
+                aria-label={
+                  periodKind === 'week' ? 'Next week' : 'Next month'
+                }
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-low)]"
+              >
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Section Switcher when >1 Section */}
+        {sections.length > 1 && (
+          <label className="ios-card flex items-center gap-2 px-3 py-1 text-xs font-medium text-[var(--ink-muted)]">
+            <span className="shrink-0">Section</span>
             <select
               aria-label="Analytics Section"
               value={activeSection.id}
@@ -270,7 +338,7 @@ export function AnalyticsView({
                 setSelectedStudentId(null);
                 onSelectSection(e.target.value);
               }}
-              className="max-w-[55%] rounded-lg border border-[var(--border)] bg-[var(--paper)] px-2.5 text-xs font-semibold text-[var(--ink)]"
+              className="min-w-0 flex-1 bg-transparent text-right text-xs font-semibold text-[var(--ink)]"
             >
               {sections.map((sec) => (
                 <option key={sec.id} value={sec.id}>
@@ -278,18 +346,14 @@ export function AnalyticsView({
                 </option>
               ))}
             </select>
-          ) : (
-            <span className="truncate text-xs font-semibold text-[var(--attendance)]">
-              {activeSection.name}
-            </span>
-          )}
-        </div>
+          </label>
+        )}
 
-        {/* Reporting Window Tabs */}
+        {/* Reporting Window Segmented Control */}
         <div
           role="group"
           aria-label="Reporting window"
-          className="grid grid-cols-3 gap-1.5 rounded-xl bg-[var(--surface-subtle)] p-1"
+          className="ios-segmented grid-cols-3"
         >
           {(
             [
@@ -297,90 +361,66 @@ export function AnalyticsView({
               { id: 'month', label: 'This Month' },
               { id: 'all', label: 'All Time' },
             ] as const
-          ).map((item) => {
-            const active = periodKind === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => handleSelectPeriodKind(item.id)}
-                className={
-                  active
-                    ? 'rounded-lg bg-[var(--attendance)] px-2 text-xs font-semibold text-white'
-                    : 'rounded-lg px-2 text-xs font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]'
-                }
-              >
-                {item.label}
-              </button>
-            );
-          })}
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={periodKind === item.id}
+              onClick={() => handleSelectPeriodKind(item.id)}
+              className="ios-seg-btn text-xs"
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
-
-        {/* Period Stepping Bar */}
-        {periodKind !== 'all' ? (
-          <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border)] bg-[var(--paper)] px-1.5 py-1">
-            <button
-              type="button"
-              onClick={() => handleStepPeriod(-1)}
-              aria-label={
-                periodKind === 'week' ? 'Previous week' : 'Previous month'
-              }
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface)]"
-            >
-              <ChevronLeft className="h-4 w-4" />
-              Prev
-            </button>
-            <div className="text-center min-w-0">
-              <p className="tabular truncate text-xs font-bold text-[var(--ink)]">
-                {bounds.label}
-              </p>
-              {periodKind === 'week' && (
-                <p className="text-[11px] text-[var(--ink-muted)]">
-                  Mon–Fri school week
-                </p>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => handleStepPeriod(1)}
-              aria-label={periodKind === 'week' ? 'Next week' : 'Next month'}
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface)]"
-            >
-              Next
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-        ) : (
-          <p className="px-1 text-xs font-medium text-[var(--ink-muted)]">
-            Showing all recorded Class Sessions for {activeSection.name}.
-          </p>
-        )}
       </div>
 
-      {/* Scrollable Analytics Content */}
-      <div className="scroll-pane space-y-4">
-        {/* Attendance KPI Card */}
-        <section
-          aria-label="Attendance summary"
-          className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3"
-        >
-          <div className="flex items-baseline justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-[var(--ink)]">
-                Attendance Rate
-              </h3>
-              <p className="tabular text-xs text-[var(--ink-muted)]">
-                {attendance
-                  ? `${attendance.sessionsHeld} Class ${attendance.sessionsHeld === 1 ? 'Session' : 'Sessions'} held`
-                  : 'Loading...'}
-              </p>
-            </div>
-            <p className="tabular text-2xl font-bold tracking-tight text-[var(--attendance)]">
+      {/* Key Metrics 2x2 Grid */}
+      <section aria-label="Key metrics">
+        <div className="tabular grid grid-cols-2 gap-2.5">
+          <div className="ios-card p-3.5">
+            <p className="text-xs font-medium text-[var(--ink-muted)]">
+              Attendance Rate
+            </p>
+            <p className="font-display mt-1 text-2xl font-bold text-[var(--attendance-strong)]">
               {formatRatePercent(attendance?.attendanceRate ?? null)}
             </p>
           </div>
+          <div className="ios-card p-3.5">
+            <p className="text-xs font-medium text-[var(--ink-muted)]">
+              Late Rate
+            </p>
+            <p className="font-display mt-1 text-2xl font-bold text-[var(--hallpass-ink)]">
+              {formatRatePercent(lateRate)}
+            </p>
+          </div>
+          <div className="ios-card p-3.5">
+            <p className="text-xs font-medium text-[var(--ink-muted)]">
+              Passes / Session
+            </p>
+            <p className="font-display mt-1 text-2xl font-bold text-[var(--ink)]">
+              {passesPerSession !== null ? passesPerSession.toFixed(1) : '—'}
+            </p>
+          </div>
+          <div className="ios-card p-3.5">
+            <p className="text-xs font-medium text-[var(--ink-muted)]">
+              Avg Pass Time
+            </p>
+            <p className="font-display mt-1 text-2xl font-bold text-[var(--ink)]">
+              {formatDurationMinutes(
+                hallPasses?.averageDurationMinutes ?? null,
+              )}
+            </p>
+          </div>
+        </div>
+      </section>
 
+      {/* Attendance Status Breakdown */}
+      <section aria-labelledby="attendance-breakdown-heading">
+        <h2 id="attendance-breakdown-heading" className="ios-section-label">
+          Attendance Breakdown
+        </h2>
+        <div className="ios-card p-3.5 space-y-3">
           {attTotalForBar > 0 && attendance && (
             <div
               className="flex h-2.5 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]"
@@ -390,7 +430,7 @@ export function AnalyticsView({
                 style={{
                   width: `${(attendance.presentCount / attTotalForBar) * 100}%`,
                 }}
-                className="bg-[var(--success)]"
+                className="bg-[var(--attendance)]"
               />
               <div
                 style={{
@@ -408,75 +448,70 @@ export function AnalyticsView({
           )}
 
           <div className="tabular grid grid-cols-4 gap-1.5 text-center text-xs">
-            <div className="rounded-xl bg-[var(--success-soft)] px-2 py-2">
-              <p className="text-base font-bold text-[var(--success)]">
+            <div className="rounded-lg bg-[var(--attendance-soft)] px-1.5 py-2">
+              <p className="text-base font-bold text-[var(--attendance-strong)]">
                 {attendance?.presentCount ?? 0}
               </p>
-              <p className="font-medium text-[var(--success)]">Present</p>
+              <p className="font-medium text-[var(--attendance-strong)]">
+                Present
+              </p>
             </div>
-            <div className="rounded-xl bg-[var(--hallpass-soft)] px-2 py-2">
+            <div className="rounded-lg bg-[var(--hallpass-soft)] px-1.5 py-2">
               <p className="text-base font-bold text-[var(--hallpass-ink)]">
                 {attendance?.lateCount ?? 0}
               </p>
               <p className="font-medium text-[var(--hallpass-ink)]">Late</p>
             </div>
-            <div className="rounded-xl bg-[var(--alert-soft)] px-2 py-2">
+            <div className="rounded-lg bg-[var(--alert-soft)] px-1.5 py-2">
               <p className="text-base font-bold text-[var(--alert)]">
                 {attendance?.absentCount ?? 0}
               </p>
               <p className="font-medium text-[var(--alert)]">Absent</p>
             </div>
-            <div className="rounded-xl bg-[var(--surface-subtle)] px-2 py-2">
-              <p className="text-base font-bold text-[var(--ink)]">
+            <div className="rounded-lg bg-[var(--excused-soft)] px-1.5 py-2">
+              <p className="text-base font-bold text-[var(--excused)]">
                 {attendance?.excusedCount ?? 0}
               </p>
-              <p className="font-medium text-[var(--ink-muted)]">Excused</p>
+              <p className="font-medium text-[var(--excused)]">Excused</p>
             </div>
           </div>
 
           <p className="text-[11px] text-[var(--ink-muted)]">
-            Rate = (Present + Late) / (Present + Late + Absent). Excused shown separately
+            Attendance Rate = (Present + Late) / (Present + Late + Absent). Late
+            Rate = Late / (Present + Late). Excused shown separately
             {attendance && attendance.unmarkedCount > 0
-              ? ` · ${attendance.unmarkedCount} Unmarked in Open sessions excluded.`
+              ? ` · ${attendance.unmarkedCount} Unmarked in Open Class Sessions excluded.`
               : '.'}
           </p>
-        </section>
+        </div>
+      </section>
 
-        {/* Hall Pass KPI & Reason Breakdown Card */}
-        <section
-          aria-label="Hall Pass summary"
-          className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <Clock className="h-4 w-4 text-[var(--hallpass)]" />
-              <h3 className="text-sm font-semibold text-[var(--ink)]">
-                Hall Passes
-              </h3>
-            </div>
-            <span className="tabular text-xs font-medium text-[var(--ink-muted)]">
-              Avg {formatDurationMinutes(hallPasses?.averageDurationMinutes ?? null)}
-            </span>
-          </div>
-
+      {/* Hall Pass Breakdown & Pass Reasons */}
+      <section aria-labelledby="pass-reasons-heading">
+        <h2 id="pass-reasons-heading" className="ios-section-label">
+          Hall Passes &amp; Pass Reasons
+        </h2>
+        <div className="ios-card p-3.5 space-y-3.5">
           <div className="tabular grid grid-cols-4 gap-1.5 text-center text-xs">
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--paper)] px-2 py-2">
+            <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-low)] px-1.5 py-2">
               <p className="text-base font-bold text-[var(--ink)]">
                 {hallPasses?.totalPasses ?? 0}
               </p>
               <p className="font-medium text-[var(--ink-muted)]">Total</p>
             </div>
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--paper)] px-2 py-2">
+            <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-low)] px-1.5 py-2">
               <p className="text-base font-bold text-[var(--ink)]">
-                {formatDurationMinutes(hallPasses?.averageDurationMinutes ?? null)}
+                {formatDurationMinutes(
+                  hallPasses?.averageDurationMinutes ?? null,
+                )}
               </p>
               <p className="font-medium text-[var(--ink-muted)]">Avg</p>
             </div>
             <div
               className={
                 (hallPasses?.overdueCount ?? 0) > 0
-                  ? 'rounded-xl bg-[var(--alert-soft)] px-2 py-2'
-                  : 'rounded-xl border border-[var(--border)] bg-[var(--paper)] px-2 py-2'
+                  ? 'rounded-lg bg-[var(--alert-soft)] px-1.5 py-2'
+                  : 'rounded-lg border border-[var(--border)] bg-[var(--surface-low)] px-1.5 py-2'
               }
             >
               <p
@@ -501,8 +536,8 @@ export function AnalyticsView({
             <div
               className={
                 (hallPasses?.unreturnedCount ?? 0) > 0
-                  ? 'rounded-xl bg-[var(--hallpass-soft)] px-2 py-2'
-                  : 'rounded-xl border border-[var(--border)] bg-[var(--paper)] px-2 py-2'
+                  ? 'rounded-lg bg-[var(--hallpass-soft)] px-1.5 py-2'
+                  : 'rounded-lg border border-[var(--border)] bg-[var(--surface-low)] px-1.5 py-2'
               }
             >
               <p
@@ -526,116 +561,115 @@ export function AnalyticsView({
             </div>
           </div>
 
-          <div className="space-y-1.5 pt-1">
-            <p className="text-xs font-semibold text-[var(--ink-muted)]">
-              Pass Reason Breakdown
-            </p>
+          <div className="space-y-2.5">
             {PASS_REASONS.map((reason) => {
               const count = hallPasses?.reasonBreakdown[reason] ?? 0;
-              const pct =
-                (hallPasses?.totalPasses ?? 0) > 0
-                  ? (count / maxReasonCount) * 100
-                  : 0;
+              const total = hallPasses?.totalPasses ?? 0;
+              const sharePct = computePassReasonPercent(count, total);
               return (
-                <div key={reason} className="space-y-0.5">
+                <div key={reason} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[var(--ink)]">
+                    <span className="font-semibold text-[var(--ink)]">
                       {reason}
                     </span>
                     <span className="tabular font-semibold text-[var(--ink-muted)]">
-                      {count}
+                      {sharePct}% ({count})
                     </span>
                   </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]">
                     <div
-                      style={{ width: `${pct}%` }}
-                      className="h-full rounded-full bg-[var(--hallpass)]"
+                      style={{ width: `${sharePct}%` }}
+                      className="h-full rounded-full bg-[var(--primary)]"
                     />
                   </div>
                 </div>
               );
             })}
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* Excel-Safe CSV Exports Card */}
-        <section
-          aria-label="CSV exports"
-          className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-start gap-2">
-              <FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-[var(--attendance)]" />
-              <div>
-                <h3 className="text-sm font-semibold text-[var(--ink)]">
-                  Excel-Safe CSV Exports
-                </h3>
-                <p className="text-xs text-[var(--ink-muted)]">
-                  UTF-8 BOM · YYYY-MM-DD · 24h HH:mm:ss
-                </p>
+      {/* Excel-Safe CSV Exports */}
+      <section aria-labelledby="csv-reports-heading">
+        <div className="mb-2 flex items-center justify-between px-1">
+          <h2
+            id="csv-reports-heading"
+            className="ios-section-label !mb-0 !px-0"
+          >
+            CSV Reports
+          </h2>
+          <span className="text-[11px] font-medium text-[var(--ink-muted)]">
+            UTF-8 BOM · 24h HH:mm:ss
+          </span>
+        </div>
+
+        <div className="space-y-2.5">
+          {/* Anonymize Toggle + Scope */}
+          <div className="ios-list">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={anonymize}
+              onClick={() => setAnonymizeOverride(!anonymize)}
+              className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left"
+            >
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Shield
+                  className="h-4 w-4 shrink-0 text-[var(--ink)]"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[var(--ink)]">
+                    Anonymize export
+                  </p>
+                  <p className="text-xs text-[var(--ink-muted)]">
+                    Use Scan Codes, omit Student ID / LRN, append _anon
+                  </p>
+                </div>
               </div>
-            </div>
+              <span
+                aria-hidden="true"
+                className={
+                  anonymize
+                    ? 'inline-flex h-7 w-12 shrink-0 items-center justify-end rounded-full bg-[var(--primary)] p-0.5 transition-colors'
+                    : 'inline-flex h-7 w-12 shrink-0 items-center justify-start rounded-full bg-[var(--border-strong)] p-0.5 transition-colors'
+                }
+              >
+                <span className="h-6 w-6 rounded-full bg-white shadow-xs" />
+              </span>
+            </button>
+
+            {analytics && analytics.sessionHistory.length > 0 && (
+              <label className="flex items-center justify-between gap-2 px-3.5 py-2 text-xs font-medium text-[var(--ink-muted)]">
+                <span className="shrink-0">Export scope</span>
+                <select
+                  aria-label="CSV export scope"
+                  value={effectiveExportSessionId ?? 'window'}
+                  onChange={(e) => setExportScope(e.target.value)}
+                  className="min-w-0 max-w-[68%] bg-transparent text-right text-xs font-semibold text-[var(--ink)]"
+                >
+                  <option value="window">Window: {bounds.label}</option>
+                  {analytics.sessionHistory.map((item) => {
+                    const start12h = formatTime12h(
+                      parseLocalDateTime(
+                        item.session.date,
+                        item.session.scheduledStartTime,
+                      ),
+                    );
+                    return (
+                      <option key={item.session.id} value={item.session.id}>
+                        Single Class Session: {item.session.date} · {start12h}
+                        {item.session.label ? ` (${item.session.label})` : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              </label>
+            )}
           </div>
 
-          <button
-            type="button"
-            role="switch"
-            aria-checked={anonymize}
-            onClick={() => setAnonymizeOverride(!anonymize)}
-            className="flex w-full items-center justify-between gap-3 rounded-xl border border-[var(--border)] bg-[var(--paper)] px-3 py-2 text-left"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <Shield className="h-4 w-4 shrink-0 text-[var(--attendance)]" />
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-[var(--ink)]">
-                  Anonymize export
-                </p>
-                <p className="text-[11px] text-[var(--ink-muted)]">
-                  Use Scan Codes, omit Student ID / LRN, append _anon
-                </p>
-              </div>
-            </div>
-            <span
-              aria-hidden="true"
-              className={
-                anonymize
-                  ? 'inline-flex h-6 w-11 shrink-0 items-center justify-end rounded-full bg-[var(--attendance)] p-0.5'
-                  : 'inline-flex h-6 w-11 shrink-0 items-center justify-start rounded-full bg-[var(--border-strong)] p-0.5'
-              }
-            >
-              <span className="h-5 w-5 rounded-full bg-white shadow-xs" />
-            </span>
-          </button>
-
-          {analytics && analytics.sessionHistory.length > 0 && (
-            <label className="flex items-center gap-2 text-xs font-medium text-[var(--ink-muted)]">
-              <span className="shrink-0">Export scope:</span>
-              <select
-                aria-label="CSV export scope"
-                value={effectiveExportSessionId ?? 'window'}
-                onChange={(e) => setExportScope(e.target.value)}
-                className="min-w-0 flex-1 rounded-lg border border-[var(--border)] bg-[var(--paper)] px-2.5 text-xs font-medium text-[var(--ink)]"
-              >
-                <option value="window">Window: {bounds.label}</option>
-                {analytics.sessionHistory.map((item) => {
-                  const start12h = formatTime12h(
-                    parseLocalDateTime(
-                      item.session.date,
-                      item.session.scheduledStartTime,
-                    ),
-                  );
-                  return (
-                    <option key={item.session.id} value={item.session.id}>
-                      Single Session: {item.session.date} · {start12h}
-                      {item.session.label ? ` (${item.session.label})` : ''}
-                    </option>
-                  );
-                })}
-              </select>
-            </label>
-          )}
-
-          <div className="grid grid-cols-2 gap-2">
+          {/* 4 CSV Export Rows */}
+          <div className="ios-list">
             {CSV_REPORTS.map((report) => {
               const busy = exportingReport === report.id;
               return (
@@ -646,15 +680,20 @@ export function AnalyticsView({
                   onClick={() => {
                     void handleExportCsv(report.id);
                   }}
-                  className="flex flex-col items-start justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--paper)] px-3 py-2 text-left hover:bg-[var(--surface-subtle)]"
+                  className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)] disabled:opacity-50"
                 >
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink)]">
-                    <Download className="h-3.5 w-3.5 text-[var(--attendance)]" />
-                    {busy ? 'Exporting...' : report.label}
-                  </span>
-                  <span className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
-                    {report.hint}
-                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[15px] font-semibold text-[var(--ink)]">
+                      {busy ? `Exporting ${report.label}…` : report.label}
+                    </p>
+                    <p className="text-xs text-[var(--ink-muted)]">
+                      {report.hint}
+                    </p>
+                  </div>
+                  <Download
+                    className="h-4 w-4 shrink-0 text-[var(--ink)]"
+                    aria-hidden="true"
+                  />
                 </button>
               );
             })}
@@ -663,17 +702,23 @@ export function AnalyticsView({
           {exportNotice && (
             <div
               role="status"
-              className={`flex items-start justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+              className={`flex items-start justify-between gap-2 rounded-[10px] border px-3 py-2.5 text-xs ${
                 exportNotice.tone === 'success'
-                  ? 'border-[var(--success)]/35 bg-[var(--success-soft)] text-[var(--success)]'
+                  ? 'border-[var(--attendance)]/35 bg-[var(--attendance-soft)] text-[var(--attendance-strong)]'
                   : 'border-[var(--alert)]/40 bg-[var(--alert-soft)] text-[#7F1D1D]'
               }`}
             >
-              <div className="flex items-start gap-2 pt-0.5 min-w-0">
+              <div className="flex min-w-0 items-start gap-2 pt-0.5">
                 {exportNotice.tone === 'success' ? (
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                  <CheckCircle2
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    aria-hidden="true"
+                  />
                 ) : (
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <AlertCircle
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    aria-hidden="true"
+                  />
                 )}
                 <span className="break-all">{exportNotice.text}</span>
               </div>
@@ -683,156 +728,169 @@ export function AnalyticsView({
                 aria-label="Dismiss export notice"
                 className="inline-flex shrink-0 items-center justify-center rounded-lg px-2"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
           )}
-        </section>
+        </div>
+      </section>
 
-        {/* Class Session History List */}
-        <section aria-label="Class Session history" className="space-y-2">
-          <div className="flex items-center justify-between px-1">
-            <h3 className="text-sm font-bold text-[var(--ink)]">
-              Class Session History ({analytics?.sessionHistory.length ?? 0})
-            </h3>
-            <span className="text-xs text-[var(--ink-muted)]">
-              Tap to inspect or edit
-            </span>
+      {/* Class Session History List */}
+      <section aria-labelledby="session-history-heading">
+        <div className="mb-2 flex items-center justify-between px-1">
+          <h2
+            id="session-history-heading"
+            className="ios-section-label !mb-0 !px-0"
+          >
+            Class Session History ({analytics?.sessionHistory.length ?? 0})
+          </h2>
+          <span className="text-[11px] font-medium text-[var(--ink-muted)]">
+            Tap to inspect
+          </span>
+        </div>
+
+        {!analytics || analytics.sessionHistory.length === 0 ? (
+          <div className="ios-card p-4 text-center text-xs text-[var(--ink-muted)]">
+            No Class Sessions recorded in this window.
           </div>
-
-          {!analytics || analytics.sessionHistory.length === 0 ? (
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-center text-xs text-[var(--ink-muted)]">
-              No Class Sessions recorded in this window.
-            </div>
-          ) : (
-            <ul className="space-y-2">
-              {analytics.sessionHistory.map((item) => {
-                const { session } = item;
-                const start12h = formatTime12h(
-                  parseLocalDateTime(session.date, session.scheduledStartTime),
-                );
-                return (
-                  <li key={session.id}>
-                    <button
-                      type="button"
-                      onClick={() => onOpenSessionRoster(session.id)}
-                      className="flex w-full items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left hover:bg-[var(--surface-subtle)]"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="tabular text-sm font-semibold text-[var(--ink)]">
-                            {session.date} · {start12h}
-                          </span>
-                          {session.label && (
-                            <span className="text-xs font-medium text-[var(--ink-muted)]">
-                              ({session.label})
-                            </span>
-                          )}
-                          <span
-                            className={
-                              session.status === 'Open'
-                                ? 'rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--success)]'
-                                : 'inline-flex items-center gap-1 rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-muted)]'
-                            }
-                          >
-                            {session.status === 'Closed' && (
-                              <Lock className="h-2.5 w-2.5" />
-                            )}
-                            {session.status}
-                          </span>
-                        </div>
-                        <p className="tabular text-xs text-[var(--ink-muted)]">
-                          {formatRatePercent(item.attendanceRate)} · P:{' '}
-                          {item.presentCount} · L: {item.lateCount} · A:{' '}
-                          {item.absentCount} · E: {item.excusedCount}
-                          {item.unmarkedCount > 0
-                            ? ` · Unmarked: ${item.unmarkedCount}`
-                            : ''}
-                          {item.totalPasses > 0
-                            ? ` · ${item.totalPasses} ${item.totalPasses === 1 ? 'Pass' : 'Passes'}`
-                            : ''}
-                          {item.overduePasses > 0
-                            ? ` (${item.overduePasses} Overdue)`
-                            : ''}
-                        </p>
-                      </div>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-[var(--ink-muted)]" />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-
-        {/* Per-Student Summary List */}
-        <section aria-label="Per-Student summary" className="space-y-2 pb-4">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-1.5">
-              <Users className="h-4 w-4 text-[var(--attendance)]" />
-              <h3 className="text-sm font-bold text-[var(--ink)]">
-                Student Summaries ({analytics?.studentSummaries.length ?? 0})
-              </h3>
-            </div>
-            <span className="text-xs text-[var(--ink-muted)]">
-              Tap for records
-            </span>
-          </div>
-
-          {!analytics || analytics.studentSummaries.length === 0 ? (
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-center text-xs text-[var(--ink-muted)]">
-              No Students in this Section for the selected window.
-            </div>
-          ) : (
-            <ul className="space-y-2">
-              {analytics.studentSummaries.map((summary) => {
-                const { student } = summary;
-                return (
-                  <li key={student.id}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedStudentId(student.id)}
-                      className="flex w-full items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 text-left hover:bg-[var(--surface-subtle)]"
-                    >
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-sm font-semibold text-[var(--ink)]">
-                            {student.lastName}, {student.firstName}
-                          </span>
-                          {!student.active && (
-                            <span className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
-                              Inactive
-                            </span>
-                          )}
-                          <span className="scan-code rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[var(--ink-muted)]">
-                            {student.scanCode}
-                          </span>
-                        </div>
-                        <p className="tabular text-xs text-[var(--ink-muted)]">
-                          P: {summary.presentCount} · L: {summary.lateCount} ·
-                          A: {summary.absentCount} · E: {summary.excusedCount}
-                          {summary.hallPassCount > 0
-                            ? ` · ${summary.hallPassCount} ${summary.hallPassCount === 1 ? 'Pass' : 'Passes'}`
-                            : ''}
-                          {summary.overduePassCount > 0
-                            ? ` (${summary.overduePassCount} Overdue)`
-                            : ''}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <span className="tabular text-sm font-bold text-[var(--attendance)]">
-                          {formatRatePercent(summary.attendanceRate)}
+        ) : (
+          <ul className="ios-list">
+            {analytics.sessionHistory.map((item) => {
+              const { session } = item;
+              const start12h = formatTime12h(
+                parseLocalDateTime(session.date, session.scheduledStartTime),
+              );
+              return (
+                <li key={session.id}>
+                  <button
+                    type="button"
+                    onClick={() => onOpenSessionRoster(session.id)}
+                    className="flex w-full items-center justify-between gap-2.5 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="tabular text-sm font-semibold text-[var(--ink)]">
+                          {session.date} · {start12h}
                         </span>
-                        <ChevronRight className="h-4 w-4 text-[var(--ink-muted)]" />
+                        {session.label && (
+                          <span className="text-xs font-medium text-[var(--ink-muted)]">
+                            ({session.label})
+                          </span>
+                        )}
+                        <span
+                          className={
+                            session.status === 'Open'
+                              ? 'rounded-full border border-[var(--attendance)]/25 bg-[var(--attendance-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--attendance-strong)]'
+                              : 'inline-flex items-center gap-1 rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-muted)]'
+                          }
+                        >
+                          {session.status === 'Closed' && (
+                            <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                          )}
+                          {session.status}
+                        </span>
                       </div>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-      </div>
+                      <p className="tabular text-xs text-[var(--ink-muted)]">
+                        {formatRatePercent(item.attendanceRate)} · P:{' '}
+                        {item.presentCount} · L: {item.lateCount} · A:{' '}
+                        {item.absentCount} · E: {item.excusedCount}
+                        {item.unmarkedCount > 0
+                          ? ` · Unmarked: ${item.unmarkedCount}`
+                          : ''}
+                        {item.totalPasses > 0
+                          ? ` · ${item.totalPasses} ${
+                              item.totalPasses === 1 ? 'Pass' : 'Passes'
+                            }`
+                          : ''}
+                        {item.overduePasses > 0
+                          ? ` (${item.overduePasses} Overdue)`
+                          : ''}
+                      </p>
+                    </div>
+                    <ChevronRight
+                      className="h-4 w-4 shrink-0 text-[var(--outline)]"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {/* Per-Student Summary List */}
+      <section aria-labelledby="student-summaries-heading">
+        <div className="mb-2 flex items-center justify-between px-1">
+          <h2
+            id="student-summaries-heading"
+            className="ios-section-label !mb-0 !px-0"
+          >
+            Student Summaries ({analytics?.studentSummaries.length ?? 0})
+          </h2>
+          <span className="text-[11px] font-medium text-[var(--ink-muted)]">
+            Tap for records
+          </span>
+        </div>
+
+        {!analytics || analytics.studentSummaries.length === 0 ? (
+          <div className="ios-card p-4 text-center text-xs text-[var(--ink-muted)]">
+            No Students in this Section for the selected window.
+          </div>
+        ) : (
+          <ul className="ios-list">
+            {analytics.studentSummaries.map((summary) => {
+              const { student } = summary;
+              return (
+                <li key={student.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedStudentId(student.id)}
+                    className="flex w-full items-center justify-between gap-2.5 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate text-sm font-semibold text-[var(--ink)]">
+                          {student.lastName}, {student.firstName}
+                        </span>
+                        {!student.active && (
+                          <span className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
+                            Inactive
+                          </span>
+                        )}
+                        <span className="scan-code rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[var(--ink-muted)]">
+                          {student.scanCode}
+                        </span>
+                      </div>
+                      <p className="tabular text-xs text-[var(--ink-muted)]">
+                        P: {summary.presentCount} · L: {summary.lateCount} · A:{' '}
+                        {summary.absentCount} · E: {summary.excusedCount}
+                        {summary.hallPassCount > 0
+                          ? ` · ${summary.hallPassCount} ${
+                              summary.hallPassCount === 1 ? 'Pass' : 'Passes'
+                            }`
+                          : ''}
+                        {summary.overduePassCount > 0
+                          ? ` (${summary.overduePassCount} Overdue)`
+                          : ''}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="tabular text-sm font-bold text-[var(--attendance-strong)]">
+                        {formatRatePercent(summary.attendanceRate)}
+                      </span>
+                      <ChevronRight
+                        className="h-4 w-4 text-[var(--outline)]"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
 
       {/* Per-Student Drilldown Sheet */}
       <dialog
@@ -850,16 +908,17 @@ export function AnalyticsView({
       >
         {selectedStudentSummary && (
           <div className="space-y-4">
+            <div className="sheet-grabber" aria-hidden="true" />
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <h2
+                  <h1
                     id={studentDialogTitleId}
-                    className="text-base font-bold text-[var(--ink)]"
+                    className="font-display text-lg font-bold text-[var(--ink)]"
                   >
                     {selectedStudentSummary.student.lastName},{' '}
                     {selectedStudentSummary.student.firstName}
-                  </h2>
+                  </h1>
                   {!selectedStudentSummary.student.active && (
                     <span className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
                       Inactive
@@ -880,22 +939,22 @@ export function AnalyticsView({
                 type="button"
                 onClick={() => setSelectedStudentId(null)}
                 aria-label="Close Student details"
-                className="inline-flex shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--paper)] px-2.5 text-[var(--ink-muted)]"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
             <div className="tabular grid grid-cols-3 gap-2 text-center text-xs">
-              <div className="rounded-xl bg-[var(--attendance-soft)] px-2 py-2">
-                <p className="text-base font-bold text-[var(--attendance)]">
+              <div className="rounded-[10px] border border-[var(--attendance)]/25 bg-[var(--attendance-soft)] px-2 py-2.5">
+                <p className="text-base font-bold text-[var(--attendance-strong)]">
                   {formatRatePercent(selectedStudentSummary.attendanceRate)}
                 </p>
-                <p className="font-medium text-[var(--attendance)]">
+                <p className="font-medium text-[var(--attendance-strong)]">
                   Attendance
                 </p>
               </div>
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--paper)] px-2 py-2">
+              <div className="ios-card px-2 py-2.5">
                 <p className="text-base font-bold text-[var(--ink)]">
                   {selectedStudentSummary.hallPassCount}
                 </p>
@@ -903,8 +962,14 @@ export function AnalyticsView({
                   Hall Passes
                 </p>
               </div>
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--paper)] px-2 py-2">
-                <p className="text-base font-bold text-[var(--ink)]">
+              <div className="ios-card px-2 py-2.5">
+                <p
+                  className={`text-base font-bold ${
+                    selectedStudentSummary.overduePassCount > 0
+                      ? 'text-[var(--alert)]'
+                      : 'text-[var(--ink)]'
+                  }`}
+                >
                   {selectedStudentSummary.overduePassCount}
                 </p>
                 <p className="font-medium text-[var(--ink-muted)]">Overdue</p>
@@ -913,7 +978,7 @@ export function AnalyticsView({
 
             <div className="sheet-list space-y-2">
               {selectedStudentSummary.records.length === 0 ? (
-                <p className="rounded-xl border border-[var(--border)] bg-[var(--paper)] p-3 text-center text-xs text-[var(--ink-muted)]">
+                <p className="ios-card p-3 text-center text-xs text-[var(--ink-muted)]">
                   No Attendance Records or Hall Passes in this window.
                 </p>
               ) : (
@@ -927,7 +992,7 @@ export function AnalyticsView({
                   return (
                     <div
                       key={detail.session.id}
-                      className="rounded-xl border border-[var(--border)] bg-[var(--paper)] p-3 space-y-2"
+                      className="ios-card p-3 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
@@ -958,7 +1023,7 @@ export function AnalyticsView({
                             {detail.attendanceRecord.status}
                           </span>
                         ) : (
-                          <span className="shrink-0 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-muted)]">
+                          <span className="shrink-0 rounded-full border border-[var(--border-strong)] bg-[var(--surface-low)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-muted)]">
                             Unmarked
                           </span>
                         )}
@@ -978,9 +1043,9 @@ export function AnalyticsView({
                                 {hp.hallPass.reasonNote
                                   ? ` (${hp.hallPass.reasonNote})`
                                   : ''}{' '}
-                                · Out {formatTime12h(hp.hallPass.timeOut)}
+                                · Out {formatTime12h(hp.hallPass.timeOut, true)}
                                 {hp.hallPass.timeBack
-                                  ? ` → ${formatTime12h(hp.hallPass.timeBack)}`
+                                  ? ` → ${formatTime12h(hp.hallPass.timeBack, true)}`
                                   : ` · ${hp.hallPass.status}`}
                               </span>
                               <span className="shrink-0 font-semibold">
@@ -1000,7 +1065,7 @@ export function AnalyticsView({
                           setSelectedStudentId(null);
                           onOpenSessionRoster(detail.session.id);
                         }}
-                        className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--attendance)] hover:bg-[var(--attendance-soft)]"
+                        className="ios-btn-secondary w-full text-xs"
                       >
                         Inspect / Edit in Session Roster
                       </button>

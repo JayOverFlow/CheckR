@@ -18,8 +18,8 @@ export default defineConfig({
         start_url: '/',
         scope: '/',
         display: 'standalone',
-        background_color: '#F7F8F6',
-        theme_color: '#135D4B',
+        background_color: '#F2F2F7',
+        theme_color: '#F2F2F7',
         icons: [
           {
             src: '/icons/icon-192.png',
@@ -44,7 +44,7 @@ export default defineConfig({
       workbox: {
         // Static assets in includeAssets + manifest are added via additionalManifestEntries;
         // keep globPatterns scoped to built JS/CSS/HTML so precache entries aren't duplicated.
-        globPatterns: ['**/*.{js,css,html,ico}'],
+        globPatterns: ['**/*.{js,css,html,ico,woff2}'],
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
       },
     }),
