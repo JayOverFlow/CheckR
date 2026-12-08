@@ -1,0 +1,499 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createCheckRDatabase, type CheckRDatabase } from '../src/db/database.ts';
+import { DEFAULT_APP_SETTINGS } from '../src/db/types.ts';
+import { createCheckRService } from '../src/service/index.ts';
+
+const dbsToClose: CheckRDatabase[] = [];
+
+function makeTestService() {
+  const db = createCheckRDatabase(`checkr-test-${crypto.randomUUID()}`);
+  dbsToClose.push(db);
+  return { db, service: createCheckRService(db) };
+}
+
+afterEach(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  while (dbsToClose.length > 0) {
+    const db = dbsToClose.pop()!;
+    await db.delete();
+  }
+});
+
+describe('CheckR Settings & Backup Service', () => {
+  it('returns default AppSettings and persists partial settings updates', async () => {
+    const { service } = makeTestService();
+
+    const initial = await service.getSettings();
+    expect(initial).toEqual(DEFAULT_APP_SETTINGS);
+
+    const updated = await service.updateSettings({
+      defaultLateGracePeriodMinutes: 8,
+      defaultOverdueThresholdMinutes: 12,
+      anonymizeExportDefault: true,
+      soundMuted: true,
+      preferredCamera: 'user',
+    });
+
+    expect(updated).toEqual({
+      id: 'app',
+      defaultLateGracePeriodMinutes: 8,
+      defaultOverdueThresholdMinutes: 12,
+      anonymizeExportDefault: true,
+      soundMuted: true,
+      preferredCamera: 'user',
+    });
+
+    expect(await service.getSettings()).toEqual(updated);
+
+    await expect(
+      service.updateSettings({ defaultLateGracePeriodMinutes: -1 }),
+    ).rejects.toThrow();
+    await expect(
+      service.updateSettings({ defaultOverdueThresholdMinutes: -5 }),
+    ).rejects.toThrow();
+  });
+
+  it('computes 7-day backup reminder status and respects dismissal cooldown', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-09-01T08:00:00.000Z'));
+
+    const { db, service } = makeTestService();
+
+    // Fresh DB with zero mutations -> no reminder
+    expect(await service.getBackupReminderStatus()).toEqual({
+      shouldRemind: false,
+      daysSinceBackup: null,
+    });
+
+    // Mutate data on Day 0, never backed up yet
+    await service.createSection('Grade 10 - Rizal');
+
+    // Day 6 -> still < 7 days
+    vi.setSystemTime(new Date('2026-09-07T07:59:59.000Z'));
+    expect(await service.getBackupReminderStatus()).toEqual({
+      shouldRemind: false,
+      daysSinceBackup: null,
+    });
+
+    // Exactly Day 7 -> should remind
+    vi.setSystemTime(new Date('2026-09-08T08:00:00.000Z'));
+    expect(await service.getBackupReminderStatus()).toEqual({
+      shouldRemind: true,
+      daysSinceBackup: null,
+    });
+
+    // Dismissing silences reminder for 24 hours
+    await service.dismissBackupReminder();
+    expect(await service.getBackupReminderStatus()).toEqual({
+      shouldRemind: false,
+      daysSinceBackup: null,
+    });
+
+    vi.setSystemTime(new Date('2026-09-09T07:59:59.000Z'));
+    expect(await service.getBackupReminderStatus()).toEqual({
+      shouldRemind: false,
+      daysSinceBackup: null,
+    });
+
+    // After 24h, still unbacked up -> reminds again
+    vi.setSystemTime(new Date('2026-09-09T08:00:00.000Z'));
+    expect(await service.getBackupReminderStatus()).toEqual({
+      shouldRemind: true,
+      daysSinceBackup: null,
+    });
+
+    // Simulate a backup taken on Sep 10, no new mutations after -> no reminder even 10 days later
+    const currentSettings = await service.getSettings();
+    await db.settings.put({
+      ...currentSettings,
+      lastBackupAt: '2026-09-10T08:00:00.000Z',
+      lastBackupReminderDismissedAt: undefined,
+    });
+
+    vi.setSystemTime(new Date('2026-09-20T08:00:00.000Z'));
+    expect(await service.getBackupReminderStatus()).toEqual({
+      shouldRemind: false,
+      daysSinceBackup: 10,
+    });
+
+    // New mutation on Sep 12 (after Sep 10 backup), checked on Sep 16 (< 7d since backup) -> false
+    vi.setSystemTime(new Date('2026-09-12T09:00:00.000Z'));
+    await service.createSection('Grade 10 - Bonifacio');
+    vi.setSystemTime(new Date('2026-09-16T08:00:00.000Z'));
+    expect(await service.getBackupReminderStatus()).toEqual({
+      shouldRemind: false,
+      daysSinceBackup: 6,
+    });
+
+    // Checked on Sep 17 (>= 7d since Sep 10 backup, with mutation on Sep 12 > Sep 10) -> true
+    vi.setSystemTime(new Date('2026-09-17T08:00:00.000Z'));
+    expect(await service.getBackupReminderStatus()).toEqual({
+      shouldRemind: true,
+      daysSinceBackup: 7,
+    });
+  });
+
+  it('triggers the 7-day backup reminder on day 7 even with daily mutations when never backed up', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { service } = makeTestService();
+
+    // Day 0 initial mutation, followed by daily mutations on days 1..6 without any backup
+    for (let day = 0; day <= 6; day += 1) {
+      vi.setSystemTime(new Date(Date.UTC(2026, 8, 1 + day, 8, 0, 0)));
+      await service.createSection(`Daily Section ${day}`);
+      expect(await service.getBackupReminderStatus()).toEqual({
+        shouldRemind: false,
+        daysSinceBackup: null,
+      });
+    }
+
+    // Day 7 (7 days after first mutation on Sep 1) -> reminder must trigger despite Sep 7 mutation
+    vi.setSystemTime(new Date(Date.UTC(2026, 8, 8, 8, 0, 0)));
+    expect(await service.getBackupReminderStatus()).toEqual({
+      shouldRemind: true,
+      daysSinceBackup: null,
+    });
+  });
+
+  it('exports a complete CheckR JSON backup envelope and updates lastBackupAt', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-09-01T08:00:00.000Z'));
+
+    const { db, service } = makeTestService();
+    const section = await service.createSection('Grade 10 - Rizal');
+    const student = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Reyes',
+      firstName: 'Paolo',
+    });
+
+    const sessionId = crypto.randomUUID();
+    await db.classSessions.add({
+      id: sessionId,
+      sectionId: section.id,
+      date: '2026-09-01',
+      scheduledStartTime: '08:00',
+      lateGracePeriodMinutes: 5,
+      overdueThresholdMinutes: 10,
+      status: 'Open',
+      openedAt: '2026-09-01T08:00:00.000Z',
+    });
+    await db.attendanceRecords.add({
+      id: crypto.randomUUID(),
+      classSessionId: sessionId,
+      studentId: student.id,
+      status: 'Present',
+      recordedAt: '2026-09-01T08:02:00.000Z',
+      entryMethod: 'qr',
+      updatedAt: '2026-09-01T08:02:00.000Z',
+    });
+    await db.hallPasses.add({
+      id: crypto.randomUUID(),
+      classSessionId: sessionId,
+      studentId: student.id,
+      reason: 'Restroom',
+      timeOut: '2026-09-01T08:15:00.000Z',
+      status: 'Active',
+      entryMethod: 'qr',
+      updatedAt: '2026-09-01T08:15:00.000Z',
+    });
+
+    vi.setSystemTime(new Date('2026-09-10T10:30:00.000Z'));
+    const result = await service.exportJsonBackup();
+
+    expect(result.filename).toMatch(/^checkr-backup-2026-09-10\.json$/);
+    expect(result.envelope.app).toBe('CheckR');
+    expect(result.envelope.schemaVersion).toBe(1);
+    expect(result.envelope.exportedAt).toBe('2026-09-10T10:30:00.000Z');
+    expect(result.envelope.data.sections).toHaveLength(1);
+    expect(result.envelope.data.students).toHaveLength(1);
+    expect(result.envelope.data.classSessions).toHaveLength(1);
+    expect(result.envelope.data.attendanceRecords).toHaveLength(1);
+    expect(result.envelope.data.hallPasses).toHaveLength(1);
+    expect(result.envelope.data.settings).toHaveLength(1);
+    expect(result.envelope.data.settings[0].lastBackupAt).toBe(
+      '2026-09-10T10:30:00.000Z',
+    );
+    expect(JSON.parse(result.json)).toEqual(result.envelope);
+
+    const settings = await service.getSettings();
+    expect(settings.lastBackupAt).toBe('2026-09-10T10:30:00.000Z');
+    expect((await service.getBackupReminderStatus()).shouldRemind).toBe(false);
+  });
+
+  it('validates backup structure strictly and previews counts without modifying DB', async () => {
+    const { service } = makeTestService();
+    const existingSection = await service.createSection('Existing Section');
+    const exported = await service.exportJsonBackup(new Date('2026-09-10T10:30:00.000Z'));
+
+    // Malformed JSON
+    expect(() => service.validateAndPreviewBackup('{not valid json')).toThrow(
+      /valid json/i,
+    );
+
+    // Wrong app
+    const wrongApp = JSON.parse(exported.json);
+    wrongApp.app = 'OtherApp';
+    expect(() =>
+      service.validateAndPreviewBackup(JSON.stringify(wrongApp)),
+    ).toThrow(/CheckR/);
+
+    // Unsupported schemaVersion
+    const wrongVersion = JSON.parse(exported.json);
+    wrongVersion.schemaVersion = 2;
+    expect(() =>
+      service.validateAndPreviewBackup(JSON.stringify(wrongVersion)),
+    ).toThrow(/schemaVersion/i);
+
+    // Missing or non-array table
+    const corruptTable = JSON.parse(exported.json);
+    corruptTable.data.students = 'not-an-array';
+    expect(() =>
+      service.validateAndPreviewBackup(JSON.stringify(corruptTable)),
+    ).toThrow(/students/i);
+
+    // Corrupt record inside table
+    const corruptRow = JSON.parse(exported.json);
+    corruptRow.data.sections = [{ id: '', name: 123 }];
+    expect(() =>
+      service.validateAndPreviewBackup(JSON.stringify(corruptRow)),
+    ).toThrow(/sections/i);
+
+    // Valid payload returns exportedAt and counts
+    const preview = service.validateAndPreviewBackup(exported.json);
+    expect(preview.exportedAt).toBe('2026-09-10T10:30:00.000Z');
+    expect(preview.counts).toEqual({
+      sections: 1,
+      students: 0,
+      classSessions: 0,
+      attendanceRecords: 0,
+      hallPasses: 0,
+    });
+
+    // Existing DB untouched
+    const sections = await service.listSections();
+    expect(sections.map((s) => s.id)).toEqual([existingSection.id]);
+  });
+
+  it('atomically replaces all 6 tables on restoreJsonBackup and rolls back on invalid/constraint errors', async () => {
+    const source = makeTestService();
+    const srcSection = await source.service.createSection('Grade 10 - Rizal');
+    const srcStudent = await source.service.createStudent({
+      sectionId: srcSection.id,
+      lastName: 'Santos',
+      firstName: 'Lia',
+    });
+    await source.service.updateSettings({
+      defaultLateGracePeriodMinutes: 9,
+      anonymizeExportDefault: true,
+    });
+    const backup = await source.service.exportJsonBackup(
+      new Date('2026-09-05T08:00:00.000Z'),
+    );
+
+    const target = makeTestService();
+    const oldSection = await target.service.createSection('Old Section');
+    await target.service.createStudent({
+      sectionId: oldSection.id,
+      lastName: 'Old',
+      firstName: 'Student',
+    });
+
+    // Invalid restore leaves target untouched
+    await expect(target.service.restoreJsonBackup('{"app":"Other"}')).rejects.toThrow();
+    expect((await target.service.listSections()).map((s) => s.name)).toEqual([
+      'Old Section',
+    ]);
+
+    // Duplicate scanCode constraint violation rolls back atomically
+    const duplicateScanEnvelope = JSON.parse(backup.json);
+    duplicateScanEnvelope.data.students.push({
+      ...srcStudent,
+      id: crypto.randomUUID(),
+      firstName: 'Duplicate',
+    });
+    await expect(
+      target.service.restoreJsonBackup(JSON.stringify(duplicateScanEnvelope)),
+    ).rejects.toMatchObject({ name: 'StorageWriteError', code: 'CONSTRAINT' });
+    expect((await target.service.listSections()).map((s) => s.name)).toEqual([
+      'Old Section',
+    ]);
+
+    // Valid restore replaces all data cleanly
+    const preview = await target.service.restoreJsonBackup(backup.json);
+    expect(preview.counts.sections).toBe(1);
+    expect(preview.counts.students).toBe(1);
+
+    const restoredSections = await target.service.listSections();
+    expect(restoredSections.map((s) => s.id)).toEqual([srcSection.id]);
+    const restoredStudents = await target.service.listSectionStudents(srcSection.id);
+    expect(restoredStudents.map((s) => s.id)).toEqual([srcStudent.id]);
+    const restoredSettings = await target.service.getSettings();
+    expect(restoredSettings.defaultLateGracePeriodMinutes).toBe(9);
+    expect(restoredSettings.anonymizeExportDefault).toBe(true);
+    expect(restoredSettings.lastBackupAt).toBe('2026-09-05T08:00:00.000Z');
+  });
+
+  it('cascade-deletes a Section and its related records while preserving other Sections', async () => {
+    const { db, service } = makeTestService();
+    const sectionA = await service.createSection('Grade 10 - Rizal');
+    const sectionB = await service.createSection('Grade 10 - Bonifacio');
+
+    const studentA = await service.createStudent({
+      sectionId: sectionA.id,
+      lastName: 'Cruz',
+      firstName: 'Juan',
+    });
+    const studentB = await service.createStudent({
+      sectionId: sectionB.id,
+      lastName: 'Luna',
+      firstName: 'Maria',
+    });
+
+    const sessionAId = crypto.randomUUID();
+    const sessionBId = crypto.randomUUID();
+    await db.classSessions.bulkAdd([
+      {
+        id: sessionAId,
+        sectionId: sectionA.id,
+        date: '2026-09-01',
+        scheduledStartTime: '08:00',
+        lateGracePeriodMinutes: 5,
+        overdueThresholdMinutes: 10,
+        status: 'Open',
+        openedAt: '2026-09-01T08:00:00.000Z',
+      },
+      {
+        id: sessionBId,
+        sectionId: sectionB.id,
+        date: '2026-09-01',
+        scheduledStartTime: '09:00',
+        lateGracePeriodMinutes: 5,
+        overdueThresholdMinutes: 10,
+        status: 'Open',
+        openedAt: '2026-09-01T09:00:00.000Z',
+      },
+    ]);
+
+    await db.attendanceRecords.bulkAdd([
+      {
+        id: crypto.randomUUID(),
+        classSessionId: sessionAId,
+        studentId: studentA.id,
+        status: 'Present',
+        recordedAt: '2026-09-01T08:01:00.000Z',
+        entryMethod: 'qr',
+        updatedAt: '2026-09-01T08:01:00.000Z',
+      },
+      {
+        id: crypto.randomUUID(),
+        classSessionId: sessionBId,
+        studentId: studentB.id,
+        status: 'Present',
+        recordedAt: '2026-09-01T09:01:00.000Z',
+        entryMethod: 'qr',
+        updatedAt: '2026-09-01T09:01:00.000Z',
+      },
+    ]);
+
+    await db.hallPasses.bulkAdd([
+      {
+        id: crypto.randomUUID(),
+        classSessionId: sessionAId,
+        studentId: studentA.id,
+        reason: 'Restroom',
+        timeOut: '2026-09-01T08:10:00.000Z',
+        status: 'Active',
+        entryMethod: 'qr',
+        updatedAt: '2026-09-01T08:10:00.000Z',
+      },
+      {
+        id: crypto.randomUUID(),
+        classSessionId: sessionBId,
+        studentId: studentB.id,
+        reason: 'Clinic',
+        timeOut: '2026-09-01T09:10:00.000Z',
+        status: 'Active',
+        entryMethod: 'qr',
+        updatedAt: '2026-09-01T09:10:00.000Z',
+      },
+    ]);
+
+    await service.deleteSection(sectionA.id);
+
+    expect((await service.listSections()).map((s) => s.id)).toEqual([sectionB.id]);
+    expect(await service.listSectionStudents(sectionA.id)).toHaveLength(0);
+    expect((await service.listSectionStudents(sectionB.id)).map((s) => s.id)).toEqual([
+      studentB.id,
+    ]);
+    expect((await db.classSessions.toArray()).map((s) => s.id)).toEqual([sessionBId]);
+    expect((await db.attendanceRecords.toArray()).map((r) => r.classSessionId)).toEqual([
+      sessionBId,
+    ]);
+    expect((await db.hallPasses.toArray()).map((p) => p.classSessionId)).toEqual([
+      sessionBId,
+    ]);
+
+    await expect(service.deleteSection('nonexistent-id')).rejects.toThrow(/section/i);
+  });
+
+  it('clears all data tables and resets AppSettings cleanly on clearAllAppData', async () => {
+    const { db, service } = makeTestService();
+    const section = await service.createSection('Grade 10 - Rizal');
+    const student = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Cruz',
+      firstName: 'Juan',
+    });
+    await service.updateSettings({
+      defaultLateGracePeriodMinutes: 15,
+      anonymizeExportDefault: true,
+    });
+    await service.exportJsonBackup(new Date('2026-09-01T08:00:00.000Z'));
+
+    const sessionId = crypto.randomUUID();
+    await db.classSessions.add({
+      id: sessionId,
+      sectionId: section.id,
+      date: '2026-09-02',
+      scheduledStartTime: '08:00',
+      lateGracePeriodMinutes: 15,
+      overdueThresholdMinutes: 10,
+      status: 'Open',
+      openedAt: '2026-09-02T08:00:00.000Z',
+    });
+    await db.attendanceRecords.add({
+      id: crypto.randomUUID(),
+      classSessionId: sessionId,
+      studentId: student.id,
+      status: 'Present',
+      recordedAt: '2026-09-02T08:02:00.000Z',
+      entryMethod: 'qr',
+      updatedAt: '2026-09-02T08:02:00.000Z',
+    });
+    await db.hallPasses.add({
+      id: crypto.randomUUID(),
+      classSessionId: sessionId,
+      studentId: student.id,
+      reason: 'Restroom',
+      timeOut: '2026-09-02T08:15:00.000Z',
+      status: 'Active',
+      entryMethod: 'qr',
+      updatedAt: '2026-09-02T08:15:00.000Z',
+    });
+
+    await service.clearAllAppData();
+
+    expect(await service.listSections()).toHaveLength(0);
+    expect(await db.students.count()).toBe(0);
+    expect(await db.classSessions.count()).toBe(0);
+    expect(await db.attendanceRecords.count()).toBe(0);
+    expect(await db.hallPasses.count()).toBe(0);
+    expect(await service.getSettings()).toEqual(DEFAULT_APP_SETTINGS);
+    expect(await service.getBackupReminderStatus()).toEqual({
+      shouldRemind: false,
+      daysSinceBackup: null,
+    });
+  });
+});
