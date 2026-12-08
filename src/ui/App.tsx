@@ -17,14 +17,16 @@ import {
   isStandalonePwa,
   requestPersistentStorage,
 } from '../adapters/storage.ts';
-import type { Section } from '../db/types.ts';
+import type { ClassSession, Section } from '../db/types.ts';
 import { checkRService } from '../service/index.ts';
 import {
   PrintableCardsView,
   type CardPrintPreset,
 } from './PrintableCardsView.tsx';
 import { SectionsView } from './SectionsView.tsx';
+import { SessionRosterView } from './SessionRosterView.tsx';
 import { SettingsView } from './SettingsView.tsx';
+import { formatTime12h, parseLocalDateTime } from '../utils/time.ts';
 
 export type AppView =
   | 'sections'
@@ -78,6 +80,9 @@ function PlaceholderView({
 export function App() {
   const [activeView, setActiveView] = useState<AppView>('sections');
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
+  const [activeClassSessionId, setActiveClassSessionId] = useState<
+    string | null
+  >(null);
   const [cardPrintPreset, setCardPrintPreset] =
     useState<CardPrintPreset | null>(null);
   const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
@@ -87,6 +92,15 @@ export function App() {
     () => checkRService.listSections(),
     [],
     [] as Section[],
+  );
+
+  const sectionSessions = useLiveQuery(
+    () =>
+      activeSectionId
+        ? checkRService.listClassSessions(activeSectionId)
+        : Promise.resolve([] as ClassSession[]),
+    [activeSectionId],
+    [] as ClassSession[],
   );
 
   const backupReminder = useLiveQuery(
@@ -99,7 +113,6 @@ export function App() {
     void requestPersistentStorage();
     setShowInstallWarning(!isStandalonePwa());
   }, []);
-
   useEffect(() => {
     if (sections.length === 0) {
       if (activeSectionId !== null) setActiveSectionId(null);
@@ -110,8 +123,29 @@ export function App() {
     }
   }, [sections, activeSectionId]);
 
+  useEffect(() => {
+    if (sectionSessions.length === 0) {
+      if (activeClassSessionId !== null) setActiveClassSessionId(null);
+      return;
+    }
+    if (
+      !activeClassSessionId ||
+      !sectionSessions.some((s) => s.id === activeClassSessionId)
+    ) {
+      const openSession = sectionSessions.find((s) => s.status === 'Open');
+      setActiveClassSessionId((openSession ?? sectionSessions[0]).id);
+    }
+  }, [sectionSessions, activeClassSessionId]);
+
   const activeSection =
     sections.find((s) => s.id === activeSectionId) ?? null;
+  const activeClassSession =
+    sectionSessions.find((s) => s.id === activeClassSessionId) ?? null;
+
+  function handleOpenSessionRoster(classSessionId: string) {
+    setActiveClassSessionId(classSessionId);
+    setActiveView('sessionRoster');
+  }
 
   function handlePrintReplacementCard(sectionId: string, studentId: string) {
     setActiveSectionId(sectionId);
@@ -172,7 +206,7 @@ export function App() {
           </nav>
         </header>
 
-        <main className="app-main flex-1 overflow-y-auto">
+        <main className="app-main flex-1 min-h-0 flex flex-col overflow-y-auto">
           {showInstallWarning && !installBannerDismissed && (
             <div
               role="status"
@@ -253,7 +287,9 @@ export function App() {
               service={checkRService}
               sections={sections}
               activeSectionId={activeSectionId}
+              activeClassSessionId={activeClassSessionId}
               onSelectSection={setActiveSectionId}
+              onOpenSessionRoster={handleOpenSessionRoster}
               onPrintReplacementCard={handlePrintReplacementCard}
             />
           )}
@@ -270,15 +306,22 @@ export function App() {
           {activeView === 'sessionScanner' && (
             <PlaceholderView
               title="Class Session Scanner"
-              description="Open a Class Session and scan Student QR cards for Attendance and Hall Passes."
+              description={
+                activeClassSession
+                  ? `Ready for QR scanning on ${activeClassSession.date} (${formatTime12h(parseLocalDateTime(activeClassSession.date, activeClassSession.scheduledStartTime))}, ${activeClassSession.status}).`
+                  : 'Open a Class Session and scan Student QR cards for Attendance and Hall Passes.'
+              }
               activeSection={activeSection}
             />
           )}
           {activeView === 'sessionRoster' && (
-            <PlaceholderView
-              title="Session Roster"
-              description="Mark or review Attendance Records for the active Class Session."
+            <SessionRosterView
+              service={checkRService}
               activeSection={activeSection}
+              classSessionId={activeClassSessionId}
+              onSelectSession={setActiveClassSessionId}
+              onOpenScanner={() => setActiveView('sessionScanner')}
+              onOpenSections={() => setActiveView('sections')}
             />
           )}
           {activeView === 'sessionPasses' && (

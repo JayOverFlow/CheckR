@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
   ArrowRightLeft,
+  CalendarClock,
   Check,
   ChevronDown,
   Pencil,
+  Play,
   Plus,
   QrCode,
   RefreshCw,
@@ -15,16 +17,25 @@ import {
   UserX,
   X,
 } from 'lucide-react';
-import type { Section, Student } from '../db/types.ts';
+import type { ClassSession, Section, Student } from '../db/types.ts';
 import type { CheckRService } from '../service/index.ts';
+import {
+  formatDateIso,
+  formatTime12h,
+  formatTime24h,
+  parseLocalDateTime,
+} from '../utils/time.ts';
 import { BulkImportDialog } from './BulkImportDialog.tsx';
 import { getBottomSheetProps } from './bottomSheet.ts';
+import { useModalDialog } from './useModalDialog.ts';
 
 interface SectionsViewProps {
   service: CheckRService;
   sections: Section[];
   activeSectionId: string | null;
+  activeClassSessionId: string | null;
   onSelectSection: (sectionId: string) => void;
+  onOpenSessionRoster: (classSessionId: string) => void;
   onPrintReplacementCard?: (sectionId: string, studentId: string) => void;
 }
 
@@ -39,7 +50,9 @@ export function SectionsView({
   service,
   sections,
   activeSectionId,
+  activeClassSessionId,
   onSelectSection,
+  onOpenSessionRoster,
   onPrintReplacementCard,
 }: SectionsViewProps) {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -51,6 +64,16 @@ export function SectionsView({
   // Rename Section state
   const [renamingSection, setRenamingSection] = useState(false);
   const [renameValue, setRenameValue] = useState('');
+
+  // Open Class Session bottom-sheet state
+  const [showOpenSession, setShowOpenSession] = useState(false);
+  const [sessionDate, setSessionDate] = useState(() => formatDateIso());
+  const [sessionStartTime, setSessionStartTime] = useState(() =>
+    formatTime24h(new Date()).slice(0, 5),
+  );
+  const [sessionLabel, setSessionLabel] = useState('');
+  const [sessionLateGrace, setSessionLateGrace] = useState('5');
+  const [sessionOverdueThreshold, setSessionOverdueThreshold] = useState('10');
 
   // Add Student state
   const [showAddStudent, setShowAddStudent] = useState(false);
@@ -76,7 +99,16 @@ export function SectionsView({
   } | null>(null);
 
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const sessionDialogRef = useRef<HTMLDialogElement | null>(null);
   const pointerDownOutsideRef = useRef(false);
+  const sessionTitleId = useId();
+
+  useModalDialog(
+    sessionDialogRef,
+    showOpenSession,
+    () => setShowOpenSession(false),
+    true,
+  );
 
   const activeSection =
     sections.find((s) => s.id === activeSectionId) ?? null;
@@ -88,6 +120,15 @@ export function SectionsView({
         : Promise.resolve([] as Student[]),
     [service, activeSectionId],
     [] as Student[],
+  );
+
+  const classSessions = useLiveQuery(
+    () =>
+      activeSectionId
+        ? service.listClassSessions(activeSectionId)
+        : Promise.resolve([] as ClassSession[]),
+    [service, activeSectionId],
+    [] as ClassSession[],
   );
 
   useEffect(() => {
@@ -231,6 +272,38 @@ export function SectionsView({
     }
   }
 
+  async function handleStartOpenSession() {
+    setErrorBanner(null);
+    const settings = await service.getAppSettings();
+    const now = new Date();
+    setSessionDate(formatDateIso(now));
+    setSessionStartTime(formatTime24h(now).slice(0, 5));
+    setSessionLabel('');
+    setSessionLateGrace(String(settings.defaultLateGracePeriodMinutes));
+    setSessionOverdueThreshold(String(settings.defaultOverdueThresholdMinutes));
+    setShowOpenSession(true);
+  }
+
+  async function handleCreateClassSession(e: FormEvent) {
+    e.preventDefault();
+    if (!activeSection) return;
+    setErrorBanner(null);
+    try {
+      const created = await service.openClassSession({
+        sectionId: activeSection.id,
+        date: sessionDate,
+        scheduledStartTime: sessionStartTime,
+        label: sessionLabel,
+        lateGracePeriodMinutes: Number(sessionLateGrace),
+        overdueThresholdMinutes: Number(sessionOverdueThreshold),
+      });
+      setShowOpenSession(false);
+      onOpenSessionRoster(created.id);
+    } catch (err) {
+      setErrorBanner(getErrorMessage(err));
+    }
+  }
+
   return (
     <div className="space-y-4 p-4">
       {errorBanner && (
@@ -329,6 +402,88 @@ export function SectionsView({
           </div>
         )}
       </section>
+
+      {/* Class Sessions for Active Section */}
+      {activeSection && (
+        <section
+          aria-label="Class Sessions"
+          className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden"
+        >
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--paper)] px-3.5 py-3">
+            <div className="flex items-center gap-2 min-w-0">
+              <CalendarClock className="h-4 w-4 shrink-0 text-[var(--attendance)]" />
+              <h3 className="truncate text-sm font-semibold text-[var(--ink)]">
+                Class Sessions
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={handleStartOpenSession}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[var(--attendance)] px-3 text-xs font-semibold text-white hover:bg-[var(--attendance-strong)]"
+            >
+              <Play className="h-3.5 w-3.5" />
+              Open Class Session
+            </button>
+          </div>
+
+          {classSessions.length === 0 ? (
+            <div className="px-3.5 py-3.5 text-xs text-[var(--ink-muted)]">
+              No Class Sessions yet for {activeSection.name}. Open one to start
+              taking attendance.
+            </div>
+          ) : (
+            <ul className="divide-y divide-[var(--border)]">
+              {classSessions.slice(0, 5).map((session) => {
+                const start12h = formatTime12h(
+                  parseLocalDateTime(session.date, session.scheduledStartTime),
+                );
+                const isSelected = session.id === activeClassSessionId;
+                return (
+                  <li
+                    key={session.id}
+                    className="flex items-center justify-between gap-2 px-3.5 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="tabular text-sm font-semibold text-[var(--ink)]">
+                          {session.date} · {start12h}
+                        </span>
+                        <span
+                          className={
+                            session.status === 'Open'
+                              ? 'rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--success)]'
+                              : 'rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-muted)]'
+                          }
+                        >
+                          {session.status}
+                        </span>
+                      </div>
+                      <p className="tabular truncate text-xs text-[var(--ink-muted)]">
+                        {session.label ? `${session.label} · ` : ''}
+                        Opened {formatTime12h(session.openedAt)}
+                        {session.closedAt
+                          ? ` · Closed ${formatTime12h(session.closedAt)}`
+                          : ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onOpenSessionRoster(session.id)}
+                      className={
+                        isSelected || session.status === 'Open'
+                          ? 'shrink-0 rounded-xl bg-[var(--attendance-soft)] px-3 text-xs font-semibold text-[var(--attendance)] hover:bg-[#D1EBE2]'
+                          : 'shrink-0 rounded-xl border border-[var(--border)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]'
+                      }
+                    >
+                      {session.status === 'Open' ? 'Resume' : 'Review'}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      )}
 
       {/* Active Section Roster */}
       {activeSection && (
@@ -823,6 +978,117 @@ export function SectionsView({
             </div>
           </div>
         )}
+      </dialog>
+
+      {/* Open Class Session Sheet */}
+      <dialog
+        ref={sessionDialogRef}
+        className="bottom-sheet"
+        aria-labelledby={sessionTitleId}
+        {...({ closedby: 'any' } as Record<string, string>)}
+        onCancel={(e) => {
+          e.preventDefault();
+          setShowOpenSession(false);
+        }}
+        onClose={() => {
+          if (showOpenSession) setShowOpenSession(false);
+        }}
+      >
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h1
+                id={sessionTitleId}
+                className="text-base font-bold text-[var(--ink)]"
+              >
+                Open Class Session
+              </h1>
+              {activeSection && (
+                <p className="text-xs text-[var(--ink-muted)]">
+                  {activeSection.name}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowOpenSession(false)}
+              aria-label="Close Open Class Session form"
+              className="inline-flex items-center justify-center rounded-xl border border-[var(--border)] px-3 text-sm text-[var(--ink-muted)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <form onSubmit={handleCreateClassSession} className="space-y-3">
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-xs font-medium text-[var(--ink)]">
+                Date
+                <input
+                  type="date"
+                  required
+                  value={sessionDate}
+                  onChange={(e) => setSessionDate(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] px-2.5 text-sm text-[var(--ink)]"
+                />
+              </label>
+              <label className="text-xs font-medium text-[var(--ink)]">
+                Scheduled start
+                <input
+                  type="time"
+                  required
+                  value={sessionStartTime}
+                  onChange={(e) => setSessionStartTime(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] px-2.5 text-sm text-[var(--ink)]"
+                />
+              </label>
+            </div>
+
+            <label className="block text-xs font-medium text-[var(--ink)]">
+              Label / Period (optional)
+              <input
+                type="text"
+                value={sessionLabel}
+                onChange={(e) => setSessionLabel(e.target.value)}
+                placeholder="e.g., Period 1"
+                className="mt-1 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] px-2.5 text-sm text-[var(--ink)]"
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-2">
+              <label className="text-xs font-medium text-[var(--ink)]">
+                Late Grace Period (min)
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  required
+                  value={sessionLateGrace}
+                  onChange={(e) => setSessionLateGrace(e.target.value)}
+                  className="tabular mt-1 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] px-2.5 text-sm text-[var(--ink)]"
+                />
+              </label>
+              <label className="text-xs font-medium text-[var(--ink)]">
+                Overdue threshold (min)
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  required
+                  value={sessionOverdueThreshold}
+                  onChange={(e) => setSessionOverdueThreshold(e.target.value)}
+                  className="tabular mt-1 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] px-2.5 text-sm text-[var(--ink)]"
+                />
+              </label>
+            </div>
+
+            <button
+              type="submit"
+              className="w-full rounded-xl bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)]"
+            >
+              Start Class Session
+            </button>
+          </form>
+        </div>
       </dialog>
     </div>
   );

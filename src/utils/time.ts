@@ -39,6 +39,32 @@ export function formatDateIso(input: Date | string | number = new Date()): strin
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }
 
+/** Parse a local YYYY-MM-DD date and HH:mm time into a local Date. */
+export function parseLocalDateTime(dateIso: string, timeHHmm: string): Date {
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateIso.trim());
+  const timeMatch = /^(\d{2}):(\d{2})$/.exec(timeHHmm.trim());
+  if (!dateMatch || !timeMatch) {
+    throw new Error(`Invalid session date/time: ${dateIso} ${timeHHmm}`);
+  }
+  const year = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]);
+  const day = Number(dateMatch[3]);
+  const hour = Number(timeMatch[1]);
+  const minute = Number(timeMatch[2]);
+
+  const parsed = new Date(year, month - 1, day, hour, minute, 0, 0);
+  if (
+    parsed.getFullYear() !== year ||
+    parsed.getMonth() !== month - 1 ||
+    parsed.getDate() !== day ||
+    parsed.getHours() !== hour ||
+    parsed.getMinutes() !== minute
+  ) {
+    throw new Error(`Invalid session date/time: ${dateIso} ${timeHHmm}`);
+  }
+  return parsed;
+}
+
 /** Format elapsed seconds as mm:ss (or h:mm:ss when >= 1 hour). */
 export function formatElapsed(totalSeconds: number): string {
   const clamped = Math.max(0, Math.floor(totalSeconds));
