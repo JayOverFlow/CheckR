@@ -1,0 +1,2883 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE (throwaway): Three radically different structural variants of CheckR's iPhone Open Class Session UI (A: Bottom Dock, B: Thumb Deck, C: Live Split), switchable via ?variant=A|B|C. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>CheckR iPhone UI Prototype — Open Class Session</title>
+  <style>
+    :root {
+      --desk: #E8ECEA;
+      --paper: #F7F8F6;
+      --surface: #FFFFFF;
+      --surface-subtle: #EFF2F0;
+      --border: #DDE2DF;
+      --border-strong: #C5CEC9;
+      --ink: #0F172A;
+      --ink-muted: #475569;
+      --chamber: #090D12;
+      --chamber-soft: #141B24;
+      --attendance: #135D4B;
+      --attendance-strong: #0E493B;
+      --attendance-soft: #E6F4EF;
+      --success: #15803D;
+      --success-soft: #DCFCE7;
+      --hallpass: #B45309;
+      --hallpass-soft: #FEF3C7;
+      --hallpass-ink: #92400E;
+      --alert: #C81E1E;
+      --alert-soft: #FEE2E2;
+      --focus-ring: #0F172A;
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+      --target-size: 44px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-sans);
+      color: var(--ink);
+      background: var(--desk);
+      -webkit-font-smoothing: antialiased;
+      overflow-wrap: break-word;
+    }
+
+    button, input, select, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    :where(a:any-link, button, input, select, textarea, [tabindex]):focus-visible {
+      outline: 3px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .scan-code {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      letter-spacing: 0.02em;
+    }
+
+    h1, h2, h3 {
+      margin: 0;
+      text-wrap: balance;
+    }
+
+    p {
+      margin: 0;
+      text-wrap: pretty;
+    }
+
+    /* Workbench layout: Desktop two-column vs Mobile edge-to-edge */
+    .workbench {
+      min-height: 100dvh;
+      display: grid;
+      grid-template-columns: 390px minmax(320px, 460px);
+      justify-content: center;
+      align-items: start;
+      gap: 28px;
+      padding: 24px 24px 92px;
+    }
+
+    .phone-stage {
+      position: sticky;
+      top: 20px;
+      display: flex;
+      justify-content: center;
+    }
+
+    .phone-bezel {
+      width: 390px;
+      height: 844px;
+      border-radius: 48px;
+      background: #181C20;
+      padding: 10px;
+      box-shadow: 0 24px 54px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(15, 23, 42, 0.16);
+      display: flex;
+      flex-direction: column;
+    }
+
+    .phone-screen {
+      flex: 1;
+      min-height: 0;
+      background: var(--paper);
+      border-radius: 39px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .ios-statusbar {
+      height: 46px;
+      padding: 12px 24px 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: var(--surface);
+      color: var(--ink);
+      flex-shrink: 0;
+      position: relative;
+      z-index: 5;
+      border-bottom: 1px solid transparent;
+    }
+
+    .ios-statusbar.dark {
+      background: var(--chamber);
+      color: #F8FAFC;
+    }
+
+    .dynamic-island {
+      width: 112px;
+      height: 28px;
+      background: #000000;
+      border-radius: 999px;
+      position: absolute;
+      left: 50%;
+      top: 9px;
+      transform: translateX(-50%);
+    }
+
+    .ios-home-indicator {
+      height: 20px;
+      background: var(--surface);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .ios-home-indicator.dark {
+      background: var(--chamber);
+    }
+
+    .ios-home-bar {
+      width: 130px;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.28);
+    }
+
+    .ios-home-indicator.dark .ios-home-bar {
+      background: rgba(248, 250, 252, 0.35);
+    }
+
+    .app-mount {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      background: var(--paper);
+    }
+
+    .app-mount :where(button, input, select, [role="tab"]) {
+      min-block-size: var(--target-size);
+      min-inline-size: var(--target-size);
+    }
+
+    /* Mobile edge-to-edge override */
+    .mobile-sim-trigger {
+      display: none;
+    }
+
+    @media (max-width: 819px) {
+      .workbench {
+        display: block;
+        padding: 0;
+        background: var(--paper);
+      }
+
+      .phone-stage {
+        position: static;
+        display: block;
+      }
+
+      .phone-bezel {
+        width: 100%;
+        height: 100dvh;
+        border-radius: 0;
+        padding: 0;
+        background: transparent;
+        box-shadow: none;
+      }
+
+      .phone-screen {
+        border-radius: 0;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+
+      .ios-statusbar,
+      .ios-home-indicator {
+        display: none;
+      }
+
+      .desktop-inspector {
+        display: none;
+      }
+
+      .mobile-sim-trigger {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        position: fixed;
+        top: max(10px, env(safe-area-inset-top, 0px));
+        right: max(10px, env(safe-area-inset-right, 0px));
+        z-index: 40;
+        min-height: 44px;
+        min-width: 44px;
+        padding: 0 12px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        background: rgba(15, 23, 42, 0.88);
+        color: #FFFFFF;
+        font-size: 0.78rem;
+        font-weight: 600;
+        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.28);
+      }
+    }
+
+    @media (pointer: coarse) {
+      :where(button, select, textarea, input:not([type="checkbox"], [type="radio"]), [role="button"], [role="tab"]) {
+        min-block-size: 44px;
+        min-inline-size: 44px;
+      }
+    }
+
+    /* Inspector / Simulator panel */
+    .inspector-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+    }
+
+    .inspector-tag {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+      padding: 3px 8px;
+      border-radius: 6px;
+      align-self: flex-start;
+    }
+
+    .inspector-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+
+    .inspector-sub {
+      font-size: 0.84rem;
+      color: var(--ink-muted);
+      margin-top: 2px;
+      line-height: 1.4;
+    }
+
+    .sim-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .sim-btn {
+      min-height: 44px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--paper);
+      text-align: left;
+      font-size: 0.8rem;
+      font-weight: 600;
+      line-height: 1.25;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      transition: background 120ms ease, border-color 120ms ease;
+    }
+
+    .sim-btn:hover {
+      background: var(--surface-subtle);
+      border-color: var(--border-strong);
+    }
+
+    .sim-btn small {
+      font-weight: 500;
+      font-size: 0.72rem;
+      color: var(--ink-muted);
+    }
+
+    .sim-btn.warn {
+      border-color: #FCD34D;
+      background: #FFFBEB;
+    }
+
+    .sim-btn.danger {
+      border-color: #FCA5A5;
+      background: #FEF2F2;
+    }
+
+    .sim-btn.reset {
+      grid-column: span 2;
+      flex-direction: row;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--surface);
+      color: var(--ink-muted);
+    }
+
+    .state-card {
+      background: var(--paper);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .state-card h2 {
+      font-size: 0.85rem;
+      font-weight: 700;
+    }
+
+    .state-kv {
+      display: grid;
+      grid-template-columns: 120px 1fr;
+      gap: 6px 10px;
+      font-size: 0.8rem;
+      align-items: baseline;
+    }
+
+    .state-kv dt {
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+
+    .state-kv dd {
+      margin: 0;
+      font-weight: 600;
+    }
+
+    .state-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .stat-chip {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    .log-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .log-list li {
+      font-size: 0.76rem;
+      line-height: 1.35;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .log-time {
+      color: var(--ink-muted);
+      flex-shrink: 0;
+    }
+
+    /* Shared UI primitives inside phone */
+    .btn-ghost {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 0 12px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn-icon {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 10px;
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-icon.dark {
+      border-color: rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.1);
+      color: #F8FAFC;
+    }
+
+    .btn-primary {
+      border: none;
+      border-radius: 12px;
+      background: var(--attendance);
+      color: #FFFFFF;
+      font-weight: 600;
+      font-size: 0.9rem;
+      padding: 0 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn-primary.hallpass {
+      background: var(--hallpass);
+      color: #FFFFFF;
+    }
+
+    /* Mode segmented toggle */
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      border-radius: 12px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--border);
+    }
+
+    .mode-switch.on-dark {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      border-radius: 9px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+      padding: 0 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background 120ms ease, color 120ms ease;
+    }
+
+    .mode-switch.on-dark .mode-btn {
+      color: #CBD5E1;
+    }
+
+    .mode-btn[aria-pressed="true"].attendance {
+      background: var(--attendance);
+      color: #FFFFFF;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.18);
+    }
+
+    .mode-btn[aria-pressed="true"].hallpass {
+      background: var(--hallpass);
+      color: #FFFFFF;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.18);
+    }
+
+    /* Viewfinder optical chamber */
+    .viewfinder {
+      position: relative;
+      background: radial-gradient(circle at 50% 44%, #1A2430 0%, #090D12 76%);
+      color: #F8FAFC;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .viewfinder.mirrored .vf-scene {
+      transform: scaleX(-1);
+    }
+
+    .vf-scene {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .vf-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 36px 36px;
+    }
+
+    .vf-reticle {
+      width: 176px;
+      height: 176px;
+      position: relative;
+      border-radius: 20px;
+      box-shadow: 0 0 0 9999px rgba(9, 13, 18, 0.34);
+    }
+
+    .vf-reticle.compact {
+      width: 132px;
+      height: 132px;
+      border-radius: 16px;
+    }
+
+    .vf-reticle::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      border: 2.5px solid rgba(52, 211, 153, 0.9);
+      transition: border-color 150ms ease;
+    }
+
+    .vf-reticle.hallpass::before {
+      border-color: rgba(251, 191, 36, 0.95);
+    }
+
+    .vf-scanline {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      height: 2px;
+      top: 50%;
+      background: linear-gradient(90deg, transparent, rgba(52, 211, 153, 0.95), transparent);
+      animation: scanSweep 2.4s ease-in-out infinite;
+    }
+
+    .vf-reticle.hallpass .vf-scanline {
+      background: linear-gradient(90deg, transparent, rgba(251, 191, 36, 0.95), transparent);
+    }
+
+    @keyframes scanSweep {
+      0%, 100% { transform: translateY(-54px); opacity: 0.4; }
+      50% { transform: translateY(54px); opacity: 1; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .vf-scanline {
+        animation: none;
+      }
+    }
+
+    .vf-meta {
+      position: relative;
+      z-index: 2;
+      margin-top: 12px;
+      font-size: 0.76rem;
+      color: rgba(248, 250, 252, 0.78);
+      background: rgba(9, 13, 18, 0.62);
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .vf-paused-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 6;
+      background: rgba(9, 13, 18, 0.88);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 20px;
+      text-align: center;
+    }
+
+    /* Confirmation / Warning / Guard Banner */
+    .scan-banner {
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.83rem;
+      line-height: 1.3;
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.25);
+      border: 1px solid transparent;
+    }
+
+    .scan-banner.green {
+      background: #14532D;
+      color: #F0FDF4;
+      border-color: #22C55E;
+    }
+
+    .scan-banner.amber {
+      background: #78350F;
+      color: #FFFBEB;
+      border-color: #F59E0B;
+    }
+
+    .scan-banner.red {
+      background: #7F1D1D;
+      color: #FEF2F2;
+      border-color: #F87171;
+    }
+
+    .scan-banner-text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .scan-banner-text strong {
+      display: block;
+      font-size: 0.86rem;
+    }
+
+    .scan-banner-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .banner-btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.34);
+      background: rgba(255, 255, 255, 0.16);
+      color: #FFFFFF;
+      font-size: 0.78rem;
+      font-weight: 700;
+    }
+
+    .banner-btn.solid {
+      background: #FFFFFF;
+      color: var(--ink);
+      border-color: #FFFFFF;
+    }
+
+    /* Marking status pill */
+    .marking-pill {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 0 12px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .marking-pill.late {
+      background: var(--hallpass-soft);
+      border-color: #F59E0B;
+      color: var(--hallpass-ink);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: var(--success);
+      flex-shrink: 0;
+    }
+
+    .dot.late {
+      background: var(--hallpass);
+    }
+
+    .dot.overdue {
+      background: var(--alert);
+    }
+
+    /* Scrollable list surfaces */
+    .scroll-pane {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 12px 14px;
+      scroll-padding-bottom: 72px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .student-row {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .student-row.overdue {
+      border-color: #FCA5A5;
+      background: #FFFBFB;
+    }
+
+    .student-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .student-name {
+      font-size: 0.9rem;
+      font-weight: 600;
+      display: block;
+    }
+
+    .student-meta {
+      font-size: 0.76rem;
+      color: var(--ink-muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .status-badge {
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .status-badge.Present { background: var(--success-soft); color: var(--success); }
+    .status-badge.Late { background: var(--hallpass-soft); color: var(--hallpass-ink); }
+    .status-badge.Excused { background: #E0F2FE; color: #0369A1; }
+    .status-badge.Absent { background: var(--alert-soft); color: var(--alert); }
+    .status-badge.Unmarked { background: var(--surface-subtle); color: var(--ink-muted); }
+    .status-badge.Overdue { background: var(--alert-soft); color: var(--alert); }
+    .status-badge.Active { background: var(--hallpass-soft); color: var(--hallpass-ink); }
+
+    .row-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .mini-action {
+      border: 1px solid var(--border);
+      background: var(--paper);
+      border-radius: 9px;
+      padding: 0 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+    }
+
+    .mini-action.primary {
+      background: var(--attendance);
+      border-color: var(--attendance);
+      color: #FFFFFF;
+    }
+
+    .mini-action.return {
+      background: var(--hallpass);
+      border-color: var(--hallpass);
+      color: #FFFFFF;
+    }
+
+    /* ============================================================
+       VARIANT A: Bottom Dock (Classic 3-Tab Shell)
+       ============================================================ */
+    .var-a-shell {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .var-a-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .var-a-toprow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .session-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+    }
+
+    .session-sub {
+      font-size: 0.76rem;
+      color: var(--ink-muted);
+    }
+
+    .var-a-stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+
+    .var-a-banner-slot {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      z-index: 8;
+    }
+
+    .var-a-strip {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .var-a-tabbar {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      padding: 4px 8px;
+      flex-shrink: 0;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+      padding: 4px 6px;
+      position: relative;
+    }
+
+    .tab-btn[aria-selected="true"] {
+      color: var(--attendance);
+      background: var(--attendance-soft);
+    }
+
+    .tab-badge {
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: var(--hallpass-soft);
+      color: var(--hallpass-ink);
+      margin-left: 4px;
+    }
+
+    .tab-badge.overdue {
+      background: var(--alert);
+      color: #FFFFFF;
+    }
+
+    /* ============================================================
+       VARIANT B: Thumb Deck (One-Handed Lower-Half Control Deck)
+       ============================================================ */
+    .var-b-shell {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--chamber);
+    }
+
+    .var-b-hud-top {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      z-index: 5;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hud-pill {
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: rgba(9, 13, 18, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #F8FAFC;
+      font-size: 0.78rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .var-b-viewfinder {
+      flex: 1 1 58%;
+      min-height: 220px;
+    }
+
+    .var-b-banner-slot {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: 10px;
+      z-index: 8;
+    }
+
+    .var-b-deck {
+      flex: 0 0 auto;
+      background: var(--surface);
+      border-top-left-radius: 22px;
+      border-top-right-radius: 22px;
+      padding: 12px 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.28);
+    }
+
+    .var-b-deck .mode-switch {
+      min-height: 52px;
+    }
+
+    .var-b-context-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .var-b-util-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .util-pill {
+      border: 1px solid var(--border);
+      background: var(--paper);
+      border-radius: 10px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 4px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+    }
+
+    .var-b-subview {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--paper);
+    }
+
+    .var-b-subview-header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .var-b-sticky-foot {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 10px 14px;
+      display: flex;
+      gap: 8px;
+    }
+
+    /* ============================================================
+       VARIANT C: Live Split (Persistent Viewfinder + Coupled Drawer)
+       ============================================================ */
+    .var-c-shell {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--paper);
+    }
+
+    .var-c-topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .var-c-vf-pane {
+      height: 238px;
+      padding-bottom: 44px;
+      flex-shrink: 0;
+      position: relative;
+      transition: height 150ms ease;
+    }
+
+    .var-c-vf-collapsed {
+      background: var(--chamber);
+      color: #F8FAFC;
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .var-c-vf-overlay-bar {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      bottom: 8px;
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .var-c-banner-slot {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      right: 8px;
+      z-index: 8;
+    }
+
+    .var-c-drawer {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--paper);
+      border-top: 1px solid var(--border-strong);
+    }
+
+    .var-c-drawer-head {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .var-c-subtabs {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .var-c-tabgroup {
+      display: inline-flex;
+      gap: 4px;
+      background: var(--surface-subtle);
+      padding: 3px;
+      border-radius: 10px;
+    }
+
+    .subtab-btn {
+      border: none;
+      background: transparent;
+      border-radius: 8px;
+      padding: 0 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+
+    .subtab-btn[aria-selected="true"] {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
+    }
+
+    .inline-search {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0 12px;
+      background: var(--paper);
+      font-size: 0.85rem;
+    }
+
+    /* Native <dialog> Bottom Sheets & Sim Drawer */
+    dialog {
+      border: none;
+      padding: 0;
+      margin: 0;
+      background: transparent;
+      max-width: 100vw;
+      max-height: 100dvh;
+      color: var(--ink);
+    }
+
+    dialog:modal {
+      overscroll-behavior: contain;
+    }
+
+    dialog::backdrop {
+      background: rgba(15, 23, 42, 0.54);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    dialog.bottom-sheet[open] {
+      position: fixed;
+      inset: auto 0 0 0;
+      width: min(430px, 100vw);
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border-top-left-radius: 22px;
+      border-top-right-radius: 22px;
+      padding: 16px 16px max(18px, env(safe-area-inset-bottom, 0px));
+      box-shadow: 0 -12px 36px rgba(15, 23, 42, 0.25);
+      gap: 12px;
+      max-height: 82dvh;
+    }
+
+    .sheet-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .sheet-title {
+      font-size: 1.02rem;
+      font-weight: 700;
+    }
+
+    .sheet-sub {
+      font-size: 0.82rem;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+
+    .reason-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .reason-btn {
+      min-height: 50px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--paper);
+      font-size: 0.9rem;
+      font-weight: 600;
+      padding: 8px 12px;
+      text-align: left;
+    }
+
+    .reason-btn:hover {
+      background: var(--hallpass-soft);
+      border-color: #F59E0B;
+    }
+
+    .reason-btn.full {
+      grid-column: span 2;
+    }
+
+    .soft-notice {
+      background: var(--hallpass-soft);
+      border: 1px solid #FCD34D;
+      color: var(--hallpass-ink);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 0.8rem;
+      font-weight: 600;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field-group label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+
+    .text-input {
+      min-height: 44px;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 0 12px;
+      background: var(--surface);
+      font-size: 0.9rem;
+    }
+
+    .sheet-list {
+      overflow-y: auto;
+      max-height: 46dvh;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 2px;
+    }
+
+    /* Floating Prototype Switcher Bar */
+    .proto-switcher {
+      position: fixed;
+      left: 50%;
+      bottom: max(12px, env(safe-area-inset-bottom, 0px));
+      transform: translateX(-50%);
+      z-index: 60;
+      background: #0F172A;
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 999px;
+      padding: 4px 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.32);
+    }
+
+    .proto-arrow {
+      min-width: 44px;
+      min-height: 44px;
+      border: none;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #FFFFFF;
+      font-size: 1rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .proto-arrow:hover {
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    .proto-label {
+      padding: 0 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .proto-chip {
+      font-size: 0.66rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      background: rgba(255, 255, 255, 0.18);
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    @media (max-width: 819px) {
+      .proto-switcher {
+        bottom: max(8px, env(safe-area-inset-bottom, 0px));
+        opacity: 0.94;
+      }
+      .app-mount {
+        padding-bottom: 62px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Centralized ARIA live regions outside modal DOM -->
+  <div id="live-polite" aria-live="polite" class="visually-hidden"></div>
+  <div id="live-assertive" aria-live="assertive" class="visually-hidden"></div>
+
+  <button type="button" class="mobile-sim-trigger" id="mobile-sim-btn" aria-label="Open Classroom Simulator">Sim &amp; State</button>
+
+  <main class="workbench">
+    <section class="phone-stage" aria-label="iPhone Prototype Preview">
+      <div class="phone-bezel">
+        <div class="phone-screen">
+          <div class="ios-statusbar" id="ios-statusbar" aria-hidden="true">
+            <span>8:06</span>
+            <div class="dynamic-island"></div>
+            <span>5G 94%</span>
+          </div>
+
+          <div class="app-mount" id="app-mount"></div>
+
+          <div class="ios-home-indicator" id="ios-home-indicator" aria-hidden="true">
+            <div class="ios-home-bar"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="desktop-inspector" id="desktop-inspector" aria-label="Classroom Simulator and Live State"></aside>
+  </main>
+
+  <!-- Native <dialog>: Pass Reason Bottom Sheet -->
+  <dialog id="pass-reason-dialog" class="bottom-sheet" closedby="any" aria-labelledby="pass-reason-title">
+    <div class="sheet-head">
+      <div>
+        <h1 id="pass-reason-title" class="sheet-title">Start Hall Pass</h1>
+        <p id="pass-reason-subtitle" class="sheet-sub"></p>
+      </div>
+      <form method="dialog">
+        <button type="submit" value="cancel" class="btn-ghost" autofocus>Cancel</button>
+      </form>
+    </div>
+    <div id="pass-reason-notice" class="soft-notice" hidden></div>
+    <div class="field-group">
+      <label for="pass-note-input">Optional note (used for Other or context)</label>
+      <input id="pass-note-input" class="text-input" type="text" placeholder="e.g. Faculty room, nurse follow-up">
+    </div>
+    <div class="reason-grid" id="pass-reason-buttons">
+      <button type="button" class="reason-btn" data-reason="Restroom">Restroom</button>
+      <button type="button" class="reason-btn" data-reason="Clinic">Clinic</button>
+      <button type="button" class="reason-btn" data-reason="Errand">Errand</button>
+      <button type="button" class="reason-btn" data-reason="Office/Guidance">Office/Guidance</button>
+      <button type="button" class="reason-btn full" data-reason="Other">Other</button>
+    </div>
+  </dialog>
+
+  <!-- Native <dialog>: Manual Quick-Search Sheet -->
+  <dialog id="manual-dialog" class="bottom-sheet" closedby="any" aria-labelledby="manual-dialog-title">
+    <div class="sheet-head">
+      <div>
+        <h1 id="manual-dialog-title" class="sheet-title">Manual Student Lookup</h1>
+        <p id="manual-dialog-subtitle" class="sheet-sub"></p>
+      </div>
+      <form method="dialog">
+        <button type="submit" value="close" class="btn-ghost">Done</button>
+      </form>
+    </div>
+    <div class="field-group">
+      <label for="manual-search-input">Search Student name or Scan Code</label>
+      <input id="manual-search-input" class="text-input" type="search" placeholder="Type last name or CHK code" autofocus>
+    </div>
+    <div class="sheet-list" id="manual-results-list"></div>
+  </dialog>
+
+  <!-- Native <dialog>: Mobile Classroom Simulator Drawer -->
+  <dialog id="mobile-sim-dialog" class="bottom-sheet" closedby="any" aria-labelledby="mobile-sim-title">
+    <div class="sheet-head">
+      <div>
+        <h1 id="mobile-sim-title" class="sheet-title">Classroom Simulator</h1>
+        <p class="sheet-sub">Trigger QR scans and inspect live prototype state</p>
+      </div>
+      <form method="dialog">
+        <button type="submit" value="close" class="btn-ghost" autofocus>Close</button>
+      </form>
+    </div>
+    <div class="sheet-list" id="mobile-sim-body"></div>
+  </dialog>
+
+  <!-- Floating Prototype Switcher Bar -->
+  <nav class="proto-switcher" aria-label="Prototype Variant Switcher">
+    <button type="button" class="proto-arrow" id="proto-prev" aria-label="Previous variant">&#8592;</button>
+    <div class="proto-label">
+      <span class="proto-chip">PROTOTYPE</span>
+      <span id="proto-variant-name">A (Bottom Dock)</span>
+    </div>
+    <button type="button" class="proto-arrow" id="proto-next" aria-label="Next variant">&#8594;</button>
+  </nav>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const VARIANTS = [
+        { key: 'A', name: 'Bottom Dock' },
+        { key: 'B', name: 'Thumb Deck' },
+        { key: 'C', name: 'Live Split' }
+      ];
+
+      const OVERDUE_SECONDS = 600; // 10 minutes
+      const RETURN_GUARD_SECONDS = 30;
+      const COOLDOWN_SECONDS = 3;
+      const UNDO_SECONDS = 5;
+
+      function createInitialStudents() {
+        return [
+          { id: 's1', name: 'Alcantara, Bea', scanCode: 'CHK:4M9P', status: 'Present', timestamp: '7:58:12 AM', note: '' },
+          { id: 's2', name: 'Bautista, Carlo', scanCode: 'CHK:7K2M', status: 'Present', timestamp: '7:59:04 AM', note: '' },
+          { id: 's3', name: 'Cruz, Hannah', scanCode: 'CHK:9X3R', status: 'Present', timestamp: '7:59:41 AM', note: '' },
+          { id: 's4', name: 'Dela Cruz, Miguel', scanCode: 'CHK:2N8V', status: 'Late', timestamp: '8:07:19 AM', note: '' },
+          { id: 's5', name: 'Evangelista, Sofia', scanCode: 'CHK:6T5W', status: 'Present', timestamp: '8:00:22 AM', note: '' },
+          { id: 's6', name: 'Fernandez, Liam', scanCode: 'CHK:8P4H', status: 'Unmarked', timestamp: '', note: '' },
+          { id: 's7', name: 'Garcia, Mateo', scanCode: 'CHK:3J7D', status: 'Unmarked', timestamp: '', note: '' },
+          { id: 's8', name: 'Mendoza, Chloe', scanCode: 'CHK:5Q9F', status: 'Unmarked', timestamp: '', note: '' },
+          { id: 's9', name: 'Navarro, Ethan', scanCode: 'CHK:7W2C', status: 'Unmarked', timestamp: '', note: '' },
+          { id: 's10', name: 'Ramos, Isla', scanCode: 'CHK:4H6N', status: 'Excused', timestamp: '7:55:00 AM', note: 'Clinic clearance' },
+          { id: 's11', name: 'Santos, Gabriel', scanCode: 'CHK:9R3K', status: 'Present', timestamp: '8:01:05 AM', note: '' },
+          { id: 's12', name: 'Villanueva, Zoe', scanCode: 'CHK:2D8M', status: 'Present', timestamp: '8:02:33 AM', note: '' }
+        ];
+      }
+
+      function createInitialPasses(nowMs) {
+        return [
+          {
+            id: 'p1',
+            studentId: 's2',
+            reason: 'Restroom',
+            note: '',
+            status: 'Active',
+            timeOutMs: nowMs - 222 * 1000,
+            timeOutLabel: formatTime(new Date(nowMs - 222 * 1000)),
+            timeBackLabel: ''
+          },
+          {
+            id: 'p2',
+            studentId: 's4',
+            reason: 'Clinic',
+            note: '',
+            status: 'Active',
+            timeOutMs: nowMs - 678 * 1000,
+            timeOutLabel: formatTime(new Date(nowMs - 678 * 1000)),
+            timeBackLabel: ''
+          }
+        ];
+      }
+
+      const state = {
+        variant: readVariantFromUrl(),
+        sectionName: 'Grade 10 - Rizal',
+        sessionStatus: 'Open',
+        scheduledStart: '8:00 AM',
+        gracePeriodMin: 5,
+        activeView: 'scanner', // 'scanner' | 'roster' | 'passes'
+        splitDrawerTab: 'roster', // Variant C: 'roster' | 'passes'
+        splitViewfinderCollapsed: false,
+        scanMode: 'Attendance', // 'Attendance' | 'Hall Pass'
+        cameraLive: true,
+        cameraFacing: 'environment', // 'environment' | 'user'
+        cameraPausedForSheet: false,
+        audioMuted: false,
+        lastTone: 'None yet',
+        markingMode: 'Present', // 'Present' | 'Late'
+        markingManualOverride: false,
+        rosterFilter: 'All', // 'All' | 'Unmarked' | 'Present' | 'Late'
+        splitSearch: '',
+        students: createInitialStudents(),
+        passes: createInitialPasses(Date.now()),
+        cooldowns: {}, // key -> expiresAtMs
+        banner: null, // { tone: 'green'|'amber'|'red', title, detail, undoSnapshot, guardPassId, expiresAtMs }
+        pendingPassStudentId: null,
+        pendingPassAutoMarked: null,
+        eventLog: [
+          { time: '8:02:33 AM', text: 'Villanueva, Zoe logged Present' },
+          { time: '8:07:19 AM', text: 'Dela Cruz, Miguel logged Late + Clinic pass' }
+        ],
+        unmarkedCursor: 0
+      };
+
+      // Audio feedback (zero-dependency Web Audio API)
+      let audioCtx = null;
+      function playTone(kind) {
+        state.lastTone = kind;
+        if (state.audioMuted) return;
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const now = audioCtx.currentTime;
+
+          const playBeep = (freq, startOffset, duration, type) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type || 'sine';
+            osc.frequency.setValueAtTime(freq, now + startOffset);
+            gain.gain.setValueAtTime(0.0001, now + startOffset);
+            gain.gain.exponentialRampToValueAtTime(0.12, now + startOffset + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + startOffset);
+            osc.stop(now + startOffset + duration + 0.02);
+          };
+
+          if (kind === 'green') {
+            playBeep(587.33, 0, 0.09, 'sine');
+            playBeep(880, 0.08, 0.14, 'sine');
+          } else if (kind === 'amber') {
+            playBeep(440, 0, 0.14, 'triangle');
+          } else {
+            playBeep(210, 0, 0.11, 'sawtooth');
+            playBeep(175, 0.13, 0.14, 'sawtooth');
+          }
+        } catch (_) {
+          // Ignore audio sandbox errors
+        }
+      }
+
+      // Helpers
+      function formatTime(date) {
+        const d = date instanceof Date ? date : new Date(date);
+        const h24 = d.getHours();
+        const period = h24 >= 12 ? 'PM' : 'AM';
+        const h12 = h24 % 12 || 12;
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        const ss = String(d.getSeconds()).padStart(2, '0');
+        return `${h12}:${mm}:${ss} ${period}`;
+      }
+
+      function formatDuration(totalSec) {
+        const s = Math.max(0, Math.floor(totalSec));
+        const m = Math.floor(s / 60);
+        const rem = s % 60;
+        return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function announce(text, urgent) {
+        const target = document.getElementById(urgent ? 'live-assertive' : 'live-polite');
+        if (!target) return;
+        target.textContent = '';
+        requestAnimationFrame(() => {
+          target.textContent = text;
+        });
+      }
+
+      function readVariantFromUrl() {
+        try {
+          const sp = new URLSearchParams(window.location.search);
+          const v = (sp.get('variant') || '').toUpperCase();
+          if (VARIANTS.some((x) => x.key === v)) return v;
+        } catch (_) {}
+        const hash = (window.location.hash || '').replace('#variant=', '').toUpperCase();
+        if (VARIANTS.some((x) => x.key === hash)) return hash;
+        return 'B';
+      }
+
+      function setVariant(nextKey) {
+        state.variant = nextKey;
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.set('variant', nextKey);
+          window.history.replaceState({}, '', url.toString());
+        } catch (_) {
+          try {
+            window.location.hash = `variant=${nextKey}`;
+          } catch (_) {}
+        }
+        renderAll();
+      }
+
+      function pushLog(text) {
+        state.eventLog.unshift({ time: formatTime(new Date()), text });
+        if (state.eventLog.length > 8) state.eventLog.length = 8;
+      }
+
+      function getActivePassForStudent(studentId) {
+        return state.passes.find((p) => p.studentId === studentId && p.status === 'Active') || null;
+      }
+
+      function getActivePasses() {
+        return state.passes.filter((p) => p.status === 'Active');
+      }
+
+      function getOverdueCount(nowMs) {
+        return getActivePasses().filter((p) => (nowMs - p.timeOutMs) / 1000 >= OVERDUE_SECONDS).length;
+      }
+
+      function getAttendanceTallies() {
+        const counts = { Present: 0, Late: 0, Excused: 0, Absent: 0, Unmarked: 0 };
+        for (const s of state.students) {
+          counts[s.status] = (counts[s.status] || 0) + 1;
+        }
+        const marked = state.students.length - counts.Unmarked;
+        return { ...counts, marked, total: state.students.length };
+      }
+
+      function createSnapshot() {
+        return {
+          students: state.students.map((s) => ({ ...s })),
+          passes: state.passes.map((p) => ({ ...p }))
+        };
+      }
+
+      function setBanner(tone, title, detail, options) {
+        const opts = options || {};
+        state.banner = {
+          tone,
+          title,
+          detail: detail || '',
+          undoSnapshot: opts.undoSnapshot || null,
+          guardPassId: opts.guardPassId || null,
+          expiresAtMs: opts.persist ? null : Date.now() + UNDO_SECONDS * 1000
+        };
+        playTone(tone);
+        announce(`${title}. ${detail || ''}`, tone === 'red');
+      }
+
+      function restoreUndo() {
+        if (!state.banner || !state.banner.undoSnapshot) return;
+        const snap = state.banner.undoSnapshot;
+        state.students = snap.students;
+        state.passes = snap.passes;
+        state.banner = null;
+        pushLog('Undid last action');
+        announce('Last action undone', false);
+        renderAll();
+      }
+
+      // Core classroom scan & state transitions
+      function setScanMode(mode) {
+        state.scanMode = mode;
+        if (state.variant === 'C') {
+          state.splitDrawerTab = mode === 'Hall Pass' ? 'passes' : 'roster';
+        }
+        renderAll();
+      }
+
+      function openScannerInMode(mode) {
+        state.activeView = 'scanner';
+        state.scanMode = mode;
+        state.cameraLive = true;
+        if (state.variant === 'C') {
+          state.splitViewfinderCollapsed = false;
+          state.splitDrawerTab = mode === 'Hall Pass' ? 'passes' : 'roster';
+        }
+        renderAll();
+      }
+
+      function switchTab(view) {
+        if (view === state.activeView) return;
+        state.activeView = view;
+        // Auto-pause camera when switching to Roster / Passes tabs (Issue #4)
+        state.cameraLive = view === 'scanner';
+        renderAll();
+      }
+
+      function toggleMarkingMode() {
+        state.markingMode = state.markingMode === 'Present' ? 'Late' : 'Present';
+        state.markingManualOverride = true;
+        pushLog(`Marking switched to ${state.markingMode}`);
+        renderAll();
+      }
+
+      function flipCamera() {
+        state.cameraFacing = state.cameraFacing === 'environment' ? 'user' : 'environment';
+        pushLog(`Camera flipped to ${state.cameraFacing === 'environment' ? 'Rear' : 'Front'}`);
+        renderAll();
+      }
+
+      function toggleAudio() {
+        state.audioMuted = !state.audioMuted;
+        renderAll();
+      }
+
+      function isOnCooldown(key, nowMs) {
+        const exp = state.cooldowns[key];
+        return Boolean(exp && exp > nowMs);
+      }
+
+      function setCooldown(key, nowMs) {
+        state.cooldowns[key] = nowMs + COOLDOWN_SECONDS * 1000;
+      }
+
+      function handleQrScan(payload) {
+        const nowMs = Date.now();
+        if (state.activeView !== 'scanner') {
+          state.activeView = 'scanner';
+          state.cameraLive = true;
+        }
+        if (!state.cameraLive) {
+          state.cameraLive = true;
+        }
+        if (state.cameraPausedForSheet) {
+          return;
+        }
+
+        const cooldownKey = payload.type === 'unrecognized' ? '__unrecognized__' : payload.scanCode || payload.id;
+        if (isOnCooldown(cooldownKey, nowMs)) {
+          const rem = Math.ceil((state.cooldowns[cooldownKey] - nowMs) / 1000);
+          setBanner('amber', 'Cooldown active', `Wait ${rem}s before re-scanning ${payload.label || 'this QR code'}.`);
+          renderAll();
+          return;
+        }
+        setCooldown(cooldownKey, nowMs);
+
+        if (payload.type === 'wrong-section') {
+          setBanner('red', 'Wrong Section', `${payload.name} is in ${payload.sectionName}`);
+          pushLog(`Rejected ${payload.name} (${payload.sectionName})`);
+          renderAll();
+          return;
+        }
+
+        if (payload.type === 'unrecognized') {
+          setBanner('red', 'Unrecognized QR code', 'Not a valid CheckR Scan Code');
+          pushLog('Ignored unrecognized QR code');
+          renderAll();
+          return;
+        }
+
+        const student = state.students.find((s) => s.id === payload.studentId);
+        if (!student) return;
+
+        if (state.scanMode === 'Attendance') {
+          handleAttendanceScan(student, nowMs);
+        } else {
+          handleHallPassScan(student, nowMs);
+        }
+      }
+
+      function handleAttendanceScan(student, nowMs) {
+        if (student.status === 'Unmarked') {
+          const snap = createSnapshot();
+          const timeStr = formatTime(nowMs);
+          student.status = state.markingMode;
+          student.timestamp = timeStr;
+          setBanner('green', `${student.name} — ${student.status}`, `Recorded at ${timeStr}`, { undoSnapshot: snap });
+          pushLog(`${student.name} logged ${student.status}`);
+        } else {
+          setBanner('amber', `Already ${student.status}`, `${student.name} recorded at ${student.timestamp || 'earlier'}`);
+          pushLog(`Duplicate scan: ${student.name} (${student.status})`);
+        }
+        renderAll();
+      }
+
+      function handleHallPassScan(student, nowMs) {
+        const activePass = getActivePassForStudent(student.id);
+        if (!activePass) {
+          openPassReasonSheet(student);
+          return;
+        }
+
+        const elapsedSec = (nowMs - activePass.timeOutMs) / 1000;
+        if (elapsedSec < RETURN_GUARD_SECONDS) {
+          const secInt = Math.max(1, Math.floor(elapsedSec));
+          setBanner(
+            'amber',
+            `Just left ${secInt}s ago — Mark Returned?`,
+            `${student.name} · ${activePass.reason}`,
+            { persist: true, guardPassId: activePass.id }
+          );
+          pushLog(`30s guard prompted for ${student.name}`);
+          renderAll();
+          return;
+        }
+
+        completePassReturn(activePass.id, 'QR scan');
+      }
+
+      function completePassReturn(passId, sourceLabel) {
+        const pass = state.passes.find((p) => p.id === passId && p.status === 'Active');
+        if (!pass) return;
+        const student = state.students.find((s) => s.id === pass.studentId);
+        const snap = createSnapshot();
+        const nowStr = formatTime(new Date());
+        pass.status = 'Returned';
+        pass.timeBackLabel = nowStr;
+        setBanner(
+          'green',
+          `${student ? student.name : 'Student'} — Returned`,
+          `${pass.reason} · Time Back ${nowStr}`,
+          { undoSnapshot: snap }
+        );
+        pushLog(`${student ? student.name : 'Student'} returned (${sourceLabel})`);
+        renderAll();
+      }
+
+      function openPassReasonSheet(student) {
+        const dialog = document.getElementById('pass-reason-dialog');
+        const sub = document.getElementById('pass-reason-subtitle');
+        const notice = document.getElementById('pass-reason-notice');
+        const noteInput = document.getElementById('pass-note-input');
+        if (!dialog) return;
+
+        state.cameraPausedForSheet = true;
+        state.pendingPassStudentId = student.id;
+        noteInput.value = '';
+
+        const nowStr = formatTime(new Date());
+        sub.textContent = `${student.name} · Time Out ${nowStr}`;
+
+        const notes = [];
+        const otherRestroom = getActivePasses().find((p) => p.reason === 'Restroom' && p.studentId !== student.id);
+        if (otherRestroom) {
+          const otherStudent = state.students.find((s) => s.id === otherRestroom.studentId);
+          notes.push(`Soft notice: ${otherStudent ? otherStudent.name : 'Another student'} is currently out for Restroom.`);
+        }
+        if (student.status === 'Unmarked' || student.status === 'Absent') {
+          notes.push(`Starting this pass will also log ${student.name} as ${state.markingMode}.`);
+        }
+
+        if (notes.length > 0) {
+          notice.hidden = false;
+          notice.textContent = notes.join(' ');
+        } else {
+          notice.hidden = true;
+          notice.textContent = '';
+        }
+
+        renderAll();
+        dialog.showModal();
+      }
+
+      function confirmPassReason(reason) {
+        const studentId = state.pendingPassStudentId;
+        const dialog = document.getElementById('pass-reason-dialog');
+        const noteInput = document.getElementById('pass-note-input');
+        const noteVal = noteInput ? noteInput.value.trim() : '';
+
+        state.pendingPassStudentId = null;
+        state.cameraPausedForSheet = false;
+        if (dialog && dialog.open) dialog.close('confirmed');
+
+        const student = state.students.find((s) => s.id === studentId);
+        if (!student) {
+          renderAll();
+          return;
+        }
+
+        const snap = createSnapshot();
+        const nowMs = Date.now();
+        const timeStr = formatTime(nowMs);
+        let autoMarkedText = '';
+
+        if (student.status === 'Unmarked' || student.status === 'Absent') {
+          student.status = state.markingMode;
+          student.timestamp = timeStr;
+          autoMarkedText = ` · Auto-marked ${student.status}`;
+        }
+
+        state.passes.unshift({
+          id: `p_${nowMs}`,
+          studentId: student.id,
+          reason,
+          note: noteVal,
+          status: 'Active',
+          timeOutMs: nowMs,
+          timeOutLabel: timeStr,
+          timeBackLabel: ''
+        });
+
+        const bannerTone = autoMarkedText ? 'amber' : 'green';
+        setBanner(
+          bannerTone,
+          `${student.name} — Out (${reason})`,
+          `Time Out ${timeStr}${autoMarkedText}`,
+          { undoSnapshot: snap }
+        );
+        pushLog(`${student.name} started ${reason} pass${autoMarkedText}`);
+        renderAll();
+      }
+
+      function markStudentStatus(studentId, nextStatus) {
+        const student = state.students.find((s) => s.id === studentId);
+        if (!student) return;
+        const snap = createSnapshot();
+        const timeStr = formatTime(new Date());
+        student.status = nextStatus;
+        student.timestamp = timeStr;
+        setBanner('green', `${student.name} — ${nextStatus}`, `Manual update at ${timeStr}`, { undoSnapshot: snap });
+        pushLog(`${student.name} set to ${nextStatus} (Manual)`);
+        renderAll();
+      }
+
+      // Manual quick-search modal
+      function openManualSheet() {
+        const dialog = document.getElementById('manual-dialog');
+        const input = document.getElementById('manual-search-input');
+        if (!dialog || !input) return;
+        input.value = '';
+        renderManualResults();
+        dialog.showModal();
+      }
+
+      function renderManualResults() {
+        const sub = document.getElementById('manual-dialog-subtitle');
+        const list = document.getElementById('manual-results-list');
+        const input = document.getElementById('manual-search-input');
+        if (!list || !sub || !input) return;
+
+        const q = input.value.trim().toLowerCase();
+        const isHallPass = state.scanMode === 'Hall Pass';
+        sub.textContent = isHallPass
+          ? 'Sorted: Active Hall Passes first for 1-tap Return or pass start'
+          : 'Sorted: Unmarked Students first for fast Attendance entry';
+
+        const filtered = state.students.filter((s) =>
+          !q || s.name.toLowerCase().includes(q) || s.scanCode.toLowerCase().includes(q)
+        );
+
+        filtered.sort((a, b) => {
+          if (isHallPass) {
+            const aActive = getActivePassForStudent(a.id) ? 0 : 1;
+            const bActive = getActivePassForStudent(b.id) ? 0 : 1;
+            if (aActive !== bActive) return aActive - bActive;
+          } else {
+            const aUn = a.status === 'Unmarked' ? 0 : 1;
+            const bUn = b.status === 'Unmarked' ? 0 : 1;
+            if (aUn !== bUn) return aUn - bUn;
+          }
+          return a.name.localeCompare(b.name);
+        });
+
+        list.innerHTML = filtered
+          .map((s) => {
+            const pass = getActivePassForStudent(s.id);
+            const actionBtn = isHallPass
+              ? pass
+                ? `<button type="button" class="mini-action return" data-manual-return="${pass.id}">Return</button>`
+                : `<button type="button" class="mini-action primary" data-manual-pass="${s.id}">Start Pass</button>`
+              : s.status === 'Unmarked'
+                ? `<button type="button" class="mini-action primary" data-manual-mark="${s.id}">Log ${state.markingMode}</button>`
+                : `<button type="button" class="mini-action" data-manual-toggle="${s.id}">Switch to ${s.status === 'Present' ? 'Late' : 'Present'}</button>`;
+
+            return `
+              <div class="student-row">
+                <div class="student-info">
+                  <span class="student-name">${escapeHtml(s.name)}</span>
+                  <div class="student-meta">
+                    <span class="scan-code">${escapeHtml(s.scanCode)}</span>
+                    <span class="status-badge ${s.status}">${s.status}</span>
+                    ${pass ? `<span class="status-badge Active">${escapeHtml(pass.reason)}</span>` : ''}
+                  </div>
+                </div>
+                <div class="row-actions">${actionBtn}</div>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      // Simulator triggers
+      function triggerSimAction(action) {
+        const nowMs = Date.now();
+        if (action === 'unmarked') {
+          const unmarked = state.students.filter((s) => s.status === 'Unmarked');
+          if (unmarked.length === 0) {
+            setBanner('amber', 'All Students marked', 'Use Reset Demo Data to test fresh scans.');
+            renderAll();
+            return;
+          }
+          const target = unmarked[state.unmarkedCursor % unmarked.length];
+          state.unmarkedCursor += 1;
+          handleQrScan({ type: 'student', studentId: target.id, scanCode: target.scanCode, label: target.name });
+        } else if (action === 'duplicate') {
+          const bea = state.students[0];
+          handleQrScan({ type: 'student', studentId: bea.id, scanCode: bea.scanCode, label: bea.name });
+        } else if (action === 'active-pass') {
+          const active = getActivePasses().find((p) => (nowMs - p.timeOutMs) / 1000 >= RETURN_GUARD_SECONDS)
+            || getActivePasses()[0];
+          if (!active) {
+            setBanner('amber', 'No Active Hall Pass', 'Switch to Hall Pass mode and scan a Student to start one.');
+            renderAll();
+            return;
+          }
+          const stu = state.students.find((s) => s.id === active.studentId);
+          handleQrScan({ type: 'student', studentId: stu.id, scanCode: stu.scanCode, label: stu.name });
+        } else if (action === 'guard-30s') {
+          if (state.scanMode !== 'Hall Pass') {
+            state.scanMode = 'Hall Pass';
+          }
+          const santos = state.students.find((s) => s.id === 's11');
+          let pass = getActivePassForStudent(santos.id);
+          if (!pass || (nowMs - pass.timeOutMs) / 1000 >= RETURN_GUARD_SECONDS) {
+            if (pass) pass.status = 'Returned';
+            pass = {
+              id: `p_guard_${nowMs}`,
+              studentId: santos.id,
+              reason: 'Restroom',
+              note: '',
+              status: 'Active',
+              timeOutMs: nowMs - 12 * 1000,
+              timeOutLabel: formatTime(nowMs - 12 * 1000),
+              timeBackLabel: ''
+            };
+            state.passes.unshift(pass);
+          }
+          delete state.cooldowns[santos.scanCode];
+          handleQrScan({ type: 'student', studentId: santos.id, scanCode: santos.scanCode, label: santos.name });
+        } else if (action === 'overdue') {
+          const miguel = state.students.find((s) => s.id === 's4');
+          handleQrScan({ type: 'student', studentId: miguel.id, scanCode: miguel.scanCode, label: miguel.name });
+        } else if (action === 'wrong-section') {
+          handleQrScan({
+            type: 'wrong-section',
+            scanCode: 'CHK:9Z1Q',
+            name: 'Torres, Marco',
+            sectionName: 'Grade 10 - Bonifacio',
+            label: 'Torres, Marco'
+          });
+        } else if (action === 'unrecognized') {
+          handleQrScan({ type: 'unrecognized', label: 'unrecognized QR' });
+        } else if (action === 'reset') {
+          state.students = createInitialStudents();
+          state.passes = createInitialPasses(Date.now());
+          state.cooldowns = {};
+          state.banner = null;
+          state.markingMode = 'Present';
+          state.markingManualOverride = false;
+          state.unmarkedCursor = 0;
+          state.eventLog = [{ time: formatTime(new Date()), text: 'Demo data reset' }];
+          renderAll();
+        }
+      }
+
+      // Shared rendering fragments
+      function renderModeSwitch(onDark) {
+        const isAtt = state.scanMode === 'Attendance';
+        return `
+          <div class="mode-switch ${onDark ? 'on-dark' : ''}" role="group" aria-label="Scan Mode">
+            <button type="button" class="mode-btn attendance" data-action="mode-attendance" aria-pressed="${isAtt}">Attendance</button>
+            <button type="button" class="mode-btn hallpass" data-action="mode-hallpass" aria-pressed="${!isAtt}">Hall Pass</button>
+          </div>
+        `;
+      }
+
+      function renderBanner() {
+        if (!state.banner) return '';
+        const b = state.banner;
+        const buttons = [];
+        if (b.guardPassId) {
+          buttons.push(`<button type="button" class="banner-btn solid" data-action="confirm-guard-return" data-pass-id="${b.guardPassId}">Mark Returned</button>`);
+          buttons.push(`<button type="button" class="banner-btn" data-action="dismiss-banner">Keep Active</button>`);
+        } else if (b.undoSnapshot) {
+          buttons.push(`<button type="button" class="banner-btn solid" data-action="undo">Undo</button>`);
+        } else {
+          buttons.push(`<button type="button" class="banner-btn" data-action="dismiss-banner">Dismiss</button>`);
+        }
+
+        return `
+          <div class="scan-banner ${b.tone}" id="active-scan-banner" role="status">
+            <div class="scan-banner-text">
+              <strong>${escapeHtml(b.title)}</strong>
+              ${b.detail ? `<span>${escapeHtml(b.detail)}</span>` : ''}
+            </div>
+            <div class="scan-banner-actions">${buttons.join('')}</div>
+          </div>
+        `;
+      }
+
+      function renderViewfinder(compact) {
+        const isHp = state.scanMode === 'Hall Pass';
+        const mirroredClass = state.cameraFacing === 'user' ? 'mirrored' : '';
+        const camText = state.cameraFacing === 'environment' ? 'Rear camera · Ready' : 'Front camera · Mirrored preview';
+        const paused = !state.cameraLive || state.cameraPausedForSheet;
+
+        return `
+          <div class="vf-scene">
+            <div class="vf-grid"></div>
+            <div class="vf-reticle ${isHp ? 'hallpass' : ''} ${compact ? 'compact' : ''}">
+              <div class="vf-scanline"></div>
+            </div>
+          </div>
+          <div class="vf-meta">${camText}</div>
+          ${paused ? `
+            <div class="vf-paused-overlay">
+              <p style="font-size:0.86rem;font-weight:600;">${state.cameraPausedForSheet ? 'Scanner paused while Pass Reason sheet is open' : 'Camera paused'}</p>
+              ${!state.cameraPausedForSheet ? `<button type="button" class="btn-primary ${isHp ? 'hallpass' : ''}" data-action="resume-camera">Scan</button>` : ''}
+            </div>
+          ` : ''}
+        `;
+      }
+
+      function renderIconFlip() {
+        return `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>`;
+      }
+
+      function renderIconAudio() {
+        return state.audioMuted
+          ? `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`
+          : `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
+      }
+
+      function renderRosterItems(query) {
+        const q = (query || '').trim().toLowerCase();
+        const list = state.students
+          .filter((s) => {
+            if (state.rosterFilter !== 'All' && s.status !== state.rosterFilter) return false;
+            if (q && !s.name.toLowerCase().includes(q) && !s.scanCode.toLowerCase().includes(q)) return false;
+            return true;
+          })
+          .sort((a, b) => {
+            const aUn = a.status === 'Unmarked' ? 0 : 1;
+            const bUn = b.status === 'Unmarked' ? 0 : 1;
+            if (aUn !== bUn) return aUn - bUn;
+            return a.name.localeCompare(b.name);
+          });
+
+        if (list.length === 0) {
+          return `<p style="font-size:0.85rem;color:var(--ink-muted);padding:12px;">No Students match this filter.</p>`;
+        }
+
+        return list.map((s) => {
+          const pass = getActivePassForStudent(s.id);
+          return `
+            <div class="student-row">
+              <div class="student-info">
+                <span class="student-name">${escapeHtml(s.name)}</span>
+                <div class="student-meta">
+                  <span class="scan-code">${escapeHtml(s.scanCode)}</span>
+                  <span class="status-badge ${s.status}">${s.status}</span>
+                  ${s.timestamp ? `<span class="tabular">${s.timestamp}</span>` : ''}
+                  ${pass ? `<span class="status-badge Active">Out: ${escapeHtml(pass.reason)}</span>` : ''}
+                </div>
+              </div>
+              <div class="row-actions">
+                ${s.status === 'Unmarked'
+                  ? `<button type="button" class="mini-action primary" data-mark-student="${s.id}" data-mark-status="${state.markingMode}">${state.markingMode}</button>`
+                  : `<button type="button" class="mini-action" data-cycle-status="${s.id}">Override</button>`
+                }
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderPassItems(nowMs) {
+        const active = getActivePasses();
+        if (active.length === 0) {
+          return `<p style="font-size:0.85rem;color:var(--ink-muted);padding:12px;">No Active Hall Passes right now.</p>`;
+        }
+
+        return active.map((p) => {
+          const stu = state.students.find((s) => s.id === p.studentId);
+          const elapsed = Math.floor((nowMs - p.timeOutMs) / 1000);
+          const overdue = elapsed >= OVERDUE_SECONDS;
+          return `
+            <div class="student-row ${overdue ? 'overdue' : ''}">
+              <div class="student-info">
+                <span class="student-name">${escapeHtml(stu ? stu.name : 'Student')}</span>
+                <div class="student-meta">
+                  <span class="status-badge ${overdue ? 'Overdue' : 'Active'}">${escapeHtml(p.reason)}${overdue ? ' · Overdue' : ''}</span>
+                  <span class="tabular">Out ${p.timeOutLabel} · <strong data-live-elapsed="${p.id}">${formatDuration(elapsed)}</strong></span>
+                </div>
+              </div>
+              <div class="row-actions">
+                <button type="button" class="mini-action return" data-return-pass="${p.id}">Return</button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // ============================================================
+      // VARIANT A: Bottom Dock (Classic 3-Tab Shell)
+      // ============================================================
+      function renderVariantA(nowMs) {
+        const tallies = getAttendanceTallies();
+        const activePasses = getActivePasses();
+        const overdueCount = getOverdueCount(nowMs);
+        const isLate = state.markingMode === 'Late';
+        const isScanner = state.activeView === 'scanner';
+
+        let bodyHtml = '';
+        if (isScanner) {
+          bodyHtml = `
+            <div class="var-a-stage">
+              <div class="var-a-banner-slot">${renderBanner()}</div>
+              <div class="viewfinder ${state.cameraFacing === 'user' ? 'mirrored' : ''}" style="flex:1;">
+                ${renderViewfinder(false)}
+              </div>
+              <div class="var-a-strip">
+                <span class="tabular" style="font-size:0.82rem;font-weight:700;">${tallies.marked}/${tallies.total} marked</span>
+                <button type="button" class="marking-pill ${isLate ? 'late' : ''}" data-action="toggle-marking">
+                  <span class="dot ${isLate ? 'late' : ''}"></span>
+                  <span>Marking: ${state.markingMode}</span>
+                </button>
+                <button type="button" class="btn-ghost" data-action="open-manual">Manual</button>
+              </div>
+            </div>
+          `;
+        } else if (state.activeView === 'roster') {
+          bodyHtml = `
+            <div class="var-a-stage">
+              <div style="padding:10px 14px 6px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--surface);border-bottom:1px solid var(--border);">
+                <div>
+                  <h2 style="font-size:0.95rem;">Attendance Roster</h2>
+                  <p class="tabular" style="font-size:0.75rem;color:var(--ink-muted);">${tallies.Present} Present · ${tallies.Late} Late · ${tallies.Unmarked} Unmarked</p>
+                </div>
+                <button type="button" class="btn-primary" data-action="scan-attendance">Scan</button>
+              </div>
+              <div class="scroll-pane">${renderRosterItems('')}</div>
+            </div>
+          `;
+        } else {
+          bodyHtml = `
+            <div class="var-a-stage">
+              <div style="padding:10px 14px 6px;display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--surface);border-bottom:1px solid var(--border);">
+                <div>
+                  <h2 style="font-size:0.95rem;">Active Hall Passes</h2>
+                  <p class="tabular" style="font-size:0.75rem;color:var(--ink-muted);">${activePasses.length} Active · ${overdueCount} Overdue</p>
+                </div>
+                <button type="button" class="btn-primary hallpass" data-action="scan-hallpass">Scan</button>
+              </div>
+              <div class="scroll-pane">${renderPassItems(nowMs)}</div>
+            </div>
+          `;
+        }
+
+        return `
+          <div class="var-a-shell">
+            <header class="var-a-header">
+              <div class="var-a-toprow">
+                <div>
+                  <h1 class="session-title">${escapeHtml(state.sectionName)}</h1>
+                  <p class="session-sub tabular">${state.sessionStatus} Class Session · ${state.scheduledStart} (+${state.gracePeriodMin}m grace)</p>
+                </div>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="btn-icon" data-action="flip-camera" aria-label="Flip Camera">${renderIconFlip()}</button>
+                  <button type="button" class="btn-icon" data-action="toggle-audio" aria-label="${state.audioMuted ? 'Unmute audio' : 'Mute audio'}" aria-pressed="${state.audioMuted}">${renderIconAudio()}</button>
+                </div>
+              </div>
+              ${isScanner ? renderModeSwitch(false) : ''}
+            </header>
+            ${bodyHtml}
+            <nav class="var-a-tabbar" role="tablist" aria-label="Session Views">
+              <button type="button" class="tab-btn" role="tab" aria-selected="${state.activeView === 'scanner'}" data-tab="scanner">Scanner</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="${state.activeView === 'roster'}" data-tab="roster">
+                <span>Roster <span class="tab-badge tabular">${tallies.Unmarked}</span></span>
+              </button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="${state.activeView === 'passes'}" data-tab="passes">
+                <span>Passes <span class="tab-badge ${overdueCount > 0 ? 'overdue' : ''} tabular">${activePasses.length}</span></span>
+              </button>
+            </nav>
+          </div>
+        `;
+      }
+
+      // ============================================================
+      // VARIANT B: Thumb Deck (One-Handed Lower-Half Control Deck)
+      // ============================================================
+      function renderVariantB(nowMs) {
+        const tallies = getAttendanceTallies();
+        const activePasses = getActivePasses();
+        const overdueCount = getOverdueCount(nowMs);
+        const isLate = state.markingMode === 'Late';
+
+        if (state.activeView === 'roster' || state.activeView === 'passes') {
+          const isPassView = state.activeView === 'passes';
+          return `
+            <div class="var-b-subview">
+              <header class="var-b-subview-header">
+                <div>
+                  <h1 style="font-size:1rem;font-weight:700;">${isPassView ? 'Active Hall Passes' : 'Section Roster'}</h1>
+                  <p class="tabular" style="font-size:0.76rem;color:var(--ink-muted);">
+                    ${isPassView ? `${activePasses.length} Active · ${overdueCount} Overdue` : `${tallies.marked}/${tallies.total} marked`}
+                  </p>
+                </div>
+                <button type="button" class="btn-ghost" data-tab="${isPassView ? 'roster' : 'passes'}">
+                  ${isPassView ? `Roster (${tallies.Unmarked})` : `Passes (${activePasses.length})`}
+                </button>
+              </header>
+              <div class="scroll-pane">
+                ${isPassView ? renderPassItems(nowMs) : renderRosterItems('')}
+              </div>
+              <footer class="var-b-sticky-foot">
+                <button type="button" class="btn-primary ${isPassView ? 'hallpass' : ''}" style="flex:1;" data-action="${isPassView ? 'scan-hallpass' : 'scan-attendance'}">
+                  Scan ${isPassView ? 'Hall Pass' : 'Attendance'}
+                </button>
+                <button type="button" class="btn-ghost" data-action="open-manual">Manual</button>
+              </footer>
+            </div>
+          `;
+        }
+
+        const firstPass = activePasses[0];
+        const firstPassStudent = firstPass ? state.students.find((s) => s.id === firstPass.studentId) : null;
+
+        return `
+          <div class="var-b-shell">
+            <div class="viewfinder var-b-viewfinder ${state.cameraFacing === 'user' ? 'mirrored' : ''}">
+              <div class="var-b-hud-top">
+                <div class="hud-pill tabular">
+                  <span>${escapeHtml(state.sectionName)}</span>
+                  <span style="opacity:0.7;">${tallies.marked}/${tallies.total}</span>
+                </div>
+                <button type="button" class="hud-pill tabular" data-tab="passes">
+                  <span class="dot ${overdueCount > 0 ? 'overdue' : 'late'}"></span>
+                  <span>${activePasses.length} Active${overdueCount > 0 ? ` · ${overdueCount} Overdue` : ''}</span>
+                </button>
+              </div>
+              ${renderViewfinder(false)}
+              <div class="var-b-banner-slot">${renderBanner()}</div>
+            </div>
+
+            <section class="var-b-deck" aria-label="Thumb Controls">
+              ${renderModeSwitch(false)}
+              <div class="var-b-context-row">
+                ${state.scanMode === 'Attendance'
+                  ? `<button type="button" class="marking-pill ${isLate ? 'late' : ''}" style="flex:1;justify-content:center;" data-action="toggle-marking">
+                      <span class="dot ${isLate ? 'late' : ''}"></span>
+                      <span>Marking: ${state.markingMode}</span>
+                    </button>`
+                  : `<button type="button" class="marking-pill" style="flex:1;justify-content:space-between;" data-tab="passes">
+                      <span>${firstPass ? `Out: ${escapeHtml(firstPassStudent ? firstPassStudent.name : '')}` : 'No Active Hall Passes'}</span>
+                      <span class="tabular" style="color:var(--hallpass-ink);">${activePasses.length} out</span>
+                    </button>`
+                }
+                <button type="button" class="btn-primary ${state.scanMode === 'Hall Pass' ? 'hallpass' : ''}" data-action="open-manual">Manual</button>
+              </div>
+              <div class="var-b-util-row">
+                <button type="button" class="util-pill" data-action="flip-camera" aria-label="Flip Camera">
+                  ${renderIconFlip()}
+                  <span>Flip</span>
+                </button>
+                <button type="button" class="util-pill" data-action="toggle-audio" aria-pressed="${state.audioMuted}">
+                  ${renderIconAudio()}
+                  <span>${state.audioMuted ? 'Muted' : 'Audio'}</span>
+                </button>
+                <button type="button" class="util-pill tabular" data-tab="roster">
+                  <strong>${tallies.Unmarked}</strong>
+                  <span>Unmarked</span>
+                </button>
+                <button type="button" class="util-pill tabular" data-tab="passes">
+                  <strong>${activePasses.length}</strong>
+                  <span>Passes</span>
+                </button>
+              </div>
+            </section>
+          </div>
+        `;
+      }
+
+      // ============================================================
+      // VARIANT C: Live Split (Persistent Viewfinder + Coupled Drawer)
+      // ============================================================
+      function renderVariantC(nowMs) {
+        const tallies = getAttendanceTallies();
+        const activePasses = getActivePasses();
+        const overdueCount = getOverdueCount(nowMs);
+        const isLate = state.markingMode === 'Late';
+        const isHp = state.scanMode === 'Hall Pass';
+
+        const viewfinderBlock = state.splitViewfinderCollapsed
+          ? `
+            <div class="var-c-vf-collapsed">
+              <span style="font-size:0.8rem;font-weight:600;">Camera paused · ${state.scanMode}</span>
+              <button type="button" class="btn-primary ${isHp ? 'hallpass' : ''}" style="min-height:44px;font-size:0.8rem;padding:0 12px;" data-action="toggle-split-vf">Resume Scan</button>
+            </div>
+            ${state.banner ? `<div style="padding:8px 10px 0;">${renderBanner()}</div>` : ''}
+          `
+          : `
+            <div class="viewfinder var-c-vf-pane ${state.cameraFacing === 'user' ? 'mirrored' : ''}">
+              <div class="var-c-banner-slot">${renderBanner()}</div>
+              ${renderViewfinder(true)}
+              <div class="var-c-vf-overlay-bar">
+                <button type="button" class="marking-pill ${isLate ? 'late' : ''}" data-action="toggle-marking">
+                  <span class="dot ${isLate ? 'late' : ''}"></span>
+                  <span>Marking: ${state.markingMode}</span>
+                </button>
+                <button type="button" class="hud-pill" data-action="toggle-split-vf">Expand list</button>
+              </div>
+            </div>
+          `;
+
+        return `
+          <div class="var-c-shell">
+            <header class="var-c-topbar">
+              <div style="min-width:0;">
+                <h1 style="font-size:0.88rem;font-weight:700;white-space:nowrap;">${escapeHtml(state.sectionName)}</h1>
+                <p class="tabular" style="font-size:0.72rem;color:var(--ink-muted);">${tallies.marked}/${tallies.total} marked</p>
+              </div>
+              <div style="flex:1;max-width:190px;">${renderModeSwitch(false)}</div>
+              <div style="display:flex;gap:4px;">
+                <button type="button" class="btn-icon" data-action="flip-camera" aria-label="Flip Camera">${renderIconFlip()}</button>
+                <button type="button" class="btn-icon" data-action="toggle-audio" aria-label="${state.audioMuted ? 'Unmute audio' : 'Mute audio'}" aria-pressed="${state.audioMuted}">${renderIconAudio()}</button>
+              </div>
+            </header>
+
+            ${viewfinderBlock}
+
+            <section class="var-c-drawer" aria-label="Live Action Drawer">
+              <div class="var-c-drawer-head">
+                <div class="var-c-subtabs">
+                  <div class="var-c-tabgroup" role="tablist" aria-label="Drawer List">
+                    <button type="button" class="subtab-btn" role="tab" aria-selected="${state.splitDrawerTab === 'roster'}" data-split-tab="roster">Roster (${tallies.Unmarked})</button>
+                    <button type="button" class="subtab-btn" role="tab" aria-selected="${state.splitDrawerTab === 'passes'}" data-split-tab="passes">Passes (${activePasses.length}${overdueCount ? '!' : ''})</button>
+                  </div>
+                  <button type="button" class="btn-ghost" data-action="open-manual">Manual</button>
+                </div>
+                ${state.splitDrawerTab === 'roster' ? `
+                  <label for="split-search-input" class="visually-hidden">Filter roster</label>
+                  <input id="split-search-input" class="inline-search" type="search" placeholder="Filter Students by name or Scan Code" value="${escapeHtml(state.splitSearch)}">
+                ` : ''}
+              </div>
+              <div class="scroll-pane">
+                ${state.splitDrawerTab === 'passes' ? renderPassItems(nowMs) : renderRosterItems(state.splitSearch)}
+              </div>
+            </section>
+          </div>
+        `;
+      }
+
+      // Render Classroom Simulator & Live State Inspector
+      function renderSimulatorHtml(nowMs) {
+        const tallies = getAttendanceTallies();
+        const activePasses = getActivePasses();
+        const activeVariantObj = VARIANTS.find((v) => v.key === state.variant) || VARIANTS[0];
+        const cooldownList = Object.entries(state.cooldowns)
+          .filter(([, exp]) => exp > nowMs)
+          .map(([k, exp]) => `${k} (${Math.ceil((exp - nowMs) / 1000)}s)`);
+
+        const cameraDesc = !state.cameraLive || state.cameraPausedForSheet
+          ? (state.cameraPausedForSheet ? 'PAUSED (Reason sheet)' : 'PAUSED (Tab switch)')
+          : `LIVE · ${state.cameraFacing === 'environment' ? 'Rear (environment)' : 'Front (mirrored)'}`;
+
+        return `
+          <div class="inspector-panel">
+            <div>
+              <span class="inspector-tag">PROTOTYPE CONTROLS</span>
+              <h2 class="inspector-title">Classroom Simulator</h2>
+              <p class="inspector-sub">Fires real QR scan handlers into the active variant &amp; mode.</p>
+            </div>
+
+            <div class="sim-grid">
+              <button type="button" class="sim-btn" data-sim="unmarked">
+                <span>Scan Unmarked Student</span>
+                <small>Cycles Liam / Mateo / Chloe / Ethan</small>
+              </button>
+              <button type="button" class="sim-btn warn" data-sim="duplicate">
+                <span>Scan Duplicate (Present)</span>
+                <small>Alcantara, Bea · 7:58:12 AM</small>
+              </button>
+              <button type="button" class="sim-btn" data-sim="active-pass">
+                <span>Scan Active Pass (&gt;30s)</span>
+                <small>Bautista, Carlo · Restroom</small>
+              </button>
+              <button type="button" class="sim-btn warn" data-sim="guard-30s">
+                <span>Scan Active Pass (&lt;30s Guard)</span>
+                <small>Santos, Gabriel · 12s ago</small>
+              </button>
+              <button type="button" class="sim-btn warn" data-sim="overdue">
+                <span>Scan Overdue Student</span>
+                <small>Dela Cruz, Miguel · Clinic &gt;10m</small>
+              </button>
+              <button type="button" class="sim-btn danger" data-sim="wrong-section">
+                <span>Scan Wrong Section</span>
+                <small>Torres, Marco · Grade 10 - Bonifacio</small>
+              </button>
+              <button type="button" class="sim-btn danger" data-sim="unrecognized">
+                <span>Scan Unrecognized QR</span>
+                <small>External URL payload</small>
+              </button>
+              <button type="button" class="sim-btn reset" data-sim="reset">
+                <span>Reset Demo Data</span>
+              </button>
+            </div>
+
+            <div class="state-card">
+              <h2>Live State Surface</h2>
+              <dl class="state-kv">
+                <dt>Variant</dt>
+                <dd>${activeVariantObj.key} (${activeVariantObj.name})</dd>
+                <dt>Active View</dt>
+                <dd>${state.variant === 'C' ? `Split (${state.splitDrawerTab})` : state.activeView}</dd>
+                <dt>Scan Mode</dt>
+                <dd>${state.scanMode}</dd>
+                <dt>MediaStream</dt>
+                <dd>${cameraDesc}</dd>
+                <dt>Audio</dt>
+                <dd>${state.audioMuted ? 'Muted' : 'On'} (Last tone: ${state.lastTone})</dd>
+                <dt>Marking</dt>
+                <dd>${state.markingMode} (${state.markingManualOverride ? 'Manual override' : 'Auto'})</dd>
+                <dt>Cooldowns</dt>
+                <dd class="tabular" data-live-cooldowns>${cooldownList.length ? cooldownList.join(', ') : 'None'}</dd>
+              </dl>
+
+              <div class="state-pills tabular">
+                <span class="stat-chip">Present: ${tallies.Present}</span>
+                <span class="stat-chip">Late: ${tallies.Late}</span>
+                <span class="stat-chip">Excused: ${tallies.Excused}</span>
+                <span class="stat-chip">Unmarked: ${tallies.Unmarked}</span>
+                <span class="stat-chip">Active Passes: ${activePasses.length}</span>
+              </div>
+
+              <ul class="log-list">
+                ${state.eventLog.slice(0, 4).map((e) => `
+                  <li>
+                    <span>${escapeHtml(e.text)}</span>
+                    <span class="log-time tabular">${e.time}</span>
+                  </li>
+                `).join('')}
+              </ul>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderAll() {
+        const nowMs = Date.now();
+        const mount = document.getElementById('app-mount');
+        const statusbar = document.getElementById('ios-statusbar');
+        const homeBar = document.getElementById('ios-home-indicator');
+        const variantLabel = document.getElementById('proto-variant-name');
+        const desktopInspector = document.getElementById('desktop-inspector');
+        const mobileSimBody = document.getElementById('mobile-sim-body');
+
+        const activeObj = VARIANTS.find((v) => v.key === state.variant) || VARIANTS[0];
+        if (variantLabel) variantLabel.textContent = `${activeObj.key} (${activeObj.name})`;
+
+        // Preserve split search focus/caret if typing
+        const activeEl = document.activeElement;
+        const wasSplitSearch = activeEl && activeEl.id === 'split-search-input';
+        const selStart = wasSplitSearch ? activeEl.selectionStart : null;
+
+        if (mount) {
+          if (state.variant === 'A') mount.innerHTML = renderVariantA(nowMs);
+          else if (state.variant === 'B') mount.innerHTML = renderVariantB(nowMs);
+          else mount.innerHTML = renderVariantC(nowMs);
+        }
+
+        const isDarkTop = state.variant === 'B' && state.activeView === 'scanner';
+        if (statusbar) statusbar.classList.toggle('dark', isDarkTop);
+        if (homeBar) homeBar.classList.toggle('dark', false);
+
+        if (wasSplitSearch) {
+          const nextInput = document.getElementById('split-search-input');
+          if (nextInput) {
+            nextInput.focus();
+            if (selStart !== null) nextInput.setSelectionRange(selStart, selStart);
+          }
+        }
+
+        const simHtml = renderSimulatorHtml(nowMs);
+        if (desktopInspector) desktopInspector.innerHTML = simHtml;
+        const mobileDialog = document.getElementById('mobile-sim-dialog');
+        if (mobileSimBody && mobileDialog && mobileDialog.open) {
+          mobileSimBody.innerHTML = simHtml;
+        }
+      }
+
+      // Lightweight 1-second tick without destroying DOM focus
+      setInterval(() => {
+        const nowMs = Date.now();
+
+        // Check banner auto-dismiss (pause while focus is inside the banner)
+        if (state.banner && state.banner.expiresAtMs && nowMs >= state.banner.expiresAtMs) {
+          const bannerEl = document.getElementById('active-scan-banner');
+          const focusInsideBanner = bannerEl && bannerEl.contains(document.activeElement);
+          if (!focusInsideBanner) {
+            state.banner = null;
+            renderAll();
+            return;
+          }
+        }
+
+        // Update elapsed durations in-place
+        let crossedOverdue = false;
+        for (const p of getActivePasses()) {
+          const elapsed = Math.floor((nowMs - p.timeOutMs) / 1000);
+          if (elapsed === OVERDUE_SECONDS) crossedOverdue = true;
+          const nodes = document.querySelectorAll(`[data-live-elapsed="${p.id}"]`);
+          for (const node of nodes) {
+            node.textContent = formatDuration(elapsed);
+          }
+        }
+        if (crossedOverdue) {
+          renderAll();
+          return;
+        }
+
+        // Update cooldown text in-place
+        const cooldownNodes = document.querySelectorAll('[data-live-cooldowns]');
+        if (cooldownNodes.length) {
+          const activeCd = Object.entries(state.cooldowns)
+            .filter(([, exp]) => exp > nowMs)
+            .map(([k, exp]) => `${k} (${Math.ceil((exp - nowMs) / 1000)}s)`);
+          const text = activeCd.length ? activeCd.join(', ') : 'None';
+          for (const n of cooldownNodes) n.textContent = text;
+        }
+      }, 1000);
+
+      // Global delegated click & input handlers
+      document.addEventListener('click', (e) => {
+        const target = e.target.closest('button');
+        if (!target) return;
+
+        if (target.id === 'proto-prev') {
+          const idx = VARIANTS.findIndex((v) => v.key === state.variant);
+          setVariant(VARIANTS[(idx - 1 + VARIANTS.length) % VARIANTS.length].key);
+          return;
+        }
+        if (target.id === 'proto-next') {
+          const idx = VARIANTS.findIndex((v) => v.key === state.variant);
+          setVariant(VARIANTS[(idx + 1) % VARIANTS.length].key);
+          return;
+        }
+        if (target.id === 'mobile-sim-btn') {
+          const d = document.getElementById('mobile-sim-dialog');
+          const body = document.getElementById('mobile-sim-body');
+          if (d && body) {
+            body.innerHTML = renderSimulatorHtml(Date.now());
+            d.showModal();
+          }
+          return;
+        }
+
+        const sim = target.dataset.sim;
+        if (sim) {
+          triggerSimAction(sim);
+          return;
+        }
+
+        const tab = target.dataset.tab;
+        if (tab) {
+          switchTab(tab);
+          return;
+        }
+
+        const splitTab = target.dataset.splitTab;
+        if (splitTab) {
+          state.splitDrawerTab = splitTab;
+          renderAll();
+          return;
+        }
+
+        const reason = target.dataset.reason;
+        if (reason) {
+          confirmPassReason(reason);
+          return;
+        }
+
+        const returnPassId = target.dataset.returnPass;
+        if (returnPassId) {
+          completePassReturn(returnPassId, '1-tap Return');
+          return;
+        }
+
+        const manualReturnId = target.dataset.manualReturn;
+        if (manualReturnId) {
+          document.getElementById('manual-dialog').close('returned');
+          completePassReturn(manualReturnId, 'Manual sheet');
+          return;
+        }
+
+        const manualPassStudentId = target.dataset.manualPass;
+        if (manualPassStudentId) {
+          document.getElementById('manual-dialog').close('pass');
+          const stu = state.students.find((s) => s.id === manualPassStudentId);
+          if (stu) openPassReasonSheet(stu);
+          return;
+        }
+
+        const manualMarkId = target.dataset.manualMark;
+        if (manualMarkId) {
+          markStudentStatus(manualMarkId, state.markingMode);
+          renderManualResults();
+          return;
+        }
+
+        const manualToggleId = target.dataset.manualToggle;
+        if (manualToggleId) {
+          const stu = state.students.find((s) => s.id === manualToggleId);
+          if (stu) {
+            markStudentStatus(stu.id, stu.status === 'Present' ? 'Late' : 'Present');
+            renderManualResults();
+          }
+          return;
+        }
+
+        const markSid = target.dataset.markStudent;
+        if (markSid) {
+          markStudentStatus(markSid, target.dataset.markStatus || state.markingMode);
+          return;
+        }
+
+        const cycleSid = target.dataset.cycleStatus;
+        if (cycleSid) {
+          const stu = state.students.find((s) => s.id === cycleSid);
+          if (stu) {
+            const order = ['Present', 'Late', 'Excused', 'Absent'];
+            const idx = order.indexOf(stu.status);
+            markStudentStatus(stu.id, order[(idx + 1) % order.length]);
+          }
+          return;
+        }
+
+        const action = target.dataset.action;
+        if (!action) return;
+
+        if (action === 'mode-attendance') setScanMode('Attendance');
+        else if (action === 'mode-hallpass') setScanMode('Hall Pass');
+        else if (action === 'scan-attendance') openScannerInMode('Attendance');
+        else if (action === 'scan-hallpass') openScannerInMode('Hall Pass');
+        else if (action === 'resume-camera') { state.cameraLive = true; renderAll(); }
+        else if (action === 'toggle-marking') toggleMarkingMode();
+        else if (action === 'flip-camera') flipCamera();
+        else if (action === 'toggle-audio') toggleAudio();
+        else if (action === 'open-manual') openManualSheet();
+        else if (action === 'undo') restoreUndo();
+        else if (action === 'dismiss-banner') { state.banner = null; renderAll(); }
+        else if (action === 'confirm-guard-return') completePassReturn(target.dataset.passId, '30s guard confirmed');
+        else if (action === 'toggle-split-vf') {
+          state.splitViewfinderCollapsed = !state.splitViewfinderCollapsed;
+          state.cameraLive = !state.splitViewfinderCollapsed;
+          renderAll();
+        }
+      });
+
+      document.addEventListener('input', (e) => {
+        if (e.target.id === 'manual-search-input') {
+          renderManualResults();
+        } else if (e.target.id === 'split-search-input') {
+          state.splitSearch = e.target.value;
+          renderAll();
+        }
+      });
+
+      // Pass Reason dialog close cleanup (Cancel / Esc / light-dismiss)
+      const passReasonDialog = document.getElementById('pass-reason-dialog');
+      if (passReasonDialog) {
+        passReasonDialog.addEventListener('close', () => {
+          const wasConfirmed = passReasonDialog.returnValue === 'confirmed';
+          passReasonDialog.returnValue = '';
+          if (!wasConfirmed && state.cameraPausedForSheet) {
+            state.pendingPassStudentId = null;
+            state.cameraPausedForSheet = false;
+            pushLog('Cancelled Pass Reason sheet');
+            renderAll();
+          }
+        });
+      }
+
+      // Reset returnValue on other dialogs
+      for (const id of ['manual-dialog', 'mobile-sim-dialog']) {
+        const d = document.getElementById(id);
+        if (d) d.addEventListener('close', () => { d.returnValue = ''; });
+      }
+
+      // Safari fallback for <dialog closedby="any">
+      if (!('closedBy' in HTMLDialogElement.prototype)) {
+        const outside = (e, dialog) => {
+          const r = dialog.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+          let pressedOutside = false;
+          dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e, dialog); });
+          dialog.addEventListener('pointerup', (e) => {
+            if (pressedOutside && outside(e, dialog)) dialog.close();
+          });
+        }
+      }
+
+      // Keyboard ArrowLeft / ArrowRight for prototype switcher
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        const active = document.activeElement;
+        if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)) return;
+        if (document.querySelector('dialog[open]')) return;
+
+        const idx = VARIANTS.findIndex((v) => v.key === state.variant);
+        const step = e.key === 'ArrowRight' ? 1 : -1;
+        setVariant(VARIANTS[(idx + step + VARIANTS.length) % VARIANTS.length].key);
+      });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
