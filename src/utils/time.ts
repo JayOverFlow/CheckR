@@ -39,10 +39,10 @@ export function formatDateIso(input: Date | string | number = new Date()): strin
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }
 
-/** Parse a local YYYY-MM-DD date and HH:mm time into a local Date. */
+/** Parse a local YYYY-MM-DD date and HH:mm (or HH:mm:ss) time into a local Date. */
 export function parseLocalDateTime(dateIso: string, timeHHmm: string): Date {
   const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateIso.trim());
-  const timeMatch = /^(\d{2}):(\d{2})$/.exec(timeHHmm.trim());
+  const timeMatch = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(timeHHmm.trim());
   if (!dateMatch || !timeMatch) {
     throw new Error(`Invalid session date/time: ${dateIso} ${timeHHmm}`);
   }
@@ -51,14 +51,16 @@ export function parseLocalDateTime(dateIso: string, timeHHmm: string): Date {
   const day = Number(dateMatch[3]);
   const hour = Number(timeMatch[1]);
   const minute = Number(timeMatch[2]);
+  const second = timeMatch[3] ? Number(timeMatch[3]) : 0;
 
-  const parsed = new Date(year, month - 1, day, hour, minute, 0, 0);
+  const parsed = new Date(year, month - 1, day, hour, minute, second, 0);
   if (
     parsed.getFullYear() !== year ||
     parsed.getMonth() !== month - 1 ||
     parsed.getDate() !== day ||
     parsed.getHours() !== hour ||
-    parsed.getMinutes() !== minute
+    parsed.getMinutes() !== minute ||
+    parsed.getSeconds() !== second
   ) {
     throw new Error(`Invalid session date/time: ${dateIso} ${timeHHmm}`);
   }

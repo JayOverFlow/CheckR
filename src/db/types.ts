@@ -11,7 +11,17 @@ export type PassReason =
   | 'Office/Guidance'
   | 'Other';
 
+export const PASS_REASONS: readonly PassReason[] = [
+  'Restroom',
+  'Clinic',
+  'Errand',
+  'Office/Guidance',
+  'Other',
+];
+
 export type HallPassStatus = 'Active' | 'Returned' | 'Unreturned';
+
+export type HallPassCloseResolution = 'returnNow' | 'unreturned';
 
 export type PreferredCamera = 'environment' | 'user';
 

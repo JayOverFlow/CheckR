@@ -5,6 +5,11 @@ import {
   type AttendanceRecord,
   type AttendanceStatus,
   type ClassSession,
+  type EntryMethod,
+  type HallPass,
+  type HallPassCloseResolution,
+  type HallPassStatus,
+  type PassReason,
   type Student,
 } from '../db/types.ts';
 import { parseLocalDateTime } from '../utils/time.ts';
@@ -13,6 +18,25 @@ import { compareStudentsByName } from './roster.ts';
 export interface SessionRosterEntry {
   student: Student;
   attendanceRecord: AttendanceRecord | null;
+}
+
+export interface HallPassView {
+  hallPass: HallPass;
+  student: Student;
+  elapsedMs: number;
+  elapsedSeconds: number;
+  isOverdue: boolean;
+}
+
+export interface UpdateHallPassInput {
+  reason?: PassReason;
+  reasonNote?: string;
+  status?: HallPassStatus;
+  timeOut?: Date | string;
+  timeBack?: Date | string | null;
+  entryMethod?: EntryMethod;
+  returnEntryMethod?: EntryMethod | null;
+  now?: Date | string;
 }
 
 export interface RecordManualAttendanceInput {
@@ -25,6 +49,7 @@ export interface RecordManualAttendanceInput {
 
 export interface CloseClassSessionOptions {
   now?: Date | string;
+  passResolutions?: Record<string, HallPassCloseResolution>;
 }
 
 export interface OpenClassSessionInput {
@@ -77,6 +102,58 @@ export function classifyArrivalStatus(
     throw new Error(`Invalid recordedAt timestamp: ${String(recordedAtIso)}`);
   }
   return recordedAt.getTime() <= cutoffMs ? 'Present' : 'Late';
+}
+
+function toHallPassView(
+  session: ClassSession,
+  hallPass: HallPass,
+  student: Student,
+  nowMs: number,
+): HallPassView {
+  const thresholdMs = session.overdueThresholdMinutes * 60_000;
+  const timeOutMs = new Date(hallPass.timeOut).getTime();
+
+  let elapsedMs = 0;
+  let isOverdue = false;
+
+  if (hallPass.status === 'Active') {
+    elapsedMs = Math.max(0, nowMs - timeOutMs);
+    isOverdue = elapsedMs > thresholdMs;
+  } else if (hallPass.status === 'Returned' && hallPass.timeBack) {
+    elapsedMs = Math.max(0, new Date(hallPass.timeBack).getTime() - timeOutMs);
+    isOverdue = elapsedMs > thresholdMs;
+  }
+
+  return {
+    hallPass,
+    student,
+    elapsedMs,
+    elapsedSeconds: Math.floor(elapsedMs / 1000),
+    isOverdue,
+  };
+}
+
+async function hydrateHallPassViews(
+  db: CheckRDatabase,
+  session: ClassSession,
+  passes: HallPass[],
+  now?: Date | string,
+): Promise<HallPassView[]> {
+  if (passes.length === 0) return [];
+  const nowMs = new Date(toIsoTimestamp(now)).getTime();
+  const studentIds = Array.from(new Set(passes.map((p) => p.studentId)));
+  const students = await db.students.bulkGet(studentIds);
+  const studentById = new Map<string, Student>();
+  for (const s of students) {
+    if (s) studentById.set(s.id, s);
+  }
+
+  return passes
+    .map((hallPass) => {
+      const student = studentById.get(hallPass.studentId);
+      return student ? toHallPassView(session, hallPass, student, nowMs) : null;
+    })
+    .filter((entry): entry is HallPassView => entry !== null);
 }
 
 export function createSessionsService(db: CheckRDatabase) {
@@ -277,19 +354,29 @@ export function createSessionsService(db: CheckRDatabase) {
       );
     },
 
+    async getOpenHallPassesForClose(
+      classSessionId: string,
+      now?: Date | string,
+    ): Promise<HallPassView[]> {
+      return this.listActiveHallPasses(classSessionId, now);
+    },
+
     async closeClassSession(
       classSessionId: string,
       nowOrOptions?: Date | string | CloseClassSessionOptions,
+      passResolutionsArg?: Record<string, HallPassCloseResolution>,
     ): Promise<ClassSession> {
-      const nowInput =
-        nowOrOptions instanceof Date || typeof nowOrOptions === 'string'
-          ? nowOrOptions
-          : nowOrOptions?.now;
+      const isDateOrString =
+        nowOrOptions instanceof Date || typeof nowOrOptions === 'string';
+      const nowInput = isDateOrString ? nowOrOptions : nowOrOptions?.now;
+      const passResolutions =
+        passResolutionsArg ??
+        (isDateOrString ? undefined : nowOrOptions?.passResolutions);
       const closedAt = toIsoTimestamp(nowInput);
 
       return runAtomicWrite(
         db,
-        [db.classSessions, db.students, db.attendanceRecords],
+        [db.classSessions, db.students, db.attendanceRecords, db.hallPasses],
         async () => {
           const session = await db.classSessions.get(classSessionId);
           if (!session) {
@@ -299,13 +386,18 @@ export function createSessionsService(db: CheckRDatabase) {
             return session;
           }
 
-          const [sectionStudents, existingRecords] = await Promise.all([
-            db.students.where('sectionId').equals(session.sectionId).toArray(),
-            db.attendanceRecords
-              .where('classSessionId')
-              .equals(classSessionId)
-              .toArray(),
-          ]);
+          const [sectionStudents, existingRecords, activePasses] =
+            await Promise.all([
+              db.students.where('sectionId').equals(session.sectionId).toArray(),
+              db.attendanceRecords
+                .where('classSessionId')
+                .equals(classSessionId)
+                .toArray(),
+              db.hallPasses
+                .where('[classSessionId+status]')
+                .equals([classSessionId, 'Active'])
+                .toArray(),
+            ]);
 
           const markedStudentIds = new Set(
             existingRecords.map((record) => record.studentId),
@@ -328,6 +420,30 @@ export function createSessionsService(db: CheckRDatabase) {
             await db.attendanceRecords.bulkAdd(absentRecords);
           }
 
+          if (activePasses.length > 0) {
+            const resolvedPasses: HallPass[] = activePasses.map((pass) => {
+              const choice = passResolutions?.[pass.id] ?? 'unreturned';
+              if (choice === 'returnNow') {
+                return {
+                  ...pass,
+                  status: 'Returned',
+                  timeBack: closedAt,
+                  returnEntryMethod: 'manual',
+                  updatedAt: closedAt,
+                };
+              }
+              const unreturned: HallPass = {
+                ...pass,
+                status: 'Unreturned',
+                updatedAt: closedAt,
+              };
+              delete unreturned.timeBack;
+              delete unreturned.returnEntryMethod;
+              return unreturned;
+            });
+            await db.hallPasses.bulkPut(resolvedPasses);
+          }
+
           const closedSession: ClassSession = {
             ...session,
             status: 'Closed',
@@ -337,6 +453,150 @@ export function createSessionsService(db: CheckRDatabase) {
           return closedSession;
         },
       );
+    },
+
+    async updateHallPass(
+      hallPassId: string,
+      patch: UpdateHallPassInput,
+    ): Promise<HallPass> {
+      const updatedAt = toIsoTimestamp(patch.now);
+
+      return runAtomicWrite(db, [db.hallPasses], async () => {
+        const existing = await db.hallPasses.get(hallPassId);
+        if (!existing) {
+          throw new Error('Hall Pass not found.');
+        }
+
+        const nextTimeOut =
+          patch.timeOut !== undefined
+            ? toIsoTimestamp(patch.timeOut)
+            : existing.timeOut;
+
+        const hasExplicitTimeBack =
+          patch.timeBack !== undefined &&
+          patch.timeBack !== null &&
+          patch.timeBack !== '';
+        const clearedTimeBack =
+          patch.timeBack === null || patch.timeBack === '';
+
+        let nextTimeBack: string | undefined = clearedTimeBack
+          ? undefined
+          : hasExplicitTimeBack
+            ? toIsoTimestamp(patch.timeBack as Date | string)
+            : existing.timeBack;
+
+        const nextStatus: HallPassStatus =
+          patch.status ??
+          (hasExplicitTimeBack && existing.status !== 'Returned'
+            ? 'Returned'
+            : existing.status);
+
+        if (nextStatus === 'Active' && existing.status !== 'Active') {
+          const activeConflict = await db.hallPasses
+            .where('[classSessionId+status]')
+            .equals([existing.classSessionId, 'Active'])
+            .filter(
+              (p) => p.studentId === existing.studentId && p.id !== hallPassId,
+            )
+            .first();
+          if (activeConflict) {
+            throw new Error('Student already has an Active Hall Pass.');
+          }
+        }
+
+        const next: HallPass = {
+          ...existing,
+          reason: patch.reason ?? existing.reason,
+          status: nextStatus,
+          timeOut: nextTimeOut,
+          entryMethod: patch.entryMethod ?? existing.entryMethod,
+          updatedAt,
+        };
+
+        if (patch.reasonNote !== undefined) {
+          const normalizedNote = normalizeOptionalLabel(patch.reasonNote);
+          if (normalizedNote !== undefined) {
+            next.reasonNote = normalizedNote;
+          } else {
+            delete next.reasonNote;
+          }
+        }
+
+        if (nextStatus === 'Returned') {
+          if (!nextTimeBack) {
+            nextTimeBack = updatedAt;
+          }
+          if (
+            new Date(nextTimeBack).getTime() < new Date(nextTimeOut).getTime()
+          ) {
+            throw new Error('Time Back cannot be earlier than Time Out.');
+          }
+          next.timeBack = nextTimeBack;
+          if (patch.returnEntryMethod === null) {
+            delete next.returnEntryMethod;
+          } else {
+            next.returnEntryMethod =
+              patch.returnEntryMethod ?? existing.returnEntryMethod ?? 'manual';
+          }
+        } else {
+          delete next.timeBack;
+          delete next.returnEntryMethod;
+        }
+
+        await db.hallPasses.put(next);
+        return next;
+      });
+    },
+
+    async deleteHallPass(hallPassId: string): Promise<boolean> {
+      return runAtomicWrite(db, [db.hallPasses], async () => {
+        const existing = await db.hallPasses.get(hallPassId);
+        if (!existing) return false;
+        await db.hallPasses.delete(hallPassId);
+        return true;
+      });
+    },
+
+    async listActiveHallPasses(
+      classSessionId: string,
+      now?: Date | string,
+    ): Promise<HallPassView[]> {
+      const session = await db.classSessions.get(classSessionId);
+      if (!session) {
+        throw new Error('Class Session not found.');
+      }
+      const passes = await db.hallPasses
+        .where('[classSessionId+status]')
+        .equals([classSessionId, 'Active'])
+        .toArray();
+      const views = await hydrateHallPassViews(db, session, passes, now);
+      return views.sort((a, b) =>
+        a.hallPass.timeOut.localeCompare(b.hallPass.timeOut),
+      );
+    },
+
+    async listSessionHallPasses(
+      classSessionId: string,
+      now?: Date | string,
+    ): Promise<HallPassView[]> {
+      const session = await db.classSessions.get(classSessionId);
+      if (!session) {
+        throw new Error('Class Session not found.');
+      }
+      const passes = await db.hallPasses
+        .where('classSessionId')
+        .equals(classSessionId)
+        .toArray();
+      const views = await hydrateHallPassViews(db, session, passes, now);
+      return views.sort((a, b) => {
+        const aActive = a.hallPass.status === 'Active';
+        const bActive = b.hallPass.status === 'Active';
+        if (aActive !== bActive) return aActive ? -1 : 1;
+        if (aActive) {
+          return a.hallPass.timeOut.localeCompare(b.hallPass.timeOut);
+        }
+        return b.hallPass.timeOut.localeCompare(a.hallPass.timeOut);
+      });
     },
   };
 }

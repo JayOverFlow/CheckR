@@ -13,12 +13,25 @@ export type {
 } from './roster.ts';
 export { parseBulkRosterInput } from './roster.ts';
 export type {
+  AttendanceScanResult,
+  CommonScanResult,
+  ConfirmEarlyHallPassReturnInput,
+  ConfirmHallPassDepartureInput,
+  ConfirmHallPassDepartureResult,
+  HallPassReturnResult,
+  HallPassScanResult,
   HandleScanInput,
   HandleScanResult,
+  MarkHallPassReturnedInput,
   ScanMode,
   UndoScanResult,
 } from './scanner.ts';
-export { SCAN_COOLDOWN_MS } from './scanner.ts';
+export { EARLY_RETURN_GUARD_SECONDS, SCAN_COOLDOWN_MS } from './scanner.ts';
+export type {
+  HallPassView,
+  SessionRosterEntry,
+  UpdateHallPassInput,
+} from './sessions.ts';
 
 export function createCheckRService(db: CheckRDatabase) {
   const roster = createRosterService(db);
