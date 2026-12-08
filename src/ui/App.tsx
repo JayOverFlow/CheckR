@@ -4,11 +4,19 @@ import {
   BarChart3,
   ClipboardList,
   Clock,
+  Download,
   QrCode,
   ScanLine,
   Settings,
+  Smartphone,
   Users,
+  X,
 } from 'lucide-react';
+import { shareOrDownloadFile } from '../adapters/exportFile.ts';
+import {
+  isStandalonePwa,
+  requestPersistentStorage,
+} from '../adapters/storage.ts';
 import type { ClassSession, Section } from '../db/types.ts';
 import { checkRService } from '../service/index.ts';
 import {
@@ -17,6 +25,7 @@ import {
 } from './PrintableCardsView.tsx';
 import { SectionsView } from './SectionsView.tsx';
 import { SessionRosterView } from './SessionRosterView.tsx';
+import { SettingsView } from './SettingsView.tsx';
 import { formatTime12h, parseLocalDateTime } from '../utils/time.ts';
 
 export type AppView =
@@ -76,6 +85,8 @@ export function App() {
   >(null);
   const [cardPrintPreset, setCardPrintPreset] =
     useState<CardPrintPreset | null>(null);
+  const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
+  const [showInstallWarning, setShowInstallWarning] = useState(false);
 
   const sections = useLiveQuery(
     () => checkRService.listSections(),
@@ -92,6 +103,16 @@ export function App() {
     [] as ClassSession[],
   );
 
+  const backupReminder = useLiveQuery(
+    () => checkRService.getBackupReminderStatus(),
+    [],
+    { shouldRemind: false, daysSinceBackup: null },
+  );
+
+  useEffect(() => {
+    void requestPersistentStorage();
+    setShowInstallWarning(!isStandalonePwa());
+  }, []);
   useEffect(() => {
     if (sections.length === 0) {
       if (activeSectionId !== null) setActiveSectionId(null);
@@ -130,6 +151,11 @@ export function App() {
     setActiveSectionId(sectionId);
     setCardPrintPreset({ sectionId, studentId, key: Date.now() });
     setActiveView('printableCards');
+  }
+
+  async function handleQuickBackup() {
+    const { json, filename } = await checkRService.exportJsonBackup();
+    await shareOrDownloadFile(filename, json, 'application/json');
   }
 
   return (
@@ -180,7 +206,82 @@ export function App() {
           </nav>
         </header>
 
-        <main className="app-main flex-1 min-h-0 overflow-y-auto">
+        <main className="app-main flex-1 min-h-0 flex flex-col overflow-y-auto">
+          {showInstallWarning && !installBannerDismissed && (
+            <div
+              role="status"
+              className="no-print mx-4 mt-3 flex items-start justify-between gap-2.5 rounded-xl border border-[var(--hallpass)]/40 bg-[var(--hallpass-soft)] px-3.5 py-2.5 text-xs text-[var(--hallpass-ink)]"
+            >
+              <div className="flex items-start gap-2 pt-0.5">
+                <Smartphone className="mt-0.5 h-4 w-4 shrink-0" />
+                <div>
+                  <p className="font-semibold">Add CheckR to Home Screen</p>
+                  <p>
+                    Open in Safari and tap Share → Add to Home Screen before collecting pilot data so iOS preserves local storage.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInstallBannerDismissed(true)}
+                aria-label="Dismiss Home Screen install warning"
+                className="inline-flex shrink-0 items-center justify-center rounded-lg px-2 hover:bg-black/5"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
+          {backupReminder.shouldRemind && (
+            <div
+              role="status"
+              className="no-print mx-4 mt-3 rounded-xl border border-[var(--attendance)]/35 bg-[var(--attendance-soft)] px-3.5 py-2.5 text-xs text-[var(--ink)] space-y-2"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="font-semibold text-[var(--attendance-strong)]">
+                    Weekly JSON backup recommended
+                  </p>
+                  <p className="text-[var(--ink-muted)]">
+                    {backupReminder.daysSinceBackup !== null
+                      ? `${backupReminder.daysSinceBackup} days since your last backup and new records exist on this device.`
+                      : '7+ days since your first records with no JSON backup saved yet.'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void checkRService.dismissBackupReminder();
+                  }}
+                  aria-label="Dismiss backup reminder"
+                  className="inline-flex shrink-0 items-center justify-center rounded-lg px-2 text-[var(--ink-muted)] hover:bg-black/5"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleQuickBackup();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--attendance)] px-3 text-xs font-semibold text-white hover:bg-[var(--attendance-strong)]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Back Up Now
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void checkRService.dismissBackupReminder();
+                  }}
+                  className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-xs font-medium text-[var(--ink-muted)]"
+                >
+                  Remind Later
+                </button>
+              </div>
+            </div>
+          )}
           {activeView === 'sections' && (
             <SectionsView
               service={checkRService}
@@ -238,10 +339,10 @@ export function App() {
             />
           )}
           {activeView === 'settings' && (
-            <PlaceholderView
-              title="Settings & Backup"
-              description="Configure Late Grace Period, Overdue threshold, storage persistence, and JSON backup/restore."
-              activeSection={activeSection}
+            <SettingsView
+              service={checkRService}
+              sections={sections}
+              activeSectionId={activeSectionId}
             />
           )}
         </main>

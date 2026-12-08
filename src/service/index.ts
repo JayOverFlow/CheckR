@@ -1,4 +1,5 @@
 import { createCheckRDatabase, type CheckRDatabase } from '../db/database.ts';
+import { createBackupService } from './backup.ts';
 import { createPrintableCardsService } from './printableCards.ts';
 import { createRosterService } from './roster.ts';
 import { createSessionsService } from './sessions.ts';
@@ -15,11 +16,13 @@ export function createCheckRService(db: CheckRDatabase) {
   const roster = createRosterService(db);
   const printableCards = createPrintableCardsService(db);
   const sessions = createSessionsService(db);
+  const backup = createBackupService(db);
   return {
     db,
     ...roster,
     ...printableCards,
     ...sessions,
+    ...backup,
   };
 }
 
