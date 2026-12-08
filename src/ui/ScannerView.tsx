@@ -20,14 +20,20 @@ import {
   DEFAULT_APP_SETTINGS,
   type AttendanceRecord,
   type ClassSession,
+  type HallPass,
+  type PassReason,
   type PreferredCamera,
   type Section,
   type Student,
 } from '../db/types.ts';
-import type { CheckRService, ScanMode } from '../service/index.ts';
+import type { CheckRService, HallPassView, ScanMode } from '../service/index.ts';
 import { classifyArrivalStatus, type SessionRosterEntry } from '../service/sessions.ts';
 import { formatTime12h, parseLocalDateTime } from '../utils/time.ts';
 import { ManualAttendanceDialog } from './ManualAttendanceDialog.tsx';
+import {
+  PassReasonDialog,
+  type PassReasonPromptData,
+} from './PassReasonDialog.tsx';
 
 const UNDO_BANNER_DURATION_MS = 5_000;
 const BLUR_HINT_DELAY_MS = 4_000;
@@ -49,6 +55,11 @@ interface ScanBannerState {
   title: string;
   detail: string;
   undoToken?: string;
+  persist?: boolean;
+  earlyReturn?: {
+    hallPassId: string;
+    student: Student;
+  };
 }
 
 type AttendanceOverride = 'Present' | 'Late' | null;
@@ -66,6 +77,11 @@ export function ScannerView({
   const [attendanceOverride, setAttendanceOverride] =
     useState<AttendanceOverride>(null);
   const [manualOpen, setManualOpen] = useState(false);
+  const [passPrompt, setPassPrompt] = useState<PassReasonPromptData | null>(
+    null,
+  );
+  const [passPromptError, setPassPromptError] = useState<string | null>(null);
+  const [submittingPass, setSubmittingPass] = useState(false);
   const [cameraLive, setCameraLive] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [banner, setBanner] = useState<ScanBannerState | null>(null);
@@ -78,6 +94,8 @@ export function ScannerView({
   const inFlightScanRef = useRef(false);
   const manualOpenRef = useRef(manualOpen);
   manualOpenRef.current = manualOpen;
+  const passPromptOpenRef = useRef(passPrompt !== null);
+  passPromptOpenRef.current = passPrompt !== null;
 
   const settings = useLiveQuery(
     () => service.getSettings(),
@@ -94,16 +112,24 @@ export function ScannerView({
     [] as SessionRosterEntry[],
   );
 
-  const activePassCount = useLiveQuery(
+  const activePasses = useLiveQuery(
     () =>
       classSession
-        ? service.db.hallPasses
-            .where('[classSessionId+status]')
-            .equals([classSession.id, 'Active'])
-            .count()
-        : Promise.resolve(0),
+        ? service.listActiveHallPasses(classSession.id)
+        : Promise.resolve([] as HallPassView[]),
     [service, classSession?.id],
-    0,
+    [] as HallPassView[],
+  );
+
+  const activePassCount = activePasses.length;
+  const overdueThresholdMs =
+    (classSession?.overdueThresholdMinutes ?? 10) * 60_000;
+  const overdueCount = useMemo(
+    () =>
+      activePasses.filter(
+        (p) => nowTick - new Date(p.hallPass.timeOut).getTime() > overdueThresholdMs,
+      ).length,
+    [activePasses, nowTick, overdueThresholdMs],
   );
 
   const tallies = useMemo(() => {
@@ -122,15 +148,16 @@ export function ScannerView({
     return classifyArrivalStatus(classSession, new Date(nowTick));
   }, [attendanceOverride, classSession, nowTick]);
 
-  // Keep live auto Present/Late label fresh around the grace cutoff.
+  // Refresh every 1s while Active Hall Passes exist (live Overdue check), otherwise 15s for Late grace cutoff.
   useEffect(() => {
-    const id = window.setInterval(() => setNowTick(Date.now()), 15_000);
+    const intervalMs = activePassCount > 0 ? 1_000 : 15_000;
+    const id = window.setInterval(() => setNowTick(Date.now()), intervalMs);
     return () => window.clearInterval(id);
-  }, []);
+  }, [activePassCount]);
 
-  // Auto-dismiss confirmation banner after 5s unless focus is inside it.
+  // Auto-dismiss confirmation banner after 5s unless persistent or focus is held inside it.
   useEffect(() => {
-    if (!banner || bannerFocusHeld) return;
+    if (!banner || banner.persist || bannerFocusHeld) return;
     const timer = window.setTimeout(() => {
       setBanner((current) => (current?.id === banner.id ? null : current));
     }, UNDO_BANNER_DURATION_MS);
@@ -157,6 +184,7 @@ export function ScannerView({
       !classSession ||
       classSession.status !== 'Open' ||
       manualOpenRef.current ||
+      passPromptOpenRef.current ||
       inFlightScanRef.current
     ) {
       return;
@@ -178,12 +206,45 @@ export function ScannerView({
       const id = Date.now() + Math.random();
       if (result.outcome === 'logged') {
         playScanTone('logged', settings.soundMuted);
+        if (result.mode === 'attendance') {
+          setBanner({
+            id,
+            tone: 'green',
+            title: `${result.student.lastName}, ${result.student.firstName}`,
+            detail: `Marked ${result.record.status} · ${formatTime12h(result.record.recordedAt, true)}`,
+            undoToken: result.undoToken,
+          });
+        } else {
+          setBanner({
+            id,
+            tone: 'green',
+            title: `${result.student.lastName}, ${result.student.firstName}`,
+            detail: `Returned (${result.hallPass.reason}) · ${formatTime12h(result.hallPass.timeBack!, true)}`,
+            undoToken: result.undoToken,
+          });
+        }
+      } else if (result.outcome === 'promptPassReason') {
+        setPassPromptError(null);
+        setPassPrompt({
+          student: result.student,
+          timeOut: result.timeOut,
+          activeRestroomCount: result.activeRestroomCount,
+          needsAutoAttendance: result.needsAutoAttendance,
+          autoAttendanceStatus: result.autoAttendanceStatus,
+          entryMethod: 'qr',
+        });
+      } else if (result.outcome === 'promptEarlyReturn') {
+        playScanTone('warning', settings.soundMuted);
         setBanner({
           id,
-          tone: 'green',
+          tone: 'amber',
           title: `${result.student.lastName}, ${result.student.firstName}`,
-          detail: `Marked ${result.record.status} · ${formatTime12h(result.record.recordedAt, true)}`,
-          undoToken: result.undoToken,
+          detail: `Just left ${result.elapsedSeconds}s ago — Mark Returned?`,
+          persist: true,
+          earlyReturn: {
+            hallPassId: result.hallPass.id,
+            student: result.student,
+          },
         });
       } else if (result.outcome === 'duplicate') {
         playScanTone('warning', settings.soundMuted);
@@ -213,14 +274,6 @@ export function ScannerView({
           tone: 'red',
           title: 'QR Not Accepted',
           detail: `${detailByReason[result.reason]} · ${formatTime12h(result.recordedAt, true)}`,
-        });
-      } else if (result.outcome === 'unsupportedMode') {
-        playScanTone('warning', settings.soundMuted);
-        setBanner({
-          id,
-          tone: 'amber',
-          title: 'Hall Pass mode coming next',
-          detail: 'Switch to Attendance on the toggle below to scan check-ins.',
         });
       }
     } catch (error) {
@@ -340,6 +393,117 @@ export function ScannerView({
     });
   }
 
+  function handleStartManualHallPass(student: Student) {
+    if (!classSession) return;
+    const nowIso = new Date().toISOString();
+    const rosterEntry = roster.find((e) => e.student.id === student.id);
+    const existing = rosterEntry?.attendanceRecord ?? null;
+    const needsAutoAttendance = !existing || existing.status === 'Absent';
+    const autoAttendanceStatus = needsAutoAttendance
+      ? classifyArrivalStatus(classSession, nowIso)
+      : null;
+    const activeRestroomCount = activePasses.filter(
+      (p) => p.hallPass.reason === 'Restroom',
+    ).length;
+
+    setPassPromptError(null);
+    setPassPrompt({
+      student,
+      timeOut: nowIso,
+      activeRestroomCount,
+      needsAutoAttendance,
+      autoAttendanceStatus,
+      entryMethod: 'manual',
+    });
+  }
+
+  async function handleConfirmPassReason(
+    reason: PassReason,
+    reasonNote?: string,
+  ) {
+    if (!classSession || !passPrompt) return;
+    setPassPromptError(null);
+    setSubmittingPass(true);
+    try {
+      const res = await service.confirmHallPassDeparture({
+        classSessionId: classSession.id,
+        studentId: passPrompt.student.id,
+        reason,
+        reasonNote,
+        timeOut: passPrompt.timeOut,
+        entryMethod: passPrompt.entryMethod,
+      });
+      setPassPrompt(null);
+      if (res.autoAttendanceRecord) {
+        playScanTone('warning', settings.soundMuted);
+        setBanner({
+          id: Date.now() + Math.random(),
+          tone: 'amber',
+          title: `${res.student.lastName}, ${res.student.firstName}`,
+          detail: `Hall Pass (${res.hallPass.reason}) · Auto-marked ${res.autoAttendanceRecord.status} · ${formatTime12h(res.hallPass.timeOut, true)}`,
+          undoToken: res.undoToken,
+        });
+      } else {
+        playScanTone('logged', settings.soundMuted);
+        setBanner({
+          id: Date.now() + Math.random(),
+          tone: 'green',
+          title: `${res.student.lastName}, ${res.student.firstName}`,
+          detail: `Hall Pass started (${res.hallPass.reason}) · Out ${formatTime12h(res.hallPass.timeOut, true)}`,
+          undoToken: res.undoToken,
+        });
+      }
+    } catch (error) {
+      setPassPromptError(
+        error instanceof Error ? error.message : 'Could not start Hall Pass.',
+      );
+    } finally {
+      setSubmittingPass(false);
+    }
+  }
+
+  async function handleConfirmEarlyReturn() {
+    if (!banner?.earlyReturn) return;
+    const { hallPassId } = banner.earlyReturn;
+    try {
+      const res = await service.confirmEarlyHallPassReturn({ hallPassId });
+      playScanTone('logged', settings.soundMuted);
+      setBannerFocusHeld(false);
+      setBanner({
+        id: Date.now() + Math.random(),
+        tone: 'green',
+        title: `${res.student.lastName}, ${res.student.firstName}`,
+        detail: `Returned (${res.hallPass.reason}) · ${formatTime12h(res.hallPass.timeBack!, true)}`,
+        undoToken: res.undoToken,
+      });
+    } catch (error) {
+      playScanTone('error', settings.soundMuted);
+      setBanner({
+        id: Date.now() + Math.random(),
+        tone: 'red',
+        title: 'Return Failed',
+        detail:
+          error instanceof Error ? error.message : 'Could not return pass.',
+      });
+    }
+  }
+
+  function handleManualHallPassReturned(
+    student: Student,
+    hallPass: HallPass,
+    undoToken: string,
+  ) {
+    setManualOpen(false);
+    playScanTone('logged', settings.soundMuted);
+    setBanner({
+      id: Date.now() + Math.random(),
+      tone: 'green',
+      title: `${student.lastName}, ${student.firstName}`,
+      detail: `Returned (${hallPass.reason}) · ${formatTime12h(hallPass.timeBack!, true)}`,
+      undoToken,
+    });
+  }
+
   if (!activeSection || !classSession) {
     return (
       <div className="p-4">
@@ -428,14 +592,23 @@ export function ScannerView({
             type="button"
             onClick={onOpenPasses}
             className="hud-pill shrink-0"
-            aria-label={`Active Hall Passes: ${activePassCount}`}
+            aria-label={`Active Hall Passes: ${activePassCount}${
+              overdueCount > 0 ? `, ${overdueCount} Overdue` : ''
+            }`}
           >
             <span
               className={`inline-block h-2 w-2 rounded-full ${
-                activePassCount > 0 ? 'bg-amber-400' : 'bg-emerald-400'
+                overdueCount > 0
+                  ? 'bg-red-400'
+                  : activePassCount > 0
+                    ? 'bg-amber-400'
+                    : 'bg-emerald-400'
               }`}
             />
-            <span className="tabular">{activePassCount} Active</span>
+            <span className="tabular">
+              {activePassCount} Active
+              {overdueCount > 0 ? ` · ${overdueCount} Overdue` : ''}
+            </span>
           </button>
         </div>
 
@@ -528,14 +701,36 @@ export function ScannerView({
                 </div>
               </div>
 
-              {banner.undoToken && (
-                <button
-                  type="button"
-                  onClick={handleUndo}
-                  className="banner-btn"
-                >
-                  Undo
-                </button>
+              {banner.earlyReturn ? (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleConfirmEarlyReturn}
+                    className="banner-btn solid"
+                  >
+                    Mark Returned
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBanner(null);
+                      setBannerFocusHeld(false);
+                    }}
+                    className="banner-btn"
+                  >
+                    Keep Active
+                  </button>
+                </div>
+              ) : (
+                banner.undoToken && (
+                  <button
+                    type="button"
+                    onClick={handleUndo}
+                    className="banner-btn"
+                  >
+                    Undo
+                  </button>
+                )
               )}
             </div>
           </div>
@@ -612,12 +807,20 @@ export function ScannerView({
               <span className="truncate text-[var(--ink-muted)]">
                 {activePassCount === 0
                   ? 'No Active Hall Passes'
-                  : `${activePassCount} Active Hall ${
-                      activePassCount === 1 ? 'Pass' : 'Passes'
+                  : `Out: ${activePasses[0].student.lastName}, ${activePasses[0].student.firstName}${
+                      activePassCount > 1 ? ` +${activePassCount - 1}` : ''
                     }`}
               </span>
-              <span className="tabular shrink-0 font-bold text-[var(--hallpass-ink)]">
-                {activePassCount} out
+              <span
+                className={`tabular shrink-0 font-bold ${
+                  overdueCount > 0
+                    ? 'text-[var(--alert)]'
+                    : 'text-[var(--hallpass-ink)]'
+                }`}
+              >
+                {overdueCount > 0
+                  ? `${overdueCount} overdue`
+                  : `${activePassCount} out`}
               </span>
             </button>
           )}
@@ -694,7 +897,21 @@ export function ScannerView({
         service={service}
         classSession={classSession}
         roster={roster}
+        mode={scanMode}
         onRecorded={handleManualRecorded}
+        onStartHallPass={handleStartManualHallPass}
+        onHallPassReturned={handleManualHallPassReturned}
+      />
+
+      <PassReasonDialog
+        prompt={passPrompt}
+        submitting={submittingPass}
+        errorMessage={passPromptError}
+        onSelectReason={handleConfirmPassReason}
+        onCancel={() => {
+          setPassPrompt(null);
+          setPassPromptError(null);
+        }}
       />
     </div>
   );

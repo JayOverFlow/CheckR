@@ -4,8 +4,10 @@ import {
   AlertCircle,
   CheckCircle2,
   ClipboardList,
+  Clock,
   Lock,
   MessageSquarePlus,
+  Pencil,
   ScanLine,
   Search,
   X,
@@ -14,11 +16,17 @@ import { unlockScanAudio } from '../adapters/audio.ts';
 import type {
   AttendanceStatus,
   ClassSession,
+  HallPassCloseResolution,
   Section,
 } from '../db/types.ts';
-import type { CheckRService } from '../service/index.ts';
+import type { CheckRService, HallPassView } from '../service/index.ts';
 import type { SessionRosterEntry } from '../service/sessions.ts';
-import { formatTime12h, parseLocalDateTime } from '../utils/time.ts';
+import {
+  formatElapsed,
+  formatTime12h,
+  parseLocalDateTime,
+} from '../utils/time.ts';
+import { HallPassEditDialog } from './HallPassEditDialog.tsx';
 import { ManualAttendanceDialog } from './ManualAttendanceDialog.tsx';
 import {
   ATTENDANCE_STATUSES,
@@ -46,7 +54,14 @@ export function SessionRosterView({
 }: SessionRosterViewProps) {
   const [manualOpen, setManualOpen] = useState(false);
   const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
+  const [openPassesForClose, setOpenPassesForClose] = useState<HallPassView[]>(
+    [],
+  );
+  const [passResolutions, setPassResolutions] = useState<
+    Record<string, HallPassCloseResolution>
+  >({});
   const [closingSession, setClosingSession] = useState(false);
+  const [editingPass, setEditingPass] = useState<HallPassView | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [editingNoteStudentId, setEditingNoteStudentId] = useState<
     string | null
@@ -87,6 +102,15 @@ export function SessionRosterView({
         : Promise.resolve([] as SessionRosterEntry[]),
     [service, classSessionId],
     [] as SessionRosterEntry[],
+  );
+
+  const sessionPasses = useLiveQuery(
+    () =>
+      classSessionId
+        ? service.listSessionHallPasses(classSessionId)
+        : Promise.resolve([] as HallPassView[]),
+    [service, classSessionId],
+    [] as HallPassView[],
   );
 
   const tallies = useMemo(() => {
@@ -211,13 +235,31 @@ export function SessionRosterView({
     }
   }
 
+  async function handleOpenCloseDialog() {
+    if (!activeSession) return;
+    setErrorBanner(null);
+    const openPasses = await service.getOpenHallPassesForClose(activeSession.id);
+    const initialResolutions: Record<string, HallPassCloseResolution> = {};
+    for (const entry of openPasses) {
+      initialResolutions[entry.hallPass.id] = 'unreturned';
+    }
+    setOpenPassesForClose(openPasses);
+    setPassResolutions(initialResolutions);
+    setConfirmCloseOpen(true);
+  }
+
   async function handleConfirmClose() {
     if (!activeSession) return;
     setErrorBanner(null);
     setClosingSession(true);
     try {
-      await service.closeClassSession(activeSession.id);
+      await service.closeClassSession(
+        activeSession.id,
+        undefined,
+        passResolutions,
+      );
       setConfirmCloseOpen(false);
+      setOpenPassesForClose([]);
     } catch (err) {
       setErrorBanner(
         err instanceof Error ? err.message : 'Could not close Class Session.',
@@ -263,7 +305,9 @@ export function SessionRosterView({
           {activeSession.status === 'Open' && (
             <button
               type="button"
-              onClick={() => setConfirmCloseOpen(true)}
+              onClick={() => {
+                void handleOpenCloseDialog();
+              }}
               className="shrink-0 rounded-xl border border-[var(--alert)] bg-[var(--alert-soft)] px-3 text-xs font-semibold text-[var(--alert)] hover:bg-[#FECACA]"
             >
               Close Session
@@ -322,7 +366,7 @@ export function SessionRosterView({
         {activeSession.status === 'Closed' && (
           <p className="flex items-center gap-1.5 rounded-xl bg-[var(--paper)] px-3 py-2 text-xs text-[var(--ink-muted)]">
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--attendance)]" />
-            Class Session is Closed. Attendance Records and notes remain
+            Class Session is Closed. Attendance Records and Hall Passes remain
             editable below.
           </p>
         )}
@@ -494,6 +538,70 @@ export function SessionRosterView({
             })}
           </ul>
         )}
+
+        {sessionPasses.length > 0 && (
+          <section className="space-y-2 pt-2">
+            <div className="flex items-center gap-1.5 px-1">
+              <Clock className="h-3.5 w-3.5 text-[var(--hallpass)]" />
+              <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--ink-muted)]">
+                Hall Passes ({sessionPasses.length})
+              </h3>
+            </div>
+            <ul className="space-y-2">
+              {sessionPasses.map((entry) => {
+                const { hallPass, student, elapsedSeconds, isOverdue } = entry;
+                return (
+                  <li
+                    key={hallPass.id}
+                    className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="truncate text-sm font-semibold text-[var(--ink)]">
+                          {student.lastName}, {student.firstName}
+                        </p>
+                        <span
+                          className={
+                            hallPass.status === 'Active'
+                              ? 'rounded-full bg-[var(--hallpass-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--hallpass-ink)]'
+                              : hallPass.status === 'Returned'
+                                ? 'rounded-full bg-[var(--success-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--success)]'
+                                : 'rounded-full bg-[var(--alert-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--alert)]'
+                          }
+                        >
+                          {hallPass.status}
+                        </span>
+                        {isOverdue && (
+                          <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-white">
+                            Overdue
+                          </span>
+                        )}
+                      </div>
+                      <p className="tabular mt-0.5 text-xs text-[var(--ink-muted)]">
+                        {hallPass.reason}
+                        {hallPass.reasonNote ? ` · ${hallPass.reasonNote}` : ''}{' '}
+                        · Out {formatTime12h(hallPass.timeOut)}
+                        {hallPass.timeBack
+                          ? ` → ${formatTime12h(hallPass.timeBack)} (${formatElapsed(elapsedSeconds)})`
+                          : hallPass.status === 'Unreturned'
+                            ? ' · Unreturned'
+                            : ` · ${formatElapsed(elapsedSeconds)}`}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setEditingPass(entry)}
+                      aria-label={`Edit Hall Pass for ${student.lastName}, ${student.firstName}`}
+                      className="inline-flex shrink-0 items-center justify-center rounded-xl border border-[var(--border)] bg-[var(--paper)] px-3 text-xs font-medium text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)]"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
       </div>
 
       {/* Sticky Bottom Thumb Action Bar */}
@@ -527,6 +635,13 @@ export function SessionRosterView({
         roster={roster}
       />
 
+      <HallPassEditDialog
+        passView={editingPass}
+        sessionDate={activeSession.date}
+        service={service}
+        onClose={() => setEditingPass(null)}
+      />
+
       {/* Close Session Confirmation Dialog */}
       <dialog
         ref={closeDialogRef}
@@ -558,14 +673,81 @@ export function SessionRosterView({
                   active{' '}
                   {tallies.Unmarked === 1 ? 'Student' : 'Students'} will be
                   marked <strong className="text-[var(--alert)]">Absent</strong>{' '}
-                  with the exact close timestamp. You can still edit any
-                  Attendance Record afterward.
+                  with the exact close timestamp. You can still edit Attendance
+                  Records and Hall Passes afterward.
                 </>
               ) : (
-                'All active Students already have Attendance Records. You can still edit Attendance Records after closing.'
+                'All active Students already have Attendance Records. You can still edit Attendance Records and Hall Passes after closing.'
               )}
             </p>
           </div>
+
+          {openPassesForClose.length > 0 && (
+            <div className="space-y-2 rounded-xl border border-[var(--hallpass)]/40 bg-[var(--hallpass-soft)]/50 p-3">
+              <p className="text-xs font-bold text-[var(--hallpass-ink)]">
+                {openPassesForClose.length} Active Hall{' '}
+                {openPassesForClose.length === 1 ? 'Pass' : 'Passes'} still open
+              </p>
+              <ul className="space-y-2">
+                {openPassesForClose.map((entry) => {
+                  const choice =
+                    passResolutions[entry.hallPass.id] ?? 'unreturned';
+                  return (
+                    <li
+                      key={entry.hallPass.id}
+                      className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-[var(--ink)]">
+                          {entry.student.lastName}, {entry.student.firstName}
+                        </span>
+                        <span className="tabular text-[var(--ink-muted)]">
+                          {entry.hallPass.reason} · Out{' '}
+                          {formatTime12h(entry.hallPass.timeOut)}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          aria-pressed={choice === 'returnNow'}
+                          onClick={() =>
+                            setPassResolutions((prev) => ({
+                              ...prev,
+                              [entry.hallPass.id]: 'returnNow',
+                            }))
+                          }
+                          className={
+                            choice === 'returnNow'
+                              ? 'rounded-lg border border-[var(--attendance)] bg-[var(--attendance)] px-2 text-xs font-semibold text-white'
+                              : 'rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] px-2 text-xs font-medium text-[var(--ink)]'
+                          }
+                        >
+                          Mark Returned Now
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={choice === 'unreturned'}
+                          onClick={() =>
+                            setPassResolutions((prev) => ({
+                              ...prev,
+                              [entry.hallPass.id]: 'unreturned',
+                            }))
+                          }
+                          className={
+                            choice === 'unreturned'
+                              ? 'rounded-lg border border-[var(--hallpass)] bg-[var(--hallpass)] px-2 text-xs font-semibold text-white'
+                              : 'rounded-lg border border-[var(--border-strong)] bg-[var(--paper)] px-2 text-xs font-medium text-[var(--ink)]'
+                          }
+                        >
+                          Leave Unreturned
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           <div className="flex items-center gap-2">
             <button

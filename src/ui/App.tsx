@@ -20,7 +20,11 @@ import {
 } from '../adapters/storage.ts';
 import type { ClassSession, Section } from '../db/types.ts';
 import { checkRService, type ScanMode } from '../service/index.ts';
-import { PrintableCardsView, type CardPrintPreset } from './PrintableCardsView.tsx';
+import { ActivePassesView } from './ActivePassesView.tsx';
+import {
+  PrintableCardsView,
+  type CardPrintPreset,
+} from './PrintableCardsView.tsx';
 import { PwaUpdateBanner } from './PwaUpdateBanner.tsx';
 import { ScannerView } from './ScannerView.tsx';
 import { SectionsView } from './SectionsView.tsx';
@@ -354,10 +358,18 @@ export function App() {
             />
           )}
           {activeView === 'sessionPasses' && (
-            <PlaceholderView
-              title="Active Hall Passes"
-              description="Monitor out-of-room Hall Passes, Overdue alerts, and returns."
+            <ActivePassesView
+              service={checkRService}
               activeSection={activeSection}
+              classSessionId={activeClassSessionId}
+              onSelectSession={setActiveClassSessionId}
+              onOpenScanner={() => {
+                unlockScanAudio();
+                setScanMode('hallPass');
+                setActiveView('sessionScanner');
+              }}
+              onOpenRoster={() => setActiveView('sessionRoster')}
+              onOpenSections={() => setActiveView('sections')}
             />
           )}
           {activeView === 'analytics' && (
