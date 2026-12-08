@@ -9,9 +9,11 @@ import {
   Settings,
   Users,
 } from 'lucide-react';
-import type { Section } from '../db/types.ts';
+import type { ClassSession, Section } from '../db/types.ts';
 import { checkRService } from '../service/index.ts';
 import { SectionsView } from './SectionsView.tsx';
+import { SessionRosterView } from './SessionRosterView.tsx';
+import { formatTime12h, parseLocalDateTime } from '../utils/time.ts';
 
 export type AppView =
   | 'sections'
@@ -65,11 +67,23 @@ function PlaceholderView({
 export function App() {
   const [activeView, setActiveView] = useState<AppView>('sections');
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
+  const [activeClassSessionId, setActiveClassSessionId] = useState<
+    string | null
+  >(null);
 
   const sections = useLiveQuery(
     () => checkRService.listSections(),
     [],
     [] as Section[],
+  );
+
+  const sectionSessions = useLiveQuery(
+    () =>
+      activeSectionId
+        ? checkRService.listClassSessions(activeSectionId)
+        : Promise.resolve([] as ClassSession[]),
+    [activeSectionId],
+    [] as ClassSession[],
   );
 
   useEffect(() => {
@@ -82,8 +96,29 @@ export function App() {
     }
   }, [sections, activeSectionId]);
 
+  useEffect(() => {
+    if (sectionSessions.length === 0) {
+      if (activeClassSessionId !== null) setActiveClassSessionId(null);
+      return;
+    }
+    if (
+      !activeClassSessionId ||
+      !sectionSessions.some((s) => s.id === activeClassSessionId)
+    ) {
+      const openSession = sectionSessions.find((s) => s.status === 'Open');
+      setActiveClassSessionId((openSession ?? sectionSessions[0]).id);
+    }
+  }, [sectionSessions, activeClassSessionId]);
+
   const activeSection =
     sections.find((s) => s.id === activeSectionId) ?? null;
+  const activeClassSession =
+    sectionSessions.find((s) => s.id === activeClassSessionId) ?? null;
+
+  function handleOpenSessionRoster(classSessionId: string) {
+    setActiveClassSessionId(classSessionId);
+    setActiveView('sessionRoster');
+  }
 
   return (
     <div className="app-mount flex justify-center">
@@ -129,13 +164,15 @@ export function App() {
           </nav>
         </header>
 
-        <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 min-h-0 overflow-y-auto">
           {activeView === 'sections' && (
             <SectionsView
               service={checkRService}
               sections={sections}
               activeSectionId={activeSectionId}
+              activeClassSessionId={activeClassSessionId}
               onSelectSection={setActiveSectionId}
+              onOpenSessionRoster={handleOpenSessionRoster}
             />
           )}
           {activeView === 'printableCards' && (
@@ -148,15 +185,22 @@ export function App() {
           {activeView === 'sessionScanner' && (
             <PlaceholderView
               title="Class Session Scanner"
-              description="Open a Class Session and scan Student QR cards for Attendance and Hall Passes."
+              description={
+                activeClassSession
+                  ? `Ready for QR scanning on ${activeClassSession.date} (${formatTime12h(parseLocalDateTime(activeClassSession.date, activeClassSession.scheduledStartTime))}, ${activeClassSession.status}).`
+                  : 'Open a Class Session and scan Student QR cards for Attendance and Hall Passes.'
+              }
               activeSection={activeSection}
             />
           )}
           {activeView === 'sessionRoster' && (
-            <PlaceholderView
-              title="Session Roster"
-              description="Mark or review Attendance Records for the active Class Session."
+            <SessionRosterView
+              service={checkRService}
               activeSection={activeSection}
+              classSessionId={activeClassSessionId}
+              onSelectSession={setActiveClassSessionId}
+              onOpenScanner={() => setActiveView('sessionScanner')}
+              onOpenSections={() => setActiveView('sections')}
             />
           )}
           {activeView === 'sessionPasses' && (
