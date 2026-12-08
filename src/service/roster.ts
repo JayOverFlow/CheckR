@@ -15,7 +15,7 @@ function normalizeOptionalText(value?: string): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
-function compareStudentsByName(a: Student, b: Student): number {
+export function compareStudentsByName(a: Student, b: Student): number {
   const lastCmp = a.lastName.localeCompare(b.lastName, undefined, {
     sensitivity: 'base',
   });

@@ -7,7 +7,7 @@ import {
   ChevronDown,
   Pencil,
   Plus,
-  Printer,
+  QrCode,
   RefreshCw,
   Upload,
   UserCheck,
@@ -645,15 +645,18 @@ export function SectionsView({
                 {onPrintReplacementCard && (
                   <button
                     type="button"
+                    disabled={!editingStudent.active}
                     onClick={() => {
                       const { sectionId, id } = editingStudent;
                       closeEditStudent();
                       onPrintReplacementCard(sectionId, id);
                     }}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--attendance)] px-3 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)]"
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--attendance)] px-3 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)] disabled:cursor-not-allowed disabled:bg-[var(--border)] disabled:text-[var(--ink-muted)]"
                   >
-                    <Printer className="h-4 w-4" />
-                    Print Replacement Card
+                    <QrCode className="h-4 w-4" />
+                    {editingStudent.active
+                      ? 'Print Replacement Card'
+                      : 'Mark Active to Print QR Card'}
                   </button>
                 )}
               </div>
@@ -701,6 +704,24 @@ export function SectionsView({
             </form>
 
             <div className="border-t border-[var(--border)] pt-3 space-y-2.5">
+              {onPrintReplacementCard && !regeneratedCodes && (
+                <button
+                  type="button"
+                  disabled={!editingStudent.active}
+                  onClick={() => {
+                    const { sectionId, id } = editingStudent;
+                    closeEditStudent();
+                    onPrintReplacementCard(sectionId, id);
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--attendance)]/30 bg-[var(--attendance-soft)] px-4 text-sm font-semibold text-[var(--attendance)] hover:bg-[var(--attendance)] hover:text-white disabled:cursor-not-allowed disabled:border-[var(--border)] disabled:bg-[var(--paper)] disabled:text-[var(--ink-muted)]"
+                >
+                  <QrCode className="h-4 w-4" />
+                  {editingStudent.active
+                    ? 'Print Replacement Card'
+                    : 'Mark Active to Print QR Card'}
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => handleToggleActive(editingStudent)}
@@ -758,21 +779,6 @@ export function SectionsView({
                     and preserves all past records.
                   </p>
                 </div>
-
-                {onPrintReplacementCard && !regeneratedCodes && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const { sectionId, id } = editingStudent;
-                      closeEditStudent();
-                      onPrintReplacementCard(sectionId, id);
-                    }}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-sm font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
-                  >
-                    <Printer className="h-4 w-4" />
-                    Print Replacement Card
-                  </button>
-                )}
 
                 {confirmRegenerate ? (
                   <div className="rounded-xl border border-[var(--hallpass)] bg-[var(--hallpass-soft)] p-2.5 space-y-2">
