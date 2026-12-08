@@ -21,6 +21,7 @@ import {
 import type { ClassSession, Section } from '../db/types.ts';
 import { checkRService, type ScanMode } from '../service/index.ts';
 import { ActivePassesView } from './ActivePassesView.tsx';
+import { AnalyticsView } from './AnalyticsView.tsx';
 import {
   PrintableCardsView,
   type CardPrintPreset,
@@ -55,30 +56,6 @@ const NAV_TABS: NavTab[] = [
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
-
-function PlaceholderView({
-  title,
-  description,
-  activeSection,
-}: {
-  title: string;
-  description: string;
-  activeSection: Section | null;
-}) {
-  return (
-    <div className="p-4">
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-2">
-        <h2 className="text-base font-semibold text-[var(--ink)]">{title}</h2>
-        <p className="text-sm text-[var(--ink-muted)]">{description}</p>
-        {activeSection && (
-          <p className="text-xs font-medium text-[var(--attendance)]">
-            Active Section: {activeSection.name}
-          </p>
-        )}
-      </div>
-    </div>
-  );
-}
 
 export function App() {
   const [activeView, setActiveView] = useState<AppView>('sections');
@@ -373,10 +350,13 @@ export function App() {
             />
           )}
           {activeView === 'analytics' && (
-            <PlaceholderView
-              title="Analytics & Exports"
-              description="Inspect Class Session history, attendance rates, Hall Pass trends, and CSV exports."
-              activeSection={activeSection}
+            <AnalyticsView
+              service={checkRService}
+              sections={sections}
+              activeSectionId={activeSectionId}
+              onSelectSection={setActiveSectionId}
+              onOpenSessionRoster={handleOpenSessionRoster}
+              onOpenSections={() => setActiveView('sections')}
             />
           )}
           {activeView === 'settings' && (

@@ -1,9 +1,26 @@
 import { createCheckRDatabase, type CheckRDatabase } from '../db/database.ts';
+import { createAnalyticsService } from './analytics.ts';
 import { createBackupService } from './backup.ts';
 import { createPrintableCardsService } from './printableCards.ts';
 import { createRosterService } from './roster.ts';
 import { createScannerService } from './scanner.ts';
 import { createSessionsService } from './sessions.ts';
+
+export type {
+  AnalyticsCsvReport,
+  AnalyticsPeriod,
+  AttendanceKpis,
+  CsvExportResult,
+  ExportAnalyticsCsvInput,
+  GetSectionAnalyticsInput,
+  HallPassKpis,
+  PeriodBounds,
+  SectionAnalyticsResult,
+  SessionAnalyticsSummary,
+  StudentAnalyticsSummary,
+  StudentSessionRecordDetail,
+} from './analytics.ts';
+export { getPeriodBounds, stepMonth, stepWeek } from './analytics.ts';
 
 export type {
   BulkCreateStudentRow,
@@ -39,6 +56,7 @@ export function createCheckRService(db: CheckRDatabase) {
   const sessions = createSessionsService(db);
   const scanner = createScannerService(db);
   const backup = createBackupService(db);
+  const analytics = createAnalyticsService(db);
   return {
     db,
     ...roster,
@@ -46,6 +64,7 @@ export function createCheckRService(db: CheckRDatabase) {
     ...sessions,
     ...scanner,
     ...backup,
+    ...analytics,
   };
 }
 
