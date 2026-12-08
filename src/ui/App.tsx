@@ -11,6 +11,10 @@ import {
 } from 'lucide-react';
 import type { Section } from '../db/types.ts';
 import { checkRService } from '../service/index.ts';
+import {
+  PrintableCardsView,
+  type CardPrintPreset,
+} from './PrintableCardsView.tsx';
 import { SectionsView } from './SectionsView.tsx';
 
 export type AppView =
@@ -65,6 +69,8 @@ function PlaceholderView({
 export function App() {
   const [activeView, setActiveView] = useState<AppView>('sections');
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
+  const [cardPrintPreset, setCardPrintPreset] =
+    useState<CardPrintPreset | null>(null);
 
   const sections = useLiveQuery(
     () => checkRService.listSections(),
@@ -85,10 +91,20 @@ export function App() {
   const activeSection =
     sections.find((s) => s.id === activeSectionId) ?? null;
 
+  function handlePrintReplacementCard(sectionId: string, studentId: string) {
+    setActiveSectionId(sectionId);
+    setCardPrintPreset({ sectionId, studentId, key: Date.now() });
+    setActiveView('printableCards');
+  }
+
   return (
     <div className="app-mount flex justify-center">
-      <div className="flex min-h-dvh w-full max-w-[480px] flex-col bg-[var(--paper)] sm:my-4 sm:min-h-[calc(100dvh-2rem)] sm:rounded-3xl sm:border sm:border-[var(--border)] sm:shadow-sm overflow-hidden">
-        <header className="border-b border-[var(--border)] bg-[var(--surface)] px-4 pt-3 pb-2">
+      <div
+        className={`app-shell flex min-h-dvh w-full flex-col bg-[var(--paper)] sm:my-4 sm:min-h-[calc(100dvh-2rem)] sm:rounded-3xl sm:border sm:border-[var(--border)] sm:shadow-sm overflow-hidden ${
+          activeView === 'printableCards' ? 'max-w-[840px]' : 'max-w-[480px]'
+        }`}
+      >
+        <header className="no-print border-b border-[var(--border)] bg-[var(--surface)] px-4 pt-3 pb-2">
           <div className="flex items-center justify-between gap-2 pb-2">
             <h1 className="text-lg font-bold tracking-tight text-[var(--ink)]">
               CheckR
@@ -129,20 +145,24 @@ export function App() {
           </nav>
         </header>
 
-        <main className="flex-1 overflow-y-auto">
+        <main className="app-main flex-1 overflow-y-auto">
           {activeView === 'sections' && (
             <SectionsView
               service={checkRService}
               sections={sections}
               activeSectionId={activeSectionId}
               onSelectSection={setActiveSectionId}
+              onPrintReplacementCard={handlePrintReplacementCard}
             />
           )}
           {activeView === 'printableCards' && (
-            <PlaceholderView
-              title="Printable QR Cards"
-              description="Generate A4 4x5 printable QR card sheets for your Section."
-              activeSection={activeSection}
+            <PrintableCardsView
+              service={checkRService}
+              sections={sections}
+              activeSectionId={activeSectionId}
+              onSelectSection={setActiveSectionId}
+              preset={cardPrintPreset}
+              onConsumePreset={() => setCardPrintPreset(null)}
             />
           )}
           {activeView === 'sessionScanner' && (

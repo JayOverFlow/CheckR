@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Pencil,
   Plus,
+  QrCode,
   UserCheck,
   UserPlus,
   UserX,
@@ -20,6 +21,7 @@ interface SectionsViewProps {
   sections: Section[];
   activeSectionId: string | null;
   onSelectSection: (sectionId: string) => void;
+  onPrintReplacementCard?: (sectionId: string, studentId: string) => void;
 }
 
 function getErrorMessage(error: unknown): string {
@@ -34,6 +36,7 @@ export function SectionsView({
   sections,
   activeSectionId,
   onSelectSection,
+  onPrintReplacementCard,
 }: SectionsViewProps) {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
@@ -587,6 +590,24 @@ export function SectionsView({
             </form>
 
             <div className="border-t border-[var(--border)] pt-3 space-y-2.5">
+              {onPrintReplacementCard && (
+                <button
+                  type="button"
+                  disabled={!editingStudent.active}
+                  onClick={() => {
+                    const { sectionId, id } = editingStudent;
+                    setEditingStudent(null);
+                    onPrintReplacementCard(sectionId, id);
+                  }}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-[var(--attendance)]/30 bg-[var(--attendance-soft)] px-4 text-sm font-semibold text-[var(--attendance)] hover:bg-[var(--attendance)] hover:text-white disabled:cursor-not-allowed disabled:border-[var(--border)] disabled:bg-[var(--paper)] disabled:text-[var(--ink-muted)]"
+                >
+                  <QrCode className="h-4 w-4" />
+                  {editingStudent.active
+                    ? 'Print Replacement Card'
+                    : 'Mark Active to Print QR Card'}
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => handleToggleActive(editingStudent)}
