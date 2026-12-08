@@ -382,4 +382,46 @@ describe('CheckR Scanner Service', () => {
     const secondUndo = await service.undoScanAction(scanResult.undoToken);
     expect(secondUndo).toEqual({ reverted: false });
   });
+
+  it('rejects handleScan against a Closed Class Session without recording anything', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 8, 1, 8, 0, 0));
+
+    const { service } = makeTestService();
+    const section = await service.createSection('Grade 10 - Rizal');
+    const ana = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Reyes',
+      firstName: 'Ana',
+    });
+    const session = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-01',
+      scheduledStartTime: '08:00',
+    });
+
+    await service.closeClassSession(session.id, {
+      now: new Date(2026, 8, 1, 9, 0, 0),
+    });
+
+    await expect(
+      service.handleScan({
+        rawPayload: ana.scanCode,
+        classSessionId: session.id,
+        mode: 'attendance',
+        now: new Date(2026, 8, 1, 9, 5, 0),
+      }),
+    ).rejects.toThrow(/closed/i);
+
+    await expect(
+      service.handleScan({
+        rawPayload: ana.scanCode,
+        classSessionId: session.id,
+        mode: 'hallPass',
+        now: new Date(2026, 8, 1, 9, 6, 0),
+      }),
+    ).rejects.toThrow(/closed/i);
+
+    expect(await service.listSessionHallPasses(session.id)).toHaveLength(0);
+  });
 });

@@ -27,7 +27,9 @@ import {
 import { DEFAULT_APP_SETTINGS, type Section } from '../db/types.ts';
 import type { BackupPreview } from '../service/backup.ts';
 import type { CheckRService } from '../service/index.ts';
+import { getErrorMessage } from '../utils/errors.ts';
 import { formatDateIso, formatTime12h } from '../utils/time.ts';
+import { useModalDialog } from './useModalDialog.ts';
 
 interface SettingsViewProps {
   service: CheckRService;
@@ -47,11 +49,6 @@ function formatMegabytes(bytes?: number): string | null {
   if (bytes === undefined || !Number.isFinite(bytes)) return null;
   const mb = bytes / (1024 * 1024);
   return `${mb < 1 ? mb.toFixed(2) : mb.toFixed(1)} MB`;
-}
-
-function getErrorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message) return error.message;
-  return fallback;
 }
 
 export function SettingsView({
@@ -127,19 +124,18 @@ export function SettingsView({
     };
   }, []);
 
-  useEffect(() => {
-    const dialog = restoreDialogRef.current;
-    if (!dialog) return;
-    if (restorePreview && !dialog.open) dialog.showModal();
-    else if (!restorePreview && dialog.open) dialog.close();
-  }, [restorePreview]);
-
-  useEffect(() => {
-    const dialog = wipeDialogRef.current;
-    if (!dialog) return;
-    if (wipeModal && !dialog.open) dialog.showModal();
-    else if (!wipeModal && dialog.open) dialog.close();
-  }, [wipeModal]);
+  useModalDialog(
+    restoreDialogRef,
+    restorePreview !== null,
+    () => setRestorePreview(null),
+    true,
+  );
+  useModalDialog(
+    wipeDialogRef,
+    wipeModal !== null,
+    () => setWipeModal(null),
+    true,
+  );
 
   async function handleSaveDefaults(e: FormEvent) {
     e.preventDefault();
@@ -595,14 +591,13 @@ export function SettingsView({
         ref={restoreDialogRef}
         className="bottom-sheet"
         aria-label="Confirm JSON restore"
+        {...({ closedby: 'any' } as Record<string, string>)}
         onCancel={(e) => {
           e.preventDefault();
           setRestorePreview(null);
         }}
-        onClick={(e) => {
-          if (e.target === restoreDialogRef.current) {
-            setRestorePreview(null);
-          }
+        onClose={() => {
+          if (restorePreview) setRestorePreview(null);
         }}
       >
         {restorePreview && (
@@ -677,14 +672,13 @@ export function SettingsView({
         ref={wipeDialogRef}
         className="bottom-sheet"
         aria-label="Confirm data deletion"
+        {...({ closedby: 'any' } as Record<string, string>)}
         onCancel={(e) => {
           e.preventDefault();
           setWipeModal(null);
         }}
-        onClick={(e) => {
-          if (e.target === wipeDialogRef.current) {
-            setWipeModal(null);
-          }
+        onClose={() => {
+          if (wipeModal) setWipeModal(null);
         }}
       >
         {wipeModal && (

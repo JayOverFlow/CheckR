@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { AlertCircle, FileSpreadsheet, Upload, X } from 'lucide-react';
 import type { Section, Student } from '../db/types.ts';
 import type { BulkRosterPreviewRow, CheckRService } from '../service/index.ts';
-import { getBottomSheetProps } from './bottomSheet.ts';
+import { getErrorMessage } from '../utils/errors.ts';
+import { useModalDialog } from './useModalDialog.ts';
 
 interface BulkImportDialogProps {
   open: boolean;
@@ -11,13 +12,6 @@ interface BulkImportDialogProps {
   service: CheckRService;
   onClose: () => void;
   onImported?: (created: Student[]) => void;
-}
-
-function getErrorMessage(error: unknown): string {
-  if (error instanceof Error && error.message) {
-    return error.message;
-  }
-  return 'Could not import Students to local device storage.';
 }
 
 export function BulkImportDialog({
@@ -30,31 +24,25 @@ export function BulkImportDialog({
 }: BulkImportDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const pointerDownOutsideRef = useRef(false);
+  const isOpen = open && section !== null;
 
   const [rawText, setRawText] = useState('');
   const [rows, setRows] = useState<BulkRosterPreviewRow[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  useModalDialog(dialogRef, isOpen, onClose, true);
+
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (open && section) {
-      setRawText('');
-      setRows([]);
-      setErrorMessage(null);
-      setSaving(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-      if (!dialog.open) {
-        dialog.showModal();
-      }
-    } else if (dialog.open) {
-      dialog.close();
+    if (!isOpen) return;
+    setRawText('');
+    setRows([]);
+    setErrorMessage(null);
+    setSaving(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
     }
-  }, [open, section]);
+  }, [isOpen]);
 
   function handleTextChange(nextText: string) {
     setRawText(nextText);
@@ -122,7 +110,9 @@ export function BulkImportDialog({
       onImported?.(created);
       onClose();
     } catch (err) {
-      setErrorMessage(getErrorMessage(err));
+      setErrorMessage(
+        getErrorMessage(err, 'Could not import Students to local device storage.'),
+      );
     } finally {
       setSaving(false);
     }
@@ -136,7 +126,14 @@ export function BulkImportDialog({
       ref={dialogRef}
       className="bottom-sheet"
       aria-label="Bulk Import Students"
-      {...getBottomSheetProps(dialogRef, pointerDownOutsideRef, onClose)}
+      {...({ closedby: 'any' } as Record<string, string>)}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClose={() => {
+        if (isOpen) onClose();
+      }}
     >
       {section && (
         <div className="space-y-3.5">

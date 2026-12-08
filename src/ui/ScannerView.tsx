@@ -28,9 +28,11 @@ import {
 } from '../db/types.ts';
 import type { CheckRService, HallPassView, ScanMode } from '../service/index.ts';
 import { classifyArrivalStatus, type SessionRosterEntry } from '../service/sessions.ts';
+import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import { formatTime12h, parseLocalDateTime } from '../utils/time.ts';
 import { ManualAttendanceDialog } from './ManualAttendanceDialog.tsx';
 import {
+  buildManualPassReasonPrompt,
   PassReasonDialog,
   type PassReasonPromptData,
 } from './PassReasonDialog.tsx';
@@ -122,14 +124,15 @@ export function ScannerView({
   );
 
   const activePassCount = activePasses.length;
-  const overdueThresholdMs =
-    (classSession?.overdueThresholdMinutes ?? 10) * 60_000;
+  const overdueThresholdMinutes = classSession?.overdueThresholdMinutes ?? 10;
   const overdueCount = useMemo(
     () =>
       activePasses.filter(
-        (p) => nowTick - new Date(p.hallPass.timeOut).getTime() > overdueThresholdMs,
+        (p) =>
+          evaluateHallPassTiming(p.hallPass, overdueThresholdMinutes, nowTick)
+            .isOverdue,
       ).length,
-    [activePasses, nowTick, overdueThresholdMs],
+    [activePasses, nowTick, overdueThresholdMinutes],
   );
 
   const tallies = useMemo(() => {
@@ -395,26 +398,10 @@ export function ScannerView({
 
   function handleStartManualHallPass(student: Student) {
     if (!classSession) return;
-    const nowIso = new Date().toISOString();
-    const rosterEntry = roster.find((e) => e.student.id === student.id);
-    const existing = rosterEntry?.attendanceRecord ?? null;
-    const needsAutoAttendance = !existing || existing.status === 'Absent';
-    const autoAttendanceStatus = needsAutoAttendance
-      ? classifyArrivalStatus(classSession, nowIso)
-      : null;
-    const activeRestroomCount = activePasses.filter(
-      (p) => p.hallPass.reason === 'Restroom',
-    ).length;
-
     setPassPromptError(null);
-    setPassPrompt({
-      student,
-      timeOut: nowIso,
-      activeRestroomCount,
-      needsAutoAttendance,
-      autoAttendanceStatus,
-      entryMethod: 'manual',
-    });
+    setPassPrompt(
+      buildManualPassReasonPrompt(student, classSession, roster, activePasses),
+    );
   }
 
   async function handleConfirmPassReason(

@@ -134,6 +134,28 @@ describe('CheckR Settings & Backup Service', () => {
     });
   });
 
+  it('triggers the 7-day backup reminder on day 7 even with daily mutations when never backed up', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { service } = makeTestService();
+
+    // Day 0 initial mutation, followed by daily mutations on days 1..6 without any backup
+    for (let day = 0; day <= 6; day += 1) {
+      vi.setSystemTime(new Date(Date.UTC(2026, 8, 1 + day, 8, 0, 0)));
+      await service.createSection(`Daily Section ${day}`);
+      expect(await service.getBackupReminderStatus()).toEqual({
+        shouldRemind: false,
+        daysSinceBackup: null,
+      });
+    }
+
+    // Day 7 (7 days after first mutation on Sep 1) -> reminder must trigger despite Sep 7 mutation
+    vi.setSystemTime(new Date(Date.UTC(2026, 8, 8, 8, 0, 0)));
+    expect(await service.getBackupReminderStatus()).toEqual({
+      shouldRemind: true,
+      daysSinceBackup: null,
+    });
+  });
+
   it('exports a complete CheckR JSON backup envelope and updates lastBackupAt', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-09-01T08:00:00.000Z'));

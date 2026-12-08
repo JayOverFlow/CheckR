@@ -91,6 +91,7 @@ export interface AppSettings {
   preferredCamera: PreferredCamera;
   anonymizeExportDefault: boolean;
   lastBackupAt?: string;
+  firstDataMutationAt?: string;
   lastDataMutationAt?: string;
   lastBackupReminderDismissedAt?: string;
 }

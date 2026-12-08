@@ -108,10 +108,12 @@ export async function runAtomicWrite<T>(
       const result = await fn();
       if (touchMutation) {
         const existing = await db.settings.get('app');
+        const nowIso = new Date().toISOString();
         await db.settings.put({
           ...(existing ?? DEFAULT_APP_SETTINGS),
           id: 'app',
-          lastDataMutationAt: new Date().toISOString(),
+          firstDataMutationAt: existing?.firstDataMutationAt ?? nowIso,
+          lastDataMutationAt: nowIso,
         });
       }
       return result;

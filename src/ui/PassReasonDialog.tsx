@@ -1,6 +1,13 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { AlertTriangle, Info } from 'lucide-react';
-import { PASS_REASONS, type PassReason, type Student } from '../db/types.ts';
+import {
+  PASS_REASONS,
+  type ClassSession,
+  type PassReason,
+  type Student,
+} from '../db/types.ts';
+import type { HallPassView, SessionRosterEntry } from '../service/index.ts';
+import { classifyArrivalStatus } from '../service/sessions.ts';
 import { formatTime12h } from '../utils/time.ts';
 import { useModalDialog } from './useModalDialog.ts';
 
@@ -11,6 +18,33 @@ export interface PassReasonPromptData {
   needsAutoAttendance: boolean;
   autoAttendanceStatus: 'Present' | 'Late' | null;
   entryMethod: 'qr' | 'manual';
+}
+
+export function buildManualPassReasonPrompt(
+  student: Student,
+  classSession: ClassSession,
+  roster: SessionRosterEntry[],
+  activePasses: HallPassView[],
+): PassReasonPromptData {
+  const nowIso = new Date().toISOString();
+  const rosterEntry = roster.find((e) => e.student.id === student.id);
+  const existing = rosterEntry?.attendanceRecord ?? null;
+  const needsAutoAttendance = !existing || existing.status === 'Absent';
+  const autoAttendanceStatus = needsAutoAttendance
+    ? classifyArrivalStatus(classSession, nowIso)
+    : null;
+  const activeRestroomCount = activePasses.filter(
+    (p) => p.hallPass.reason === 'Restroom',
+  ).length;
+
+  return {
+    student,
+    timeOut: nowIso,
+    activeRestroomCount,
+    needsAutoAttendance,
+    autoAttendanceStatus,
+    entryMethod: 'manual',
+  };
 }
 
 interface PassReasonDialogProps {

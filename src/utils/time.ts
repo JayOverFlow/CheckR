@@ -6,6 +6,18 @@ function toDate(input: Date | string | number): Date {
   return date;
 }
 
+export function toTimestampDate(input?: Date | string | number): Date {
+  return input === undefined ? new Date() : toDate(input);
+}
+
+export function toNowMs(input?: Date | string | number): number {
+  return toTimestampDate(input).getTime();
+}
+
+export function toIsoTimestamp(input?: Date | string | number): string {
+  return toTimestampDate(input).toISOString();
+}
+
 function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
