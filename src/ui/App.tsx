@@ -25,6 +25,7 @@ import {
   PrintableCardsView,
   type CardPrintPreset,
 } from './PrintableCardsView.tsx';
+import { PwaUpdateBanner } from './PwaUpdateBanner.tsx';
 import { ScannerView } from './ScannerView.tsx';
 import { SectionsView } from './SectionsView.tsx';
 import { SessionRosterView } from './SessionRosterView.tsx';
@@ -230,6 +231,7 @@ export function App() {
             isLiveScannerLayout ? 'overflow-hidden' : 'overflow-y-auto'
           }`}
         >
+          {!isLiveScannerLayout && <PwaUpdateBanner />}
           {!isLiveScannerLayout && showInstallWarning && !installBannerDismissed && (
             <div
               role="status"
