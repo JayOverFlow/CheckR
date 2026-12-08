@@ -17,6 +17,7 @@ import {
   UserX,
   X,
 } from 'lucide-react';
+import { unlockScanAudio } from '../adapters/audio.ts';
 import type { ClassSession, Section, Student } from '../db/types.ts';
 import type { CheckRService } from '../service/index.ts';
 import {
@@ -35,6 +36,7 @@ interface SectionsViewProps {
   activeSectionId: string | null;
   activeClassSessionId: string | null;
   onSelectSection: (sectionId: string) => void;
+  onOpenSessionScanner: (classSessionId: string) => void;
   onOpenSessionRoster: (classSessionId: string) => void;
   onPrintReplacementCard?: (sectionId: string, studentId: string) => void;
 }
@@ -52,6 +54,7 @@ export function SectionsView({
   activeSectionId,
   activeClassSessionId,
   onSelectSection,
+  onOpenSessionScanner,
   onOpenSessionRoster,
   onPrintReplacementCard,
 }: SectionsViewProps) {
@@ -288,6 +291,7 @@ export function SectionsView({
     e.preventDefault();
     if (!activeSection) return;
     setErrorBanner(null);
+    unlockScanAudio();
     try {
       const created = await service.openClassSession({
         sectionId: activeSection.id,
@@ -298,7 +302,7 @@ export function SectionsView({
         overdueThresholdMinutes: Number(sessionOverdueThreshold),
       });
       setShowOpenSession(false);
-      onOpenSessionRoster(created.id);
+      onOpenSessionScanner(created.id);
     } catch (err) {
       setErrorBanner(getErrorMessage(err));
     }

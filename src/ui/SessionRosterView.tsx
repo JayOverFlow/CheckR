@@ -10,6 +10,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { unlockScanAudio } from '../adapters/audio.ts';
 import type {
   AttendanceStatus,
   ClassSession,
@@ -499,7 +500,10 @@ export function SessionRosterView({
       <div className="var-b-sticky-foot">
         <button
           type="button"
-          onClick={onOpenScanner}
+          onClick={() => {
+            unlockScanAudio();
+            onOpenScanner();
+          }}
           className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)]"
         >
           <ScanLine className="h-4 w-4" />

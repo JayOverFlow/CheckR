@@ -13,20 +13,21 @@ import {
   X,
 } from 'lucide-react';
 import { shareOrDownloadFile } from '../adapters/exportFile.ts';
+import { unlockScanAudio } from '../adapters/audio.ts';
 import {
   isStandalonePwa,
   requestPersistentStorage,
 } from '../adapters/storage.ts';
 import type { ClassSession, Section } from '../db/types.ts';
-import { checkRService } from '../service/index.ts';
+import { checkRService, type ScanMode } from '../service/index.ts';
 import {
   PrintableCardsView,
   type CardPrintPreset,
 } from './PrintableCardsView.tsx';
+import { ScannerView } from './ScannerView.tsx';
 import { SectionsView } from './SectionsView.tsx';
 import { SessionRosterView } from './SessionRosterView.tsx';
 import { SettingsView } from './SettingsView.tsx';
-import { formatTime12h, parseLocalDateTime } from '../utils/time.ts';
 
 export type AppView =
   | 'sections'
@@ -83,6 +84,7 @@ export function App() {
   const [activeClassSessionId, setActiveClassSessionId] = useState<
     string | null
   >(null);
+  const [scanMode, setScanMode] = useState<ScanMode>('attendance');
   const [cardPrintPreset, setCardPrintPreset] =
     useState<CardPrintPreset | null>(null);
   const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
@@ -142,6 +144,15 @@ export function App() {
   const activeClassSession =
     sectionSessions.find((s) => s.id === activeClassSessionId) ?? null;
 
+  function handleOpenSessionScanner(
+    classSessionId: string,
+    mode: ScanMode = 'attendance',
+  ) {
+    setActiveClassSessionId(classSessionId);
+    setScanMode(mode);
+    setActiveView('sessionScanner');
+  }
+
   function handleOpenSessionRoster(classSessionId: string) {
     setActiveClassSessionId(classSessionId);
     setActiveView('sessionRoster');
@@ -158,10 +169,17 @@ export function App() {
     await shareOrDownloadFile(filename, json, 'application/json');
   }
 
+  const isLiveScannerLayout =
+    activeView === 'sessionScanner' && activeClassSession?.status === 'Open';
+
   return (
     <div className="app-mount flex justify-center">
       <div
-        className={`app-shell flex min-h-dvh w-full flex-col bg-[var(--paper)] sm:my-4 sm:min-h-[calc(100dvh-2rem)] sm:rounded-3xl sm:border sm:border-[var(--border)] sm:shadow-sm overflow-hidden ${
+        className={`app-shell flex w-full flex-col bg-[var(--paper)] sm:my-4 sm:rounded-3xl sm:border sm:border-[var(--border)] sm:shadow-sm overflow-hidden ${
+          isLiveScannerLayout
+            ? 'h-dvh sm:h-[calc(100dvh-2rem)]'
+            : 'min-h-dvh sm:min-h-[calc(100dvh-2rem)]'
+        } ${
           activeView === 'printableCards' ? 'max-w-[840px]' : 'max-w-[480px]'
         }`}
       >
@@ -206,8 +224,12 @@ export function App() {
           </nav>
         </header>
 
-        <main className="app-main flex-1 min-h-0 flex flex-col overflow-y-auto">
-          {showInstallWarning && !installBannerDismissed && (
+        <main
+          className={`app-main flex-1 min-h-0 flex flex-col ${
+            isLiveScannerLayout ? 'overflow-hidden' : 'overflow-y-auto'
+          }`}
+        >
+          {!isLiveScannerLayout && showInstallWarning && !installBannerDismissed && (
             <div
               role="status"
               className="no-print mx-4 mt-3 flex items-start justify-between gap-2.5 rounded-xl border border-[var(--hallpass)]/40 bg-[var(--hallpass-soft)] px-3.5 py-2.5 text-xs text-[var(--hallpass-ink)]"
@@ -232,7 +254,7 @@ export function App() {
             </div>
           )}
 
-          {backupReminder.shouldRemind && (
+          {!isLiveScannerLayout && backupReminder.shouldRemind && (
             <div
               role="status"
               className="no-print mx-4 mt-3 rounded-xl border border-[var(--attendance)]/35 bg-[var(--attendance-soft)] px-3.5 py-2.5 text-xs text-[var(--ink)] space-y-2"
@@ -289,6 +311,9 @@ export function App() {
               activeSectionId={activeSectionId}
               activeClassSessionId={activeClassSessionId}
               onSelectSection={setActiveSectionId}
+              onOpenSessionScanner={(sessionId) =>
+                handleOpenSessionScanner(sessionId, 'attendance')
+              }
               onOpenSessionRoster={handleOpenSessionRoster}
               onPrintReplacementCard={handlePrintReplacementCard}
             />
@@ -304,14 +329,15 @@ export function App() {
             />
           )}
           {activeView === 'sessionScanner' && (
-            <PlaceholderView
-              title="Class Session Scanner"
-              description={
-                activeClassSession
-                  ? `Ready for QR scanning on ${activeClassSession.date} (${formatTime12h(parseLocalDateTime(activeClassSession.date, activeClassSession.scheduledStartTime))}, ${activeClassSession.status}).`
-                  : 'Open a Class Session and scan Student QR cards for Attendance and Hall Passes.'
-              }
+            <ScannerView
+              service={checkRService}
               activeSection={activeSection}
+              classSession={activeClassSession}
+              scanMode={scanMode}
+              onChangeScanMode={setScanMode}
+              onOpenRoster={() => setActiveView('sessionRoster')}
+              onOpenPasses={() => setActiveView('sessionPasses')}
+              onOpenSections={() => setActiveView('sections')}
             />
           )}
           {activeView === 'sessionRoster' && (
@@ -320,7 +346,11 @@ export function App() {
               activeSection={activeSection}
               classSessionId={activeClassSessionId}
               onSelectSession={setActiveClassSessionId}
-              onOpenScanner={() => setActiveView('sessionScanner')}
+              onOpenScanner={() => {
+                unlockScanAudio();
+                setScanMode('attendance');
+                setActiveView('sessionScanner');
+              }}
               onOpenSections={() => setActiveView('sections')}
             />
           )}
