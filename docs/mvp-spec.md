@@ -148,7 +148,7 @@ Use `Dexie.js` + `dexie-react-hooks` over six object stores:
 
 ### Secondary Views
 - **Sections**: Open **Class Session** summary card (`marked/total`, **Unmarked**, `Active Passes`, `Open Scanner` / `View Roster`), inset-grouped **Section** switcher with per-**Section** active **Student** count and session status, **Section Setup** actions, `New Section` and `Start Class Session` modal sheets, recent **Class Sessions**, and the full active/inactive **Student** roster with `Rename`, `Add Student`, `Bulk Import`, and `Edit Student` (`Transfer`, `Print Replacement Card`, and confirmation-guarded `Regenerate Scan Code`).
-- **Printable QR Cards**: CheckR iOS controls, subset search/filter input, live A4 `4 × 5` preview (wide desktop container preserved) with **100% / Actual Size** reminder, untouched `@media print` A4 card geometry and `#000`/`#fff` QR output, and no 1-tap regeneration buttons on preview tiles.
+- **Printable QR Cards**: CheckR iOS controls, subset search/filter input, live A4 `4 × 5` preview (wide desktop container preserved) with **100% / Actual Size** reminder, direct client-side A4 PDF export (with `#000`/`#fff` vector QR modules and dashed cutting guides), and no 1-tap regeneration buttons on preview tiles.
 - **Analytics & CSV Exports**: **Section** switcher, `This Week` / `This Month` / `All Time` + `< Prev / Next >`, 2×2 KPI grid (`Attendance Rate`, `Late Rate` = `Late / (Present + Late)`, `Passes / Session`, `Avg Pass Time`), `Present` / `Late` / `Absent` / `Excused` breakdown, `Overdue` / `Unreturned` counts, all 5 **Pass Reasons** with `% (count)` bars, **Anonymize export** switch, **Export scope** selector, all 4 Excel-safe CSV exports, **Class Session History**, and per-**Student** drilldown sheet.
 - **Settings & Data Safety**: Editable **Late Grace Period** and **Overdue** threshold defaults, `Scan Audio Tone` switch, `Preferred Camera` selector, **Anonymize export by default** switch, persistent storage status + request button, `Last backup` timestamp, JSON backup & restore preview modal, **Section** picker for **Delete Section**, and double-confirmed **Clear All App Data**.
 
@@ -165,11 +165,11 @@ Use `Dexie.js` + `dexie-react-hooks` over six object stores:
 - Scanner validation: accept only payloads matching `/^CHK:[2-9A-HJ-NP-Z]{4}$/`; treat anything else as an unrecognized QR (red banner + 3-second cooldown). Keeps QR payload at Version 1 (`21×21` modules) with zero PII.
 - **Regenerate Scan Code**: requires confirmation on a **Student** profile; immediately moves the old code to `retiredScanCodes[]`, assigns a fresh unique code, preserves all historical **Attendance Records** and **Hall Passes**, and offers a 1-tap **Print Replacement Card** shortcut.
 
-### Printable A4 QR Card Format (`uqr`)
-- Generate SVGs with `uqr`: `renderSVG(student.scanCode, { ecc: 'M', border: 4 })` (single compact `<path>` vector, `#000000` on `#ffffff`).
-- **Page layout**: A4 portrait only (`@page { size: A4 portrait; margin: 10mm; }`), CSS Grid `4 × 5 = 20 cards/page`, card dimensions ~`47.5 × 55.4 mm`, QR square ~`38–40 mm` (clean 15–30 cm scan distance without iPhone Pro macro blur), dashed cut lines between cards, `break-inside: avoid`.
+### Printable A4 QR Card Format (`uqr` + PDF)
+- Generate preview SVGs with `uqr`: `renderSVG(student.scanCode, { ecc: 'M', border: 4 })` (single compact `<path>` vector, `#000000` on `#ffffff`), and export ready-to-print A4 PDFs using `uqr` `encode()` vector rectangles via `shareOrDownloadFile`.
+- **Page layout**: A4 portrait PDF (`210 × 297 mm`, `10 mm` margins), `4 × 5 = 20 cards/page`, card dimensions `47.5 × 55.2 mm`, QR square `39 mm` (clean 15–30 cm scan distance without iPhone Pro macro blur), deduplicated dashed cut lines around every occupied card.
 - **Card face**: bold **Student** name (`LAST, First`, up to 2 lines) below the QR code, `<Section> · CHK:XXXX` on the lower-left, subtle `CheckR` mark on the lower-right, and **zero** Student ID / LRN.
-- Print-preview header reminds the user to print at **100% / Actual Size**; supports printing all active **Students** in a **Section** or a selected subset.
+- Print-preview header reminds the user to print the exported PDF at **100% / Actual Size**; supports exporting all active **Students** in a **Section** or a selected subset.
 
 ---
 
