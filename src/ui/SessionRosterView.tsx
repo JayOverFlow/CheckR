@@ -779,7 +779,7 @@ export function SessionRosterView({
                         />
                         <button
                           type="submit"
-                          className="ios-btn-primary px-3 text-xs"
+                          className="ios-btn-primary shrink-0 px-3 text-xs"
                         >
                           Save
                         </button>
@@ -789,7 +789,7 @@ export function SessionRosterView({
                             setEditingNoteStudentId(null);
                             setNoteDraft('');
                           }}
-                          className="ios-btn-secondary px-2.5 text-xs"
+                          className="ios-btn-secondary shrink-0 px-2.5 text-xs"
                         >
                           Cancel
                         </button>

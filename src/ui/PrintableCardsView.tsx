@@ -277,7 +277,7 @@ export function PrintableCardsView({
             <select
               value={activeSectionId ?? ''}
               onChange={(e) => handleSectionChange(e.target.value)}
-              className="ios-input max-w-[65%] text-sm font-semibold"
+              className="ios-input min-w-0 max-w-[65%] text-sm font-semibold"
             >
               {sections.map((section) => (
                 <option key={section.id} value={section.id}>
