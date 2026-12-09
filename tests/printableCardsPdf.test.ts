@@ -154,6 +154,34 @@ describe('CheckR Printable Cards PDF Builder', () => {
     expect(text).toContain('...) Tj');
   });
 
+  it('adds ellipsis on line 2 when a Student name overflows 2 lines and measures accented glyphs accurately', () => {
+    const text = decodePdfAscii(
+      renderPrintableCardsPdf([
+        {
+          sectionName: 'ÑOÑO-ÁÉÍÓÚ',
+          displayName:
+            'DELA CRUZ-VILLANUEVA, Maria Concepcion Guadalupe Evangelista',
+          scanCode: 'CHK:2A3B',
+        },
+      ]),
+    );
+
+    // Name wraps to 2 lines and ends line 2 with ellipsis rather than silently dropping words
+    const nameMatch = text.match(/\/F1 8\.50 Tf [\d. ]+ Tm \(([^)]+)\) Tj/g) ?? [];
+    expect(nameMatch).toHaveLength(2);
+    expect(nameMatch[1]).toContain('...) Tj');
+
+    // 'ÑOÑO-ÁÉÍÓÚ' at 6.2pt Helvetica has exact base-glyph widths:
+    // N(722)+O(778)+N(722)+O(778)+-(333)+A(667)+E(667)+I(278)+O(778)+U(722) = 6445 -> 6.445 * 6.2 = 39.959pt
+    // Inner left = 12.5mm -> 35.433pt; code X = 35.433 + 39.959 = 75.39pt (vs old flat 556*10*6.2 = 34.47 -> 69.90pt)
+    const codeMatch = text.match(
+      /\/F3 6\.20 Tf 1 0 0 1 ([\d.]+) [\d.]+ Tm \(\\267 CHK:2A3B|\/F3 6\.20 Tf 1 0 0 1 ([\d.]+) [\d.]+ Tm \( \\267 CHK:2A3B/,
+    );
+    expect(codeMatch).not.toBeNull();
+    const codeX = Number(codeMatch![1] ?? codeMatch![2]);
+    expect(codeX).toBeGreaterThan(75);
+  });
+
   it('builds a clean slugified PDF filename for the Section', () => {
     expect(buildPrintableCardsPdfFilename('Grade 10 - Rizal')).toBe(
       'checkr-qr-cards-grade-10-rizal.pdf',

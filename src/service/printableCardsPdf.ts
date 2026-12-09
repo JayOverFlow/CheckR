@@ -7,13 +7,21 @@ export type PrintableCardPdfInput = Pick<
   'sectionName' | 'displayName' | 'scanCode'
 >;
 
+type PdfFontRole = 'bold' | 'regular' | 'mono';
+
+const FONT_RESOURCE: Record<PdfFontRole, string> = {
+  bold: '/F1',
+  regular: '/F2',
+  mono: '/F3',
+};
+
 const MM_TO_PT = 72 / 25.4;
 const A4_WIDTH_MM = 210;
 const A4_HEIGHT_MM = 297;
 const MARGIN_MM = 10;
 const COLS = 4;
 const ROWS = 5;
-const CARDS_PER_PAGE = COLS * ROWS;
+export const CARDS_PER_PAGE = COLS * ROWS;
 const CARD_WIDTH_MM = 47.5;
 const CARD_HEIGHT_MM = 55.2;
 const CARD_PAD_X_MM = 2.5;
@@ -59,6 +67,13 @@ const WINANSI_EXTENDED: Record<number, number> = {
   0x0178: 0x9f,
 };
 
+const EXTRA_GLYPH_WIDTHS: Record<number, number> = {
+  0x85: 1000,
+  0x96: 556,
+  0x97: 1000,
+  0xb7: 278,
+};
+
 // Standard PDF Type1 widths (in 1/1000 em) for ASCII 32..126.
 const HELVETICA_WIDTHS = [
   278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278,
@@ -78,7 +93,7 @@ const HELVETICA_BOLD_WIDTHS = [
   611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584,
 ];
 
-function pt(value: number): string {
+function fmtPt(value: number): string {
   return value.toFixed(2);
 }
 
@@ -90,6 +105,7 @@ function toPdfY(topMm: number): number {
   return (A4_HEIGHT_MM - topMm) * MM_TO_PT;
 }
 
+// shortcut: WinAnsi-only encoding falls back to '?' for non-Latin scripts; upgrade to font embedding if CJK/Arabic names are needed.
 function toWinAnsiByte(char: string): number {
   const code = char.codePointAt(0) ?? 0x3f;
   if ((code >= 0x20 && code <= 0x7e) || (code >= 0xa0 && code <= 0xff)) {
@@ -126,34 +142,51 @@ function encodeWinAnsiPdfString(text: string): string {
   return `${out})`;
 }
 
+// shortcut: accented Latin glyphs use NFD base-character widths and unmapped symbols default to 556; upgrade to a full AFM table if ligatures/symbols need exact fit.
 function measureTextPt(
   text: string,
-  font: 'F1' | 'F2' | 'F3',
+  font: PdfFontRole,
   fontSizePt: number,
 ): number {
-  if (font === 'F3') {
+  if (font === 'mono') {
     return Array.from(text).length * 0.6 * fontSizePt;
   }
-  const table = font === 'F1' ? HELVETICA_BOLD_WIDTHS : HELVETICA_WIDTHS;
+  const table = font === 'bold' ? HELVETICA_BOLD_WIDTHS : HELVETICA_WIDTHS;
   let total = 0;
   for (const ch of text) {
     const byte = toWinAnsiByte(ch);
-    const width = byte >= 32 && byte <= 126 ? table[byte - 32] : 556;
-    total += width;
+    if (byte >= 32 && byte <= 126) {
+      total += table[byte - 32];
+      continue;
+    }
+    const extra = EXTRA_GLYPH_WIDTHS[byte];
+    if (extra !== undefined) {
+      total += extra;
+      continue;
+    }
+    const baseCode = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').codePointAt(0);
+    total +=
+      baseCode !== undefined && baseCode >= 32 && baseCode <= 126
+        ? table[baseCode - 32]
+        : 556;
   }
   return (total / 1000) * fontSizePt;
 }
 
 function truncateTextToWidth(
   text: string,
-  font: 'F1' | 'F2' | 'F3',
+  font: PdfFontRole,
   fontSizePt: number,
   maxWidthPt: number,
+  forceEllipsis = false,
 ): string {
-  if (measureTextPt(text, font, fontSizePt) <= maxWidthPt) {
+  if (!forceEllipsis && measureTextPt(text, font, fontSizePt) <= maxWidthPt) {
     return text;
   }
   const ellipsis = '...';
+  if (forceEllipsis && measureTextPt(`${text}${ellipsis}`, font, fontSizePt) <= maxWidthPt) {
+    return `${text}${ellipsis}`;
+  }
   const chars = Array.from(text);
   while (chars.length > 0) {
     chars.pop();
@@ -167,7 +200,7 @@ function truncateTextToWidth(
 
 function wrapLines(
   text: string,
-  font: 'F1' | 'F2' | 'F3',
+  font: PdfFontRole,
   fontSizePt: number,
   maxWidthPt: number,
   maxLines: number,
@@ -216,6 +249,7 @@ function wrapLines(
     font,
     fontSizePt,
     maxWidthPt,
+    true,
   );
   return kept;
 }
@@ -232,7 +266,7 @@ function buildCutGuideCommands(cardCount: number): string[] {
     const x1 = toPdfX(MARGIN_MM + col * CARD_WIDTH_MM);
     const x2 = toPdfX(MARGIN_MM + (col + 1) * CARD_WIDTH_MM);
     const y = toPdfY(MARGIN_MM + row * CARD_HEIGHT_MM);
-    lines.push(`${pt(x1)} ${pt(y)} m ${pt(x2)} ${pt(y)} l S`);
+    lines.push(`${fmtPt(x1)} ${fmtPt(y)} m ${fmtPt(x2)} ${fmtPt(y)} l S`);
   };
 
   const emitVertical = (col: number, row: number) => {
@@ -242,7 +276,7 @@ function buildCutGuideCommands(cardCount: number): string[] {
     const x = toPdfX(MARGIN_MM + col * CARD_WIDTH_MM);
     const y1 = toPdfY(MARGIN_MM + row * CARD_HEIGHT_MM);
     const y2 = toPdfY(MARGIN_MM + (row + 1) * CARD_HEIGHT_MM);
-    lines.push(`${pt(x)} ${pt(y1)} m ${pt(x)} ${pt(y2)} l S`);
+    lines.push(`${fmtPt(x)} ${fmtPt(y1)} m ${fmtPt(x)} ${fmtPt(y2)} l S`);
   };
 
   for (let i = 0; i < cardCount; i += 1) {
@@ -275,7 +309,7 @@ function buildQrCommands(
   const lines: string[] = [
     'q',
     '1 1 1 rg',
-    `${pt(qrX)} ${pt(qrBottomY)} ${pt(qrSizePt)} ${pt(qrSizePt)} re f`,
+    `${fmtPt(qrX)} ${fmtPt(qrBottomY)} ${fmtPt(qrSizePt)} ${fmtPt(qrSizePt)} re f`,
     '0 0 0 rg',
   ];
 
@@ -294,7 +328,9 @@ function buildQrCommands(
       const rx = qrX + start * modulePt;
       const ry = qrTopY - (r + 1) * modulePt;
       const rw = (c - start) * modulePt;
-      lines.push(`${pt(rx)} ${pt(ry)} ${pt(rw)} ${pt(modulePt)} re f`);
+      lines.push(
+        `${fmtPt(rx)} ${fmtPt(ry)} ${fmtPt(rw)} ${fmtPt(modulePt)} re f`,
+      );
     }
   }
 
@@ -316,7 +352,7 @@ function buildCardTextCommands(
 
   const nameLines = wrapLines(
     card.displayName,
-    'F1',
+    'bold',
     NAME_FONT_PT,
     innerWidthPt,
     2,
@@ -327,46 +363,46 @@ function buildCardTextCommands(
   lines.push('0 0 0 rg');
   for (let i = 0; i < nameLines.length; i += 1) {
     const line = nameLines[i];
-    const lineWidth = measureTextPt(line, 'F1', NAME_FONT_PT);
+    const lineWidth = measureTextPt(line, 'bold', NAME_FONT_PT);
     const x = centerXPt - lineWidth / 2;
     const y = nameFirstBaselineY - i * NAME_LINE_HEIGHT_PT;
     lines.push(
-      `BT /F1 ${pt(NAME_FONT_PT)} Tf 1 0 0 1 ${pt(x)} ${pt(y)} Tm ${encodeWinAnsiPdfString(line)} Tj ET`,
+      `BT ${FONT_RESOURCE.bold} ${fmtPt(NAME_FONT_PT)} Tf 1 0 0 1 ${fmtPt(x)} ${fmtPt(y)} Tm ${encodeWinAnsiPdfString(line)} Tj ET`,
     );
   }
 
   const footerBaselineY = toPdfY(cardTopMm + CARD_HEIGHT_MM - 2.3);
   const brandLabel = 'CheckR';
-  const brandWidthPt = measureTextPt(brandLabel, 'F1', BRAND_FONT_PT);
+  const brandWidthPt = measureTextPt(brandLabel, 'bold', BRAND_FONT_PT);
   const brandX = innerRightPt - brandWidthPt;
 
   const codeLabel = ` \u00b7 ${card.scanCode}`;
-  const codeWidthPt = measureTextPt(codeLabel, 'F3', FOOTER_FONT_PT);
+  const codeWidthPt = measureTextPt(codeLabel, 'mono', FOOTER_FONT_PT);
   const sectionBudgetPt = Math.max(
     12,
     innerWidthPt - brandWidthPt - FOOTER_GAP_MM * MM_TO_PT - codeWidthPt,
   );
   const sectionLabel = truncateTextToWidth(
     card.sectionName,
-    'F2',
+    'regular',
     FOOTER_FONT_PT,
     sectionBudgetPt,
   );
-  const sectionWidthPt = measureTextPt(sectionLabel, 'F2', FOOTER_FONT_PT);
+  const sectionWidthPt = measureTextPt(sectionLabel, 'regular', FOOTER_FONT_PT);
 
   lines.push('0.204 0.255 0.333 rg');
   lines.push(
-    `BT /F2 ${pt(FOOTER_FONT_PT)} Tf 1 0 0 1 ${pt(innerLeftPt)} ${pt(footerBaselineY)} Tm ${encodeWinAnsiPdfString(sectionLabel)} Tj ET`,
+    `BT ${FONT_RESOURCE.regular} ${fmtPt(FOOTER_FONT_PT)} Tf 1 0 0 1 ${fmtPt(innerLeftPt)} ${fmtPt(footerBaselineY)} Tm ${encodeWinAnsiPdfString(sectionLabel)} Tj ET`,
   );
 
   lines.push('0 0 0 rg');
   lines.push(
-    `BT /F3 ${pt(FOOTER_FONT_PT)} Tf 1 0 0 1 ${pt(innerLeftPt + sectionWidthPt)} ${pt(footerBaselineY)} Tm ${encodeWinAnsiPdfString(codeLabel)} Tj ET`,
+    `BT ${FONT_RESOURCE.mono} ${fmtPt(FOOTER_FONT_PT)} Tf 1 0 0 1 ${fmtPt(innerLeftPt + sectionWidthPt)} ${fmtPt(footerBaselineY)} Tm ${encodeWinAnsiPdfString(codeLabel)} Tj ET`,
   );
 
   lines.push('0.392 0.455 0.545 rg');
   lines.push(
-    `BT /F1 ${pt(BRAND_FONT_PT)} Tf 1 0 0 1 ${pt(brandX)} ${pt(footerBaselineY)} Tm ${encodeWinAnsiPdfString(brandLabel)} Tj ET`,
+    `BT ${FONT_RESOURCE.bold} ${fmtPt(BRAND_FONT_PT)} Tf 1 0 0 1 ${fmtPt(brandX)} ${fmtPt(footerBaselineY)} Tm ${encodeWinAnsiPdfString(brandLabel)} Tj ET`,
   );
 
   lines.push('Q');
@@ -391,6 +427,7 @@ function renderPageStream(pageCards: ReadonlyArray<PrintableCardPdfInput>): stri
   return commands.join('\n');
 }
 
+// shortcut: uses string .length for /Length and xref byte offsets, which is exact only while all strings use 7-bit ASCII (enforced by encodeWinAnsiPdfString); switch to TextEncoder byte lengths if raw UTF-8/binary streams are added.
 function buildPdfDocument(pageStreams: string[]): Uint8Array {
   const objects: string[] = [];
   const addObject = (body: string): number => {
@@ -416,7 +453,7 @@ function buildPdfDocument(pageStreams: string[]): Uint8Array {
       `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
     );
     const pageId = addObject(
-      `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${A4_WIDTH_PT} ${A4_HEIGHT_PT}] /Resources << /Font << /F1 ${helveticaBoldId} 0 R /F2 ${helveticaId} 0 R /F3 ${courierBoldId} 0 R >> >> /Contents ${contentId} 0 R >>`,
+      `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${A4_WIDTH_PT} ${A4_HEIGHT_PT}] /Resources << /Font << ${FONT_RESOURCE.bold} ${helveticaBoldId} 0 R ${FONT_RESOURCE.regular} ${helveticaId} 0 R ${FONT_RESOURCE.mono} ${courierBoldId} 0 R >> >> /Contents ${contentId} 0 R >>`,
     );
     pageIds.push(pageId);
   }

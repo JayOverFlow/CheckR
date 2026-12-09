@@ -7,6 +7,7 @@ import type { CheckRService } from '../service/index.ts';
 import type { PrintableCard } from '../service/printableCards.ts';
 import {
   buildPrintableCardsPdfFilename,
+  CARDS_PER_PAGE,
   renderPrintableCardsPdf,
 } from '../service/printableCardsPdf.ts';
 import { matchesStudentQuery } from './rosterFilter.ts';
@@ -25,8 +26,6 @@ interface PrintableCardsViewProps {
   preset?: CardPrintPreset | null;
   onConsumePreset?: () => void;
 }
-
-const CARDS_PER_PAGE = 20;
 
 function chunkCards(cards: PrintableCard[], size: number): PrintableCard[][] {
   const pages: PrintableCard[][] = [];
