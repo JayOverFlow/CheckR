@@ -35,6 +35,13 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "create-readme": {
+      "commit": "a79765242d31b158ce279f11a88f7eb155a52aea",
+      "computedHash": "59e7a20cc6e183f31c0161a619b66f96d05656378c1cef886522b6845d33c953",
+      "skillPath": "skills/create-readme/SKILL.md",
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
+    },
     "diagnosing-bugs": {
       "commit": "b2fb44151ea2afdfc7a15b5928eff495285e2dc4",
       "computedHash": "87c78ae966e591f9ceb177789cc5cc9de69277cd26679ffd36ca5300f430d513",
@@ -89,6 +96,13 @@
       "computedHash": "1b0bcb3a4fc86b2fd3ced50146d519ae7a244097b56c9ae5c806e81654fddafb",
       "skillPath": "skills/productivity/handoff/SKILL.md",
       "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
+    "humanizer-zh": {
+      "commit": "f4518a8eab97b8bfebc66a89d34320a89bef6930",
+      "computedHash": "19fe06f48c6c540268b33c3f88b26439506fa4186d1c0b27fda57acb3876dd66",
+      "skillPath": "SKILL.md",
+      "source": "op7418/Humanizer-zh",
       "sourceType": "github"
     },
     "implement": {
