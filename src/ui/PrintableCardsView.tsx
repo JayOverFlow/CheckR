@@ -246,9 +246,9 @@ export function PrintableCardsView({
             aria-hidden="true"
           />
           <p className="leading-relaxed">
-            Exports an A4 PDF with 10 mm margins and dashed cutting guides.
+            Exports an A4 PDF with 4 mm margins and dashed cutting guides.
             Print the PDF at <strong>100% / Actual Size</strong> (disable
-            &ldquo;Fit to Page&rdquo;) so each QR square measures ~39 mm.
+            &ldquo;Fit to Page&rdquo;) so each QR square measures ~42 mm.
           </p>
         </div>
 

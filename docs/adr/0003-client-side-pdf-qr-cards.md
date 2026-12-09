@@ -4,7 +4,7 @@ iOS Safari and AirPrint drop thin vertical dashed CSS grid borders and override 
 
 ## Considered Options
 
-- **CSS `@media print` tweaks (`window.print()`)**: Dropped because iOS `UIPrintPageRenderer` enforces hardware margins and shrink-to-fit scaling regardless of `@page`, making `47.5 × 55.2 mm` card dimensions and vertical dashed cutting lines unreliable across AirPrint printers.
+- **CSS `@media print` tweaks (`window.print()`)**: Dropped because iOS `UIPrintPageRenderer` enforces hardware margins and shrink-to-fit scaling regardless of `@page`, making `50.5 × 57.8 mm` card dimensions (4 mm margins) and vertical dashed cutting lines unreliable across AirPrint printers.
 - **Third-party PDF library (`jspdf` / `pdf-lib`)**: Dropped to avoid adding ~100–350 KB to the offline PWA bundle when `uqr`'s `encode()` already provides the raw module grid and PDF Type1 built-in fonts (`WinAnsiEncoding`) cover CheckR's Latin roster fields.
 
 ## Consequences

@@ -565,17 +565,17 @@ dialog.bottom-sheet::backdrop {
 /* Printable A4 QR Cards preview — geometry & black-on-white contrast intentionally untouched */
 .print-sheet {
   display: grid;
-  grid-template-columns: repeat(4, 47.5mm);
-  grid-auto-rows: 55.2mm;
-  width: 190mm;
+  grid-template-columns: repeat(4, 50.5mm);
+  grid-auto-rows: 57.8mm;
+  width: 202mm;
   background: #ffffff;
   color: #000000;
 }
 
 .qr-card {
   box-sizing: border-box;
-  width: 47.5mm;
-  height: 55.2mm;
+  width: 50.5mm;
+  height: 57.8mm;
   padding: 2mm 2.5mm;
   border: 1px dashed #94a3b8;
   display: flex;
@@ -586,8 +586,8 @@ dialog.bottom-sheet::backdrop {
 }
 
 .qr-card-svg {
-  width: 39mm;
-  height: 39mm;
+  width: 42mm;
+  height: 42mm;
   flex-shrink: 0;
 }
 

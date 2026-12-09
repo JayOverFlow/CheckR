@@ -70,7 +70,7 @@ describe('CheckR Printable Cards PDF Builder', () => {
     expect(pageObjects).toHaveLength(2);
   });
 
-  it('draws deduplicated horizontal and vertical dashed cutting lines with 10mm margins', () => {
+  it('draws deduplicated horizontal and vertical dashed cutting lines with 4mm margins', () => {
     const text = decodePdfAscii(
       renderPrintableCardsPdf([
         {
@@ -86,19 +86,19 @@ describe('CheckR Printable Cards PDF Builder', () => {
       ]),
     );
 
-    // Expect dashed stroke setup and exact 10mm margin coordinates:
-    // x0 = 10mm -> 28.35pt, x1 = 57.5mm -> 162.99pt, x2 = 105mm -> 297.64pt
-    // y0 = 287mm -> 813.54pt, y1 = 231.8mm -> 657.07pt
+    // Expect dashed stroke setup and exact 4mm margin coordinates:
+    // x0 = 4mm -> 11.34pt, x1 = 54.5mm -> 154.49pt, x2 = 105mm -> 297.64pt
+    // y0 = 293mm -> 830.55pt, y1 = 235.2mm -> 666.71pt
     expect(text).toContain('[3 2] 0 d');
     const strokeMatches = text.match(/^\d+\.\d{2} \d+\.\d{2} m \d+\.\d{2} \d+\.\d{2} l S$/gm) ?? [];
     // 2 adjacent cards in row 0 -> 4 horizontal segments + 3 deduplicated vertical segments = 7
     expect(strokeMatches).toHaveLength(7);
-    expect(strokeMatches).toContain('28.35 813.54 m 162.99 813.54 l S');
-    expect(strokeMatches).toContain('162.99 813.54 m 162.99 657.07 l S');
-    expect(strokeMatches).toContain('297.64 813.54 m 297.64 657.07 l S');
+    expect(strokeMatches).toContain('11.34 830.55 m 154.49 830.55 l S');
+    expect(strokeMatches).toContain('154.49 830.55 m 154.49 666.71 l S');
+    expect(strokeMatches).toContain('297.64 830.55 m 297.64 666.71 l S');
   });
 
-  it('renders 39mm vector QR modules matching uqr encode(), wraps names, truncates long sections, and WinAnsi-encodes accents', () => {
+  it('renders 42mm vector QR modules matching uqr encode(), wraps names, truncates long sections, and WinAnsi-encodes accents', () => {
     const text = decodePdfAscii(
       renderPrintableCardsPdf([
         {
@@ -109,10 +109,10 @@ describe('CheckR Printable Cards PDF Builder', () => {
       ]),
     );
 
-    // 39mm QR box = 110.55pt at x = 14.25mm (40.39pt), yBottom = 297 - 10 - 2 - 39 = 246mm (697.32pt)
-    const qrSizePt = (39 * 72) / 25.4;
-    const qrX = (14.25 * 72) / 25.4;
-    const qrBottomY = ((297 - 51) * 72) / 25.4;
+    // 42mm QR box = 119.06pt at x = 8.25mm (23.39pt), yBottom = 297 - 4 - 2 - 42 = 249mm (705.83pt)
+    const qrSizePt = (42 * 72) / 25.4;
+    const qrX = (8.25 * 72) / 25.4;
+    const qrBottomY = ((297 - 48) * 72) / 25.4;
     expect(text).toContain(
       `1 1 1 rg\n${qrX.toFixed(2)} ${qrBottomY.toFixed(2)} ${qrSizePt.toFixed(2)} ${qrSizePt.toFixed(2)} re f`,
     );
@@ -173,13 +173,13 @@ describe('CheckR Printable Cards PDF Builder', () => {
 
     // 'ÑOÑO-ÁÉÍÓÚ' at 6.2pt Helvetica has exact base-glyph widths:
     // N(722)+O(778)+N(722)+O(778)+-(333)+A(667)+E(667)+I(278)+O(778)+U(722) = 6445 -> 6.445 * 6.2 = 39.959pt
-    // Inner left = 12.5mm -> 35.433pt; code X = 35.433 + 39.959 = 75.39pt (vs old flat 556*10*6.2 = 34.47 -> 69.90pt)
+    // Inner left = 6.5mm -> 18.425pt; code X = 18.425 + 39.959 = 58.38pt (vs flat 556 -> 52.90pt)
     const codeMatch = text.match(
       /\/F3 6\.20 Tf 1 0 0 1 ([\d.]+) [\d.]+ Tm \(\\267 CHK:2A3B|\/F3 6\.20 Tf 1 0 0 1 ([\d.]+) [\d.]+ Tm \( \\267 CHK:2A3B/,
     );
     expect(codeMatch).not.toBeNull();
     const codeX = Number(codeMatch![1] ?? codeMatch![2]);
-    expect(codeX).toBeGreaterThan(75);
+    expect(codeX).toBeGreaterThan(58);
   });
 
   it('builds a clean slugified PDF filename for the Section', () => {
