@@ -272,7 +272,7 @@ export function App() {
             !installBannerDismissed && (
               <div
                 role="status"
-                className="ios-card mx-4 mt-3 flex items-start justify-between gap-2.5 p-3 text-xs text-[var(--ink)]"
+                className="ios-reveal ios-card mx-4 mt-3 flex items-start justify-between gap-2.5 p-3 text-xs text-[var(--ink)]"
               >
                 <div className="flex items-start gap-2.5">
                   <span
@@ -305,7 +305,7 @@ export function App() {
           {!isLiveScannerLayout && backupReminder.shouldRemind && (
             <div
               role="status"
-              className="ios-card mx-4 mt-3 space-y-2.5 p-3 text-xs text-[var(--ink)]"
+              className="ios-reveal ios-card mx-4 mt-3 space-y-2.5 p-3 text-xs text-[var(--ink)]"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -484,6 +484,10 @@ export function App() {
           ref={moreDialogRef}
           {...({ closedby: 'any' } as Record<string, string>)}
           aria-labelledby={moreTitleId}
+          onCancel={(e) => {
+            e.preventDefault();
+            setMoreSheetOpen(false);
+          }}
           onClose={() => setMoreSheetOpen(false)}
           className="bottom-sheet"
         >

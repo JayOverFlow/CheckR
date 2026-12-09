@@ -387,7 +387,7 @@ export function ActivePassesView({
         {overdueCount > 0 && (
           <div
             role="status"
-            className="flex items-center justify-between gap-2 rounded-[10px] border border-[var(--alert)]/40 bg-[var(--alert-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--alert)]"
+            className="ios-reveal flex items-center justify-between gap-2 rounded-[10px] border border-[var(--alert)]/40 bg-[var(--alert-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--alert)]"
           >
             <span className="tabular">
               {overdueCount} Overdue Hall{' '}
@@ -409,7 +409,7 @@ export function ActivePassesView({
         {errorBanner && (
           <div
             role="alert"
-            className="flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+            className="ios-reveal flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
           >
             <div className="flex items-start gap-2 pt-0.5">
               <AlertCircle

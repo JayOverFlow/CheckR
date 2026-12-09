@@ -256,27 +256,58 @@ body {
 
 /* Native <dialog> iOS Bottom Sheet */
 dialog.bottom-sheet {
-  border: none;
-  padding: 0;
-  background: transparent;
-  max-width: none;
-  max-height: none;
-}
-
-dialog.bottom-sheet[open] {
   position: fixed;
   inset: auto 0 0 0;
   width: min(480px, 100vw);
+  max-width: none;
   margin: 0 auto;
-  background: var(--paper);
-  color: var(--ink);
+  border: none;
+  border-top: 1px solid var(--border);
   border-top-left-radius: 16px;
   border-top-right-radius: 16px;
-  border-top: 1px solid var(--border);
+  background: var(--paper);
+  color: var(--ink);
   padding: 10px 16px max(18px, env(safe-area-inset-bottom, 0px));
   max-height: 88dvh;
   overflow-y: auto;
   box-shadow: 0 -10px 32px rgba(17, 17, 17, 0.22);
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 240ms;
+  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.bottom-sheet {
+    transform: translateY(100%);
+  }
+}
+
+dialog.bottom-sheet[open]:where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.bottom-sheet[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.bottom-sheet[open]:where(:not([data-closing])) {
+    transform: translateY(var(--sheet-drag-y, 0px));
+  }
+
+  @starting-style {
+    dialog.bottom-sheet[open]:where(:not([data-closing])) {
+      transform: translateY(100%);
+    }
+  }
+}
+
+dialog.bottom-sheet[data-closing] {
+  pointer-events: none;
 }
 
 dialog.bottom-sheet:modal {
@@ -284,9 +315,51 @@ dialog.bottom-sheet:modal {
 }
 
 dialog.bottom-sheet::backdrop {
-  background: rgba(17, 17, 17, 0.42);
+  background-color: rgba(17, 17, 17, 0);
   overflow: hidden;
   overscroll-behavior: contain;
+  transition-property: background-color, display, overlay;
+  transition-duration: 240ms;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgba(17, 17, 17, 0.42);
+}
+
+@starting-style {
+  dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
+    background-color: rgba(17, 17, 17, 0);
+  }
+}
+
+@keyframes iosReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ios-reveal,
+.scan-banner {
+  animation: iosReveal 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.bottom-sheet,
+  dialog.bottom-sheet::backdrop {
+    transition-duration: 0.01ms;
+  }
+
+  .ios-reveal,
+  .scan-banner {
+    animation: none;
+  }
 }
 
 .sheet-list {
