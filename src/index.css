@@ -252,6 +252,7 @@ body {
   border-radius: 9999px;
   background: var(--border-strong);
   margin: 0 auto 12px;
+  touch-action: none;
 }
 
 /* Native <dialog> iOS Bottom Sheet */
@@ -310,6 +311,11 @@ dialog.bottom-sheet[data-closing] {
   pointer-events: none;
 }
 
+dialog.bottom-sheet[data-dragging] {
+  transition: none;
+  user-select: none;
+}
+
 dialog.bottom-sheet:modal {
   overscroll-behavior: contain;
 }
@@ -354,6 +360,10 @@ dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
   dialog.bottom-sheet,
   dialog.bottom-sheet::backdrop {
     transition-duration: 0.01ms;
+  }
+
+  dialog.bottom-sheet[open][data-dragging] {
+    transform: translateY(var(--sheet-drag-y, 0px));
   }
 
   .ios-reveal,
