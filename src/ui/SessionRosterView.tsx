@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   ChevronDown,
   ClipboardList,
@@ -41,6 +42,7 @@ import {
   type RosterStatusFilter,
 } from './rosterFilter.ts';
 import { useModalDialog } from './useModalDialog.ts';
+import { useTransientFeedback } from './useTransientFeedback.ts';
 
 interface SessionRosterViewProps {
   service: CheckRService;
@@ -89,6 +91,7 @@ export function SessionRosterView({
   >(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const noteFeedback = useTransientFeedback();
 
   const closeDialogRef = useRef<HTMLDialogElement | null>(null);
   const closeTitleId = useId();
@@ -287,6 +290,7 @@ export function SessionRosterView({
     e.preventDefault();
     if (!activeSession) return;
     setErrorBanner(null);
+    noteFeedback.clear(studentId);
     try {
       await service.recordManualAttendance({
         classSessionId: activeSession.id,
@@ -296,6 +300,7 @@ export function SessionRosterView({
       });
       setEditingNoteStudentId(null);
       setNoteDraft('');
+      noteFeedback.trigger(studentId);
     } catch (err) {
       setErrorBanner(
         err instanceof Error ? err.message : 'Could not update note.',
@@ -728,18 +733,31 @@ export function SessionRosterView({
                       <button
                         type="button"
                         onClick={() => {
+                          noteFeedback.clear(student.id);
                           setEditingNoteStudentId(student.id);
                           setNoteDraft(attendanceRecord.note ?? '');
                         }}
                         className="ios-btn-secondary w-full text-xs"
                       >
-                        <MessageSquarePlus
-                          className="h-3.5 w-3.5"
-                          aria-hidden="true"
-                        />
-                        {attendanceRecord.note
-                          ? 'Edit Attendance Note'
-                          : 'Add Attendance Note'}
+                        {noteFeedback.isConfirmed(student.id) ? (
+                          <>
+                            <Check
+                              className="h-3.5 w-3.5 text-[var(--attendance)]"
+                              aria-hidden="true"
+                            />
+                            Saved
+                          </>
+                        ) : (
+                          <>
+                            <MessageSquarePlus
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            {attendanceRecord.note
+                              ? 'Edit Attendance Note'
+                              : 'Add Attendance Note'}
+                          </>
+                        )}
                       </button>
                     )}
 
