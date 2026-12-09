@@ -10,6 +10,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
   Camera,
+  Check,
   CheckCircle2,
   ChevronRight,
   Download,
@@ -38,6 +39,7 @@ import type { CheckRService } from '../service/index.ts';
 import { getErrorMessage } from '../utils/errors.ts';
 import { formatDateIso, formatTime12h } from '../utils/time.ts';
 import { useModalDialog } from './useModalDialog.ts';
+import { useTransientFeedback } from './useTransientFeedback.ts';
 
 interface SettingsViewProps {
   service: CheckRService;
@@ -114,6 +116,7 @@ export function SettingsView({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const restoreTitleId = useId();
   const wipeTitleId = useId();
+  const feedback = useTransientFeedback();
 
   useEffect(() => {
     setGraceInput(String(settings.defaultLateGracePeriodMinutes));
@@ -163,6 +166,7 @@ export function SettingsView({
   async function handleSaveDefaults(e: FormEvent) {
     e.preventDefault();
     setStatusNotice(null);
+    feedback.clear('save-defaults');
     const grace = Number(graceInput);
     const overdue = Number(overdueInput);
     if (
@@ -184,6 +188,7 @@ export function SettingsView({
         defaultOverdueThresholdMinutes: overdue,
       });
       setStatusNotice({ tone: 'success', text: 'Default thresholds saved.' });
+      feedback.trigger('save-defaults');
     } catch (error) {
       setStatusNotice({
         tone: 'error',
@@ -249,8 +254,11 @@ export function SettingsView({
     });
   }
 
-  async function handleExportBackup(): Promise<boolean> {
+  async function handleExportBackup(
+    feedbackKey: 'export-backup' | 'export-backup-wipe' = 'export-backup',
+  ): Promise<boolean> {
     setStatusNotice(null);
+    feedback.clear(feedbackKey);
     setIsWorking(true);
     try {
       const { json, filename } = await service.exportJsonBackup();
@@ -268,6 +276,9 @@ export function SettingsView({
               ? 'Backup saved to device history; share sheet closed.'
               : `Downloaded ${filename}.`,
       });
+      if (outcome !== 'cancelled') {
+        feedback.trigger(feedbackKey);
+      }
       return true;
     } catch (error) {
       setStatusNotice({
@@ -466,7 +477,14 @@ export function SettingsView({
 
             <div className="p-3">
               <button type="submit" className="ios-btn-primary w-full text-sm">
-                Save Defaults
+                {feedback.isConfirmed('save-defaults') ? (
+                  <>
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                    Saved
+                  </>
+                ) : (
+                  'Save Defaults'
+                )}
               </button>
             </div>
           </div>
@@ -637,19 +655,31 @@ export function SettingsView({
           <button
             type="button"
             disabled={isWorking}
-            onClick={handleExportBackup}
+            onClick={() => {
+              void handleExportBackup('export-backup');
+            }}
             className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)] disabled:opacity-50"
           >
             <div className="flex items-center gap-3">
               <span
                 aria-hidden="true"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)] text-white"
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white ${
+                  feedback.isConfirmed('export-backup')
+                    ? 'bg-[var(--attendance)]'
+                    : 'bg-[var(--primary)]'
+                }`}
               >
-                <Download className="h-4 w-4" />
+                {feedback.isConfirmed('export-backup') ? (
+                  <Check className="h-4 w-4" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
               </span>
               <div>
                 <p className="text-[15px] font-semibold text-[var(--ink)]">
-                  Export Full Backup (JSON)
+                  {feedback.isConfirmed('export-backup')
+                    ? 'Exported'
+                    : 'Export Full Backup (JSON)'}
                 </p>
                 <p className="text-xs text-[var(--ink-muted)]">
                   Save to Files, iCloud Drive, or laptop
@@ -924,12 +954,21 @@ export function SettingsView({
                   type="button"
                   disabled={isWorking}
                   onClick={() => {
-                    void handleExportBackup();
+                    void handleExportBackup('export-backup-wipe');
                   }}
                   className="ios-btn-primary w-full text-sm"
                 >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  Export JSON Backup First
+                  {feedback.isConfirmed('export-backup-wipe') ? (
+                    <>
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                      Exported
+                    </>
+                  ) : (
+                    <>
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      Export JSON Backup First
+                    </>
+                  )}
                 </button>
 
                 <div className="flex gap-2">

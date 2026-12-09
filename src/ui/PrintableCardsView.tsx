@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AlertCircle, CheckCircle2, Info, Printer, QrCode, Search, X } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, Info, Printer, QrCode, Search, X } from 'lucide-react';
 import { shareOrDownloadFile } from '../adapters/exportFile.ts';
 import type { Section, Student } from '../db/types.ts';
 import type { CheckRService } from '../service/index.ts';
@@ -11,6 +11,7 @@ import {
   renderPrintableCardsPdf,
 } from '../service/printableCardsPdf.ts';
 import { matchesStudentQuery } from './rosterFilter.ts';
+import { useTransientFeedback } from './useTransientFeedback.ts';
 
 export interface CardPrintPreset {
   sectionId: string;
@@ -51,6 +52,7 @@ export function PrintableCardsView({
     tone: 'success' | 'error';
     text: string;
   } | null>(null);
+  const pdfFeedback = useTransientFeedback();
 
   useEffect(() => {
     if (!preset) return;
@@ -126,6 +128,7 @@ export function PrintableCardsView({
     if (cards.length === 0 || isExporting) return;
     setIsExporting(true);
     setExportNotice(null);
+    pdfFeedback.clear('print-pdf');
     try {
       const activeSection = sections.find((s) => s.id === activeSectionId);
       const filename = buildPrintableCardsPdfFilename(
@@ -143,6 +146,7 @@ export function PrintableCardsView({
           tone: 'success',
           text: `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${filename} (${cards.length} ${cards.length === 1 ? 'card' : 'cards'}).`,
         });
+        pdfFeedback.trigger('print-pdf');
       }
     } catch (err) {
       setExportNotice({
@@ -197,8 +201,22 @@ export function PrintableCardsView({
             onClick={handleExportPdf}
             className="ios-btn-primary shrink-0 px-3.5 text-sm"
           >
-            <Printer className="h-4 w-4" aria-hidden="true" />
-            {isExporting ? 'Building PDF…' : `Print PDF (${cards.length})`}
+            {isExporting ? (
+              <>
+                <Printer className="h-4 w-4" aria-hidden="true" />
+                Building PDF…
+              </>
+            ) : pdfFeedback.isConfirmed('print-pdf') ? (
+              <>
+                <Check className="h-4 w-4" aria-hidden="true" />
+                PDF Exported
+              </>
+            ) : (
+              <>
+                <Printer className="h-4 w-4" aria-hidden="true" />
+                {`Print PDF (${cards.length})`}
+              </>
+            )}
           </button>
         </div>
 
