@@ -205,7 +205,7 @@ export function PrintableCardsView({
         {exportNotice && (
           <div
             role="status"
-            className={`flex items-start justify-between gap-2 rounded-[10px] border px-3 py-2.5 text-xs ${
+            className={`ios-reveal flex items-start justify-between gap-2 rounded-[10px] border px-3 py-2.5 text-xs ${
               exportNotice.tone === 'success'
                 ? 'border-[var(--attendance)]/35 bg-[var(--attendance-soft)] text-[var(--attendance-strong)]'
                 : 'border-[var(--alert)]/40 bg-[var(--alert-soft)] text-[#7F1D1D]'

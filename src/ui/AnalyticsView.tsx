@@ -175,6 +175,13 @@ export function AnalyticsView({
     );
   }, [analytics, selectedStudentId]);
 
+  const lastStudentSummaryRef = useRef<StudentAnalyticsSummary | null>(null);
+  if (selectedStudentSummary !== null) {
+    lastStudentSummaryRef.current = selectedStudentSummary;
+  }
+  const renderedStudentSummary =
+    selectedStudentSummary ?? lastStudentSummaryRef.current;
+
   const effectiveExportSessionId = useMemo(() => {
     if (exportScope === 'window' || !analytics) return null;
     return analytics.sessionHistory.some((s) => s.session.id === exportScope)
@@ -702,7 +709,7 @@ export function AnalyticsView({
           {exportNotice && (
             <div
               role="status"
-              className={`flex items-start justify-between gap-2 rounded-[10px] border px-3 py-2.5 text-xs ${
+              className={`ios-reveal flex items-start justify-between gap-2 rounded-[10px] border px-3 py-2.5 text-xs ${
                 exportNotice.tone === 'success'
                   ? 'border-[var(--attendance)]/35 bg-[var(--attendance-soft)] text-[var(--attendance-strong)]'
                   : 'border-[var(--alert)]/40 bg-[var(--alert-soft)] text-[#7F1D1D]'
@@ -906,7 +913,7 @@ export function AnalyticsView({
           if (selectedStudentId !== null) setSelectedStudentId(null);
         }}
       >
-        {selectedStudentSummary && (
+        {renderedStudentSummary && (
           <div className="space-y-4">
             <div className="sheet-grabber" aria-hidden="true" />
             <div className="flex items-start justify-between gap-2">
@@ -916,10 +923,10 @@ export function AnalyticsView({
                     id={studentDialogTitleId}
                     className="font-display text-lg font-bold text-[var(--ink)]"
                   >
-                    {selectedStudentSummary.student.lastName},{' '}
-                    {selectedStudentSummary.student.firstName}
+                    {renderedStudentSummary.student.lastName},{' '}
+                    {renderedStudentSummary.student.firstName}
                   </h1>
-                  {!selectedStudentSummary.student.active && (
+                  {!renderedStudentSummary.student.active && (
                     <span className="rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
                       Inactive
                     </span>
@@ -927,10 +934,10 @@ export function AnalyticsView({
                 </div>
                 <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[var(--ink-muted)]">
                   <span className="scan-code rounded bg-[var(--surface-subtle)] px-1.5 py-0.5">
-                    {selectedStudentSummary.student.scanCode}
+                    {renderedStudentSummary.student.scanCode}
                   </span>
-                  {selectedStudentSummary.student.studentId && (
-                    <span>ID: {selectedStudentSummary.student.studentId}</span>
+                  {renderedStudentSummary.student.studentId && (
+                    <span>ID: {renderedStudentSummary.student.studentId}</span>
                   )}
                   <span>{bounds.label}</span>
                 </p>
@@ -948,7 +955,7 @@ export function AnalyticsView({
             <div className="tabular grid grid-cols-3 gap-2 text-center text-xs">
               <div className="rounded-[10px] border border-[var(--attendance)]/25 bg-[var(--attendance-soft)] px-2 py-2.5">
                 <p className="text-base font-bold text-[var(--attendance-strong)]">
-                  {formatRatePercent(selectedStudentSummary.attendanceRate)}
+                  {formatRatePercent(renderedStudentSummary.attendanceRate)}
                 </p>
                 <p className="font-medium text-[var(--attendance-strong)]">
                   Attendance
@@ -956,7 +963,7 @@ export function AnalyticsView({
               </div>
               <div className="ios-card px-2 py-2.5">
                 <p className="text-base font-bold text-[var(--ink)]">
-                  {selectedStudentSummary.hallPassCount}
+                  {renderedStudentSummary.hallPassCount}
                 </p>
                 <p className="font-medium text-[var(--ink-muted)]">
                   Hall Passes
@@ -965,24 +972,24 @@ export function AnalyticsView({
               <div className="ios-card px-2 py-2.5">
                 <p
                   className={`text-base font-bold ${
-                    selectedStudentSummary.overduePassCount > 0
+                    renderedStudentSummary.overduePassCount > 0
                       ? 'text-[var(--alert)]'
                       : 'text-[var(--ink)]'
                   }`}
                 >
-                  {selectedStudentSummary.overduePassCount}
+                  {renderedStudentSummary.overduePassCount}
                 </p>
                 <p className="font-medium text-[var(--ink-muted)]">Overdue</p>
               </div>
             </div>
 
             <div className="sheet-list space-y-2">
-              {selectedStudentSummary.records.length === 0 ? (
+              {renderedStudentSummary.records.length === 0 ? (
                 <p className="ios-card p-3 text-center text-xs text-[var(--ink-muted)]">
                   No Attendance Records or Hall Passes in this window.
                 </p>
               ) : (
-                selectedStudentSummary.records.map((detail) => {
+                renderedStudentSummary.records.map((detail) => {
                   const start12h = formatTime12h(
                     parseLocalDateTime(
                       detail.session.date,

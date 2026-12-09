@@ -52,7 +52,7 @@ export function PwaUpdateBanner() {
   return (
     <div
       role="status"
-      className="ios-card mx-4 mt-3 flex items-center justify-between gap-2.5 p-3 text-xs text-[var(--ink)]"
+      className="ios-reveal ios-card mx-4 mt-3 flex items-center justify-between gap-2.5 p-3 text-xs text-[var(--ink)]"
     >
       <div className="flex min-w-0 items-start gap-2.5">
         <span
@@ -74,7 +74,7 @@ export function PwaUpdateBanner() {
             Update ready — tap when online
           </p>
           {offlineNotice && (
-            <p className="mt-0.5 text-[var(--hallpass-ink)]">
+            <p className="ios-reveal mt-0.5 text-[var(--hallpass-ink)]">
               Currently offline. Reconnect to Wi-Fi or cellular, then tap Update.
             </p>
           )}

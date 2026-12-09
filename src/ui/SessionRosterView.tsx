@@ -495,7 +495,7 @@ export function SessionRosterView({
         {errorBanner && (
           <div
             role="alert"
-            className="flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+            className="ios-reveal flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
           >
             <div className="flex items-start gap-2 pt-0.5">
               <AlertCircle
@@ -701,7 +701,7 @@ export function SessionRosterView({
 
                 {/* Inline Quick-Edit Tray */}
                 {isExpanded && (
-                  <div className="border-t border-[var(--border)] bg-[var(--surface-low)] px-3.5 py-3 space-y-2.5">
+                  <div className="ios-reveal border-t border-[var(--border)] bg-[var(--surface-low)] px-3.5 py-3 space-y-2.5">
                     <div className="grid grid-cols-4 gap-1.5">
                       {ATTENDANCE_STATUSES.map((status) => {
                         const selected = attendanceRecord?.status === status;
@@ -748,7 +748,7 @@ export function SessionRosterView({
                         onSubmit={(e) =>
                           handleSaveNote(e, student.id, attendanceRecord.status)
                         }
-                        className="flex items-center gap-1.5"
+                        className="ios-reveal flex items-center gap-1.5"
                       >
                         <input
                           type="text"

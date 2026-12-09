@@ -45,6 +45,11 @@ export function HallPassEditDialog({
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const titleId = useId();
   const open = passView !== null;
+  const lastPassViewRef = useRef<HallPassView | null>(null);
+  if (passView !== null) {
+    lastPassViewRef.current = passView;
+  }
+  const renderedPassView = passView ?? lastPassViewRef.current;
 
   useEffect(() => {
     if (!passView) return;
@@ -123,7 +128,7 @@ export function HallPassEditDialog({
         if (open) onClose();
       }}
     >
-      {passView && (
+      {renderedPassView && (
         <form onSubmit={handleSave} className="space-y-4">
           <div className="sheet-grabber" aria-hidden="true" />
           <div className="flex items-start justify-between gap-2">
@@ -135,8 +140,9 @@ export function HallPassEditDialog({
                 Edit Hall Pass
               </h1>
               <p className="tabular truncate text-xs text-[var(--ink-muted)]">
-                {passView.student.lastName}, {passView.student.firstName} · Out{' '}
-                {formatTime12h(passView.hallPass.timeOut, true)}
+                {renderedPassView.student.lastName},{' '}
+                {renderedPassView.student.firstName} · Out{' '}
+                {formatTime12h(renderedPassView.hallPass.timeOut, true)}
               </p>
             </div>
             <button
@@ -152,7 +158,7 @@ export function HallPassEditDialog({
           {errorMessage && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
             >
               <AlertCircle
                 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"

@@ -98,6 +98,12 @@ export function SectionsView({
 
   // Edit Student bottom-sheet state
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
+  const lastEditingStudentRef = useRef<Student | null>(null);
+  if (editingStudent !== null) {
+    lastEditingStudentRef.current = editingStudent;
+  }
+  const renderedEditingStudent =
+    editingStudent ?? lastEditingStudentRef.current;
   const [editLastName, setEditLastName] = useState('');
   const [editFirstName, setEditFirstName] = useState('');
   const [editStudentId, setEditStudentId] = useState('');
@@ -418,7 +424,7 @@ export function SectionsView({
       {errorBanner && (
         <div
           role="alert"
-          className="flex items-start justify-between gap-3 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3.5 py-2.5 text-sm text-[#7F1D1D]"
+          className="ios-reveal flex items-start justify-between gap-3 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3.5 py-2.5 text-sm text-[#7F1D1D]"
         >
           <div className="flex items-start gap-2 pt-0.5">
             <AlertCircle
@@ -736,7 +742,7 @@ export function SectionsView({
       {activeSection && renamingSection && (
         <form
           onSubmit={handleRenameSection}
-          className="ios-card p-3.5 space-y-2.5"
+          className="ios-reveal ios-card p-3.5 space-y-2.5"
         >
           <label className="block text-xs font-semibold text-[var(--ink)]">
             Rename Section
@@ -769,7 +775,7 @@ export function SectionsView({
       {activeSection && showAddStudent && (
         <form
           onSubmit={handleAddStudent}
-          className="ios-card p-3.5 space-y-3"
+          className="ios-reveal ios-card p-3.5 space-y-3"
         >
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-[var(--ink)]">
@@ -1091,7 +1097,7 @@ export function SectionsView({
           {newSectionError && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
             >
               <AlertCircle
                 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
@@ -1145,7 +1151,7 @@ export function SectionsView({
           if (editingStudent) closeEditStudent();
         }}
       >
-        {editingStudent && (
+        {renderedEditingStudent && (
           <div className="space-y-4">
             <div className="sheet-grabber" aria-hidden="true" />
             <div className="flex items-start justify-between gap-2">
@@ -1154,13 +1160,14 @@ export function SectionsView({
                   id={editStudentTitleId}
                   className="font-display truncate text-lg font-bold text-[var(--ink)]"
                 >
-                  {editingStudent.lastName}, {editingStudent.firstName}
+                  {renderedEditingStudent.lastName},{' '}
+                  {renderedEditingStudent.firstName}
                 </h1>
                 <p className="scan-code text-[var(--ink-muted)]">
-                  Scan Code: {editingStudent.scanCode}
-                  {editingStudent.retiredScanCodes.length > 0 && (
+                  Scan Code: {renderedEditingStudent.scanCode}
+                  {renderedEditingStudent.retiredScanCodes.length > 0 && (
                     <span className="ml-2 font-sans text-xs font-normal">
-                      ({editingStudent.retiredScanCodes.length} retired)
+                      ({renderedEditingStudent.retiredScanCodes.length} retired)
                     </span>
                   )}
                 </p>
@@ -1178,7 +1185,7 @@ export function SectionsView({
             {sheetError && (
               <div
                 role="alert"
-                className="flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+                className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
               >
                 <AlertCircle
                   className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
@@ -1191,7 +1198,7 @@ export function SectionsView({
             {regeneratedCodes && (
               <div
                 role="status"
-                className="rounded-[10px] border border-[var(--attendance)]/40 bg-[var(--attendance-soft)] p-3 space-y-2 text-xs text-[var(--attendance-strong)]"
+                className="ios-reveal rounded-[10px] border border-[var(--attendance)]/40 bg-[var(--attendance-soft)] p-3 space-y-2 text-xs text-[var(--attendance-strong)]"
               >
                 <p className="font-semibold">
                   New Scan Code{' '}
@@ -1207,16 +1214,16 @@ export function SectionsView({
                 {onPrintReplacementCard && (
                   <button
                     type="button"
-                    disabled={!editingStudent.active}
+                    disabled={!renderedEditingStudent.active}
                     onClick={() => {
-                      const { sectionId, id } = editingStudent;
+                      const { sectionId, id } = renderedEditingStudent;
                       closeEditStudent();
                       onPrintReplacementCard(sectionId, id);
                     }}
                     className="ios-btn-primary w-full text-xs"
                   >
                     <QrCode className="h-4 w-4" aria-hidden="true" />
-                    {editingStudent.active
+                    {renderedEditingStudent.active
                       ? 'Print Replacement Card'
                       : 'Mark Active to Print QR Card'}
                   </button>
@@ -1269,16 +1276,16 @@ export function SectionsView({
               {onPrintReplacementCard && !regeneratedCodes && (
                 <button
                   type="button"
-                  disabled={!editingStudent.active}
+                  disabled={!renderedEditingStudent.active}
                   onClick={() => {
-                    const { sectionId, id } = editingStudent;
+                    const { sectionId, id } = renderedEditingStudent;
                     closeEditStudent();
                     onPrintReplacementCard(sectionId, id);
                   }}
                   className="ios-btn-secondary w-full text-sm"
                 >
                   <QrCode className="h-4 w-4" aria-hidden="true" />
-                  {editingStudent.active
+                  {renderedEditingStudent.active
                     ? 'Print Replacement Card'
                     : 'Mark Active to Print QR Card'}
                 </button>
@@ -1286,10 +1293,10 @@ export function SectionsView({
 
               <button
                 type="button"
-                onClick={() => handleToggleActive(editingStudent)}
+                onClick={() => handleToggleActive(renderedEditingStudent)}
                 className="ios-btn-secondary w-full text-sm"
               >
-                {editingStudent.active ? (
+                {renderedEditingStudent.active ? (
                   <>
                     <UserX
                       className="h-4 w-4 text-[var(--hallpass)]"
@@ -1342,17 +1349,19 @@ export function SectionsView({
                   </p>
                   <p className="text-xs text-[var(--ink-muted)]">
                     Regenerating retires{' '}
-                    <span className="scan-code">{editingStudent.scanCode}</span>{' '}
+                    <span className="scan-code">
+                      {renderedEditingStudent.scanCode}
+                    </span>{' '}
                     and preserves all past records.
                   </p>
                 </div>
 
                 {confirmRegenerate ? (
-                  <div className="rounded-[10px] border border-[var(--hallpass)] bg-[var(--hallpass-soft)] p-3 space-y-2.5">
+                  <div className="ios-reveal rounded-[10px] border border-[var(--hallpass)] bg-[var(--hallpass-soft)] p-3 space-y-2.5">
                     <p className="text-xs font-medium text-[var(--hallpass-ink)]">
                       Retire{' '}
                       <span className="scan-code">
-                        {editingStudent.scanCode}
+                        {renderedEditingStudent.scanCode}
                       </span>{' '}
                       and assign a new Scan Code? The old card will stop
                       scanning immediately.
