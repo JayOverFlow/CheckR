@@ -38,7 +38,7 @@ import type { BackupPreview } from '../service/backup.ts';
 import type { CheckRService } from '../service/index.ts';
 import { getErrorMessage } from '../utils/errors.ts';
 import { formatDateIso, formatTime12h } from '../utils/time.ts';
-import { useModalDialog } from './useModalDialog.ts';
+import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
 import { useTransientFeedback } from './useTransientFeedback.ts';
 
 interface SettingsViewProps {
@@ -91,12 +91,7 @@ export function SettingsView({
     rawJson: string;
     preview: BackupPreview;
   } | null>(null);
-  const lastRestorePreviewRef = useRef<typeof restorePreview>(null);
-  if (restorePreview !== null) {
-    lastRestorePreviewRef.current = restorePreview;
-  }
-  const renderedRestorePreview =
-    restorePreview ?? lastRestorePreviewRef.current;
+  const renderedRestorePreview = useRetainedValue(restorePreview);
   const [isWorking, setIsWorking] = useState(false);
 
   // Double-confirmed data wipe dialog state
@@ -105,11 +100,7 @@ export function SettingsView({
     action: WipeAction;
     step: 1 | 2;
   } | null>(null);
-  const lastWipeModalRef = useRef<typeof wipeModal>(null);
-  if (wipeModal !== null) {
-    lastWipeModalRef.current = wipeModal;
-  }
-  const renderedWipeModal = wipeModal ?? lastWipeModalRef.current;
+  const renderedWipeModal = useRetainedValue(wipeModal);
 
   const restoreDialogRef = useRef<HTMLDialogElement | null>(null);
   const wipeDialogRef = useRef<HTMLDialogElement | null>(null);

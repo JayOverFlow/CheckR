@@ -12,7 +12,7 @@ import {
   formatTime24h,
   parseLocalDateTime,
 } from '../utils/time.ts';
-import { useModalDialog } from './useModalDialog.ts';
+import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
 
 const HALL_PASS_STATUSES: readonly HallPassStatus[] = [
   'Active',
@@ -45,11 +45,7 @@ export function HallPassEditDialog({
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const titleId = useId();
   const open = passView !== null;
-  const lastPassViewRef = useRef<HallPassView | null>(null);
-  if (passView !== null) {
-    lastPassViewRef.current = passView;
-  }
-  const renderedPassView = passView ?? lastPassViewRef.current;
+  const renderedPassView = useRetainedValue(passView);
 
   useEffect(() => {
     if (!passView) return;
