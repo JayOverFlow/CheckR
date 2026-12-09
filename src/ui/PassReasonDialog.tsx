@@ -9,7 +9,7 @@ import {
 import type { HallPassView, SessionRosterEntry } from '../service/index.ts';
 import { classifyArrivalStatus } from '../service/sessions.ts';
 import { formatTime12h } from '../utils/time.ts';
-import { useModalDialog } from './useModalDialog.ts';
+import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
 
 export interface PassReasonPromptData {
   student: Student;
@@ -66,6 +66,7 @@ export function PassReasonDialog({
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const titleId = useId();
   const open = prompt !== null;
+  const renderedPrompt = useRetainedValue(prompt);
 
   useEffect(() => {
     if (open) {
@@ -89,7 +90,7 @@ export function PassReasonDialog({
         if (open) onCancel();
       }}
     >
-      {prompt && (
+      {renderedPrompt && (
         <div className="space-y-3">
           <div className="sheet-grabber" aria-hidden="true" />
           <div className="flex items-start justify-between gap-2">
@@ -101,8 +102,9 @@ export function PassReasonDialog({
                 Issue Hall Pass
               </h1>
               <p className="tabular truncate text-xs font-medium text-[var(--ink-muted)]">
-                {prompt.student.lastName}, {prompt.student.firstName} · Time Out{' '}
-                {formatTime12h(prompt.timeOut, true)}
+                {renderedPrompt.student.lastName},{' '}
+                {renderedPrompt.student.firstName} · Time Out{' '}
+                {formatTime12h(renderedPrompt.timeOut, true)}
               </p>
             </div>
             <button
@@ -115,18 +117,18 @@ export function PassReasonDialog({
             </button>
           </div>
 
-          {prompt.activeRestroomCount > 0 && (
+          {renderedPrompt.activeRestroomCount > 0 && (
             <div
               role="status"
-              className="flex items-start gap-2 rounded-[10px] border border-[var(--hallpass)]/35 bg-[var(--hallpass-soft)] px-3 py-2 text-xs text-[var(--hallpass-ink)]"
+              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--hallpass)]/35 bg-[var(--hallpass-soft)] px-3 py-2 text-xs text-[var(--hallpass-ink)]"
             >
               <AlertTriangle
                 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hallpass)]"
                 aria-hidden="true"
               />
               <span>
-                {prompt.activeRestroomCount}{' '}
-                {prompt.activeRestroomCount === 1
+                {renderedPrompt.activeRestroomCount}{' '}
+                {renderedPrompt.activeRestroomCount === 1
                   ? 'Student is'
                   : 'Students are'}{' '}
                 already out for Restroom.
@@ -134,27 +136,28 @@ export function PassReasonDialog({
             </div>
           )}
 
-          {prompt.needsAutoAttendance && prompt.autoAttendanceStatus && (
-            <div
-              role="status"
-              className="flex items-start gap-2 rounded-[10px] border border-[var(--attendance)]/30 bg-[var(--attendance-soft)] px-3 py-2 text-xs text-[var(--attendance-strong)]"
-            >
-              <Info
-                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--attendance)]"
-                aria-hidden="true"
-              />
-              <span>
-                Currently not marked Present/Late — issuing a Hall Pass will
-                automatically record Attendance Status as{' '}
-                <strong>{prompt.autoAttendanceStatus}</strong>.
-              </span>
-            </div>
-          )}
+          {renderedPrompt.needsAutoAttendance &&
+            renderedPrompt.autoAttendanceStatus && (
+              <div
+                role="status"
+                className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--attendance)]/30 bg-[var(--attendance-soft)] px-3 py-2 text-xs text-[var(--attendance-strong)]"
+              >
+                <Info
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--attendance)]"
+                  aria-hidden="true"
+                />
+                <span>
+                  Currently not marked Present/Late — issuing a Hall Pass will
+                  automatically record Attendance Status as{' '}
+                  <strong>{renderedPrompt.autoAttendanceStatus}</strong>.
+                </span>
+              </div>
+            )}
 
           {errorMessage && (
             <div
               role="alert"
-              className="rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+              className="ios-reveal rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
             >
               {errorMessage}
             </div>
@@ -181,11 +184,12 @@ export function PassReasonDialog({
                   className={`reason-btn${isOther ? ' col-span-2' : ''}`}
                 >
                   <span>{reason}</span>
-                  {reason === 'Restroom' && prompt.activeRestroomCount > 0 && (
-                    <span className="tabular rounded-full bg-[var(--hallpass-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--hallpass-ink)]">
-                      {prompt.activeRestroomCount} out
-                    </span>
-                  )}
+                  {reason === 'Restroom' &&
+                    renderedPrompt.activeRestroomCount > 0 && (
+                      <span className="tabular rounded-full bg-[var(--hallpass-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--hallpass-ink)]">
+                        {renderedPrompt.activeRestroomCount} out
+                      </span>
+                    )}
                 </button>
               );
             })}

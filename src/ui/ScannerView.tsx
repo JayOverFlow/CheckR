@@ -704,6 +704,7 @@ export function ScannerView({
             onPointerLeave={() => setBannerFocusHeld(false)}
           >
             <div
+              key={banner.id}
               role="status"
               aria-live="polite"
               className={`scan-banner ${banner.tone}`}

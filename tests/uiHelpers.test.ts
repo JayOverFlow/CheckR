@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionRosterEntry } from '../src/service/sessions.ts';
 import {
   computeLateRate,
@@ -6,6 +6,10 @@ import {
   computePassesPerSession,
 } from '../src/ui/analyticsMetrics.ts';
 import { filterRosterEntries } from '../src/ui/rosterFilter.ts';
+import {
+  createTransientFeedbackController,
+  DEFAULT_FEEDBACK_DURATION_MS,
+} from '../src/ui/useTransientFeedback.ts';
 
 function makeEntry(
   id: string,
@@ -97,5 +101,92 @@ describe('analyticsMetrics', () => {
     expect(computePassReasonPercent(0, 0)).toBe(0);
     expect(computePassReasonPercent(8, 13)).toBe(62);
     expect(computePassReasonPercent(3, 13)).toBe(23);
+  });
+});
+
+describe('createTransientFeedbackController', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('marks a triggered key confirmed and clears it after the duration', () => {
+    const snapshots: string[][] = [];
+    const controller = createTransientFeedbackController((keys) => {
+      snapshots.push([...keys]);
+    });
+
+    expect(controller.isConfirmed('save')).toBe(false);
+    controller.trigger('save');
+    expect(controller.isConfirmed('save')).toBe(true);
+
+    vi.advanceTimersByTime(DEFAULT_FEEDBACK_DURATION_MS - 1);
+    expect(controller.isConfirmed('save')).toBe(true);
+
+    vi.advanceTimersByTime(1);
+    expect(controller.isConfirmed('save')).toBe(false);
+    expect(snapshots).toEqual([['save'], []]);
+  });
+
+  it('clears the prior timer on rapid repeat triggers of the same key', () => {
+    const controller = createTransientFeedbackController(() => {});
+
+    controller.trigger('save');
+    vi.advanceTimersByTime(1000);
+    expect(controller.isConfirmed('save')).toBe(true);
+
+    controller.trigger('save');
+    vi.advanceTimersByTime(500);
+    // Original 1500ms mark has passed, but the second trigger extended it.
+    expect(controller.isConfirmed('save')).toBe(true);
+
+    vi.advanceTimersByTime(999);
+    expect(controller.isConfirmed('save')).toBe(true);
+
+    vi.advanceTimersByTime(1);
+    expect(controller.isConfirmed('save')).toBe(false);
+  });
+
+  it('tracks multiple keys independently and clears one without affecting others', () => {
+    const controller = createTransientFeedbackController(() => {});
+
+    controller.trigger('row-a');
+    vi.advanceTimersByTime(800);
+    controller.trigger('row-b');
+
+    expect(controller.isConfirmed('row-a')).toBe(true);
+    expect(controller.isConfirmed('row-b')).toBe(true);
+
+    controller.clear('row-a');
+    expect(controller.isConfirmed('row-a')).toBe(false);
+    expect(controller.isConfirmed('row-b')).toBe(true);
+
+    // No-op when clearing an unconfirmed key.
+    controller.clear('row-missing');
+    expect(controller.isConfirmed('row-b')).toBe(true);
+
+    vi.advanceTimersByTime(1499);
+    expect(controller.isConfirmed('row-b')).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(controller.isConfirmed('row-b')).toBe(false);
+  });
+
+  it('clears all pending timers and stops notifications on dispose', () => {
+    const onChange = vi.fn();
+    const controller = createTransientFeedbackController(onChange);
+
+    controller.trigger('a');
+    controller.trigger('b');
+    expect(onChange).toHaveBeenCalledTimes(2);
+
+    controller.dispose();
+    expect(controller.isConfirmed('a')).toBe(false);
+    expect(controller.isConfirmed('b')).toBe(false);
+
+    vi.advanceTimersByTime(DEFAULT_FEEDBACK_DURATION_MS * 2);
+    expect(onChange).toHaveBeenCalledTimes(2);
   });
 });

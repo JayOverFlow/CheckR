@@ -10,6 +10,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
   Camera,
+  Check,
   CheckCircle2,
   ChevronRight,
   Download,
@@ -37,7 +38,8 @@ import type { BackupPreview } from '../service/backup.ts';
 import type { CheckRService } from '../service/index.ts';
 import { getErrorMessage } from '../utils/errors.ts';
 import { formatDateIso, formatTime12h } from '../utils/time.ts';
-import { useModalDialog } from './useModalDialog.ts';
+import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
+import { useTransientFeedback } from './useTransientFeedback.ts';
 
 interface SettingsViewProps {
   service: CheckRService;
@@ -89,6 +91,7 @@ export function SettingsView({
     rawJson: string;
     preview: BackupPreview;
   } | null>(null);
+  const renderedRestorePreview = useRetainedValue(restorePreview);
   const [isWorking, setIsWorking] = useState(false);
 
   // Double-confirmed data wipe dialog state
@@ -97,12 +100,14 @@ export function SettingsView({
     action: WipeAction;
     step: 1 | 2;
   } | null>(null);
+  const renderedWipeModal = useRetainedValue(wipeModal);
 
   const restoreDialogRef = useRef<HTMLDialogElement | null>(null);
   const wipeDialogRef = useRef<HTMLDialogElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const restoreTitleId = useId();
   const wipeTitleId = useId();
+  const feedback = useTransientFeedback();
 
   useEffect(() => {
     setGraceInput(String(settings.defaultLateGracePeriodMinutes));
@@ -152,6 +157,7 @@ export function SettingsView({
   async function handleSaveDefaults(e: FormEvent) {
     e.preventDefault();
     setStatusNotice(null);
+    feedback.clear('save-defaults');
     const grace = Number(graceInput);
     const overdue = Number(overdueInput);
     if (
@@ -173,6 +179,7 @@ export function SettingsView({
         defaultOverdueThresholdMinutes: overdue,
       });
       setStatusNotice({ tone: 'success', text: 'Default thresholds saved.' });
+      feedback.trigger('save-defaults');
     } catch (error) {
       setStatusNotice({
         tone: 'error',
@@ -238,8 +245,11 @@ export function SettingsView({
     });
   }
 
-  async function handleExportBackup(): Promise<boolean> {
+  async function handleExportBackup(
+    feedbackKey: 'export-backup' | 'export-backup-wipe' = 'export-backup',
+  ): Promise<boolean> {
     setStatusNotice(null);
+    feedback.clear(feedbackKey);
     setIsWorking(true);
     try {
       const { json, filename } = await service.exportJsonBackup();
@@ -257,6 +267,9 @@ export function SettingsView({
               ? 'Backup saved to device history; share sheet closed.'
               : `Downloaded ${filename}.`,
       });
+      if (outcome !== 'cancelled') {
+        feedback.trigger(feedbackKey);
+      }
       return true;
     } catch (error) {
       setStatusNotice({
@@ -364,8 +377,8 @@ export function SettingsView({
           role={statusNotice.tone === 'error' ? 'alert' : 'status'}
           className={
             statusNotice.tone === 'error'
-              ? 'flex items-start justify-between gap-3 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3.5 py-2.5 text-sm text-[#7F1D1D]'
-              : 'flex items-start justify-between gap-3 rounded-[10px] border border-[var(--attendance)]/35 bg-[var(--attendance-soft)] px-3.5 py-2.5 text-sm text-[var(--attendance-strong)]'
+              ? 'ios-reveal flex items-start justify-between gap-3 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3.5 py-2.5 text-sm text-[#7F1D1D]'
+              : 'ios-reveal flex items-start justify-between gap-3 rounded-[10px] border border-[var(--attendance)]/35 bg-[var(--attendance-soft)] px-3.5 py-2.5 text-sm text-[var(--attendance-strong)]'
           }
         >
           <div className="flex items-start gap-2 pt-0.5">
@@ -455,7 +468,14 @@ export function SettingsView({
 
             <div className="p-3">
               <button type="submit" className="ios-btn-primary w-full text-sm">
-                Save Defaults
+                {feedback.isConfirmed('save-defaults') ? (
+                  <>
+                    <Check className="h-4 w-4" aria-hidden="true" />
+                    Saved
+                  </>
+                ) : (
+                  'Save Defaults'
+                )}
               </button>
             </div>
           </div>
@@ -626,19 +646,31 @@ export function SettingsView({
           <button
             type="button"
             disabled={isWorking}
-            onClick={handleExportBackup}
+            onClick={() => {
+              void handleExportBackup('export-backup');
+            }}
             className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)] disabled:opacity-50"
           >
             <div className="flex items-center gap-3">
               <span
                 aria-hidden="true"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--primary)] text-white"
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white ${
+                  feedback.isConfirmed('export-backup')
+                    ? 'bg-[var(--attendance)]'
+                    : 'bg-[var(--primary)]'
+                }`}
               >
-                <Download className="h-4 w-4" />
+                {feedback.isConfirmed('export-backup') ? (
+                  <Check className="h-4 w-4" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
               </span>
               <div>
                 <p className="text-[15px] font-semibold text-[var(--ink)]">
-                  Export Full Backup (JSON)
+                  {feedback.isConfirmed('export-backup')
+                    ? 'Exported'
+                    : 'Export Full Backup (JSON)'}
                 </p>
                 <p className="text-xs text-[var(--ink-muted)]">
                   Save to Files, iCloud Drive, or laptop
@@ -775,7 +807,7 @@ export function SettingsView({
           if (restorePreview) setRestorePreview(null);
         }}
       >
-        {restorePreview && (
+        {renderedRestorePreview && (
           <div className="space-y-4">
             <div className="sheet-grabber" aria-hidden="true" />
             <div className="flex items-start justify-between gap-2">
@@ -788,7 +820,9 @@ export function SettingsView({
                 </h1>
                 <p className="text-xs text-[var(--ink-muted)]">
                   Backup created{' '}
-                  {formatTimestamp12h(restorePreview.preview.exportedAt)}
+                  {formatTimestamp12h(
+                    renderedRestorePreview.preview.exportedAt,
+                  )}
                 </p>
               </div>
               <button
@@ -804,19 +838,19 @@ export function SettingsView({
             <div className="tabular grid grid-cols-3 gap-2 text-center">
               <div className="ios-card p-2.5">
                 <p className="text-lg font-bold text-[var(--ink)]">
-                  {restorePreview.preview.counts.sections}
+                  {renderedRestorePreview.preview.counts.sections}
                 </p>
                 <p className="text-xs text-[var(--ink-muted)]">Sections</p>
               </div>
               <div className="ios-card p-2.5">
                 <p className="text-lg font-bold text-[var(--ink)]">
-                  {restorePreview.preview.counts.students}
+                  {renderedRestorePreview.preview.counts.students}
                 </p>
                 <p className="text-xs text-[var(--ink-muted)]">Students</p>
               </div>
               <div className="ios-card p-2.5">
                 <p className="text-lg font-bold text-[var(--ink)]">
-                  {restorePreview.preview.counts.classSessions}
+                  {renderedRestorePreview.preview.counts.classSessions}
                 </p>
                 <p className="text-xs text-[var(--ink-muted)]">
                   Class Sessions
@@ -865,7 +899,7 @@ export function SettingsView({
           if (wipeModal) setWipeModal(null);
         }}
       >
-        {wipeModal && (
+        {renderedWipeModal && (
           <div className="space-y-4">
             <div className="sheet-grabber" aria-hidden="true" />
             <div className="flex items-start justify-between gap-2">
@@ -874,12 +908,12 @@ export function SettingsView({
                   id={wipeTitleId}
                   className="font-display text-lg font-bold text-[var(--ink)]"
                 >
-                  {wipeModal.action.kind === 'section'
-                    ? `Delete "${wipeModal.action.section.name}"?`
+                  {renderedWipeModal.action.kind === 'section'
+                    ? `Delete "${renderedWipeModal.action.section.name}"?`
                     : 'Clear All App Data?'}
                 </h1>
                 <p className="text-xs text-[var(--ink-muted)]">
-                  {wipeModal.step === 1
+                  {renderedWipeModal.step === 1
                     ? 'Step 1 of 2: Export a backup before removing data'
                     : 'Step 2 of 2: Final confirmation'}
                 </p>
@@ -894,15 +928,15 @@ export function SettingsView({
               </button>
             </div>
 
-            {wipeModal.step === 1 ? (
+            {renderedWipeModal.step === 1 ? (
               <>
                 <div className="rounded-[10px] border border-[var(--hallpass)]/40 bg-[var(--hallpass-soft)] p-3.5 space-y-1.5 text-xs text-[var(--hallpass-ink)]">
                   <p className="font-semibold">
                     Export a JSON backup first.
                   </p>
                   <p>
-                    {wipeModal.action.kind === 'section'
-                      ? `Deleting "${wipeModal.action.section.name}" permanently removes all of its Students, Class Sessions, Attendance Records, and Hall Passes.`
+                    {renderedWipeModal.action.kind === 'section'
+                      ? `Deleting "${renderedWipeModal.action.section.name}" permanently removes all of its Students, Class Sessions, Attendance Records, and Hall Passes.`
                       : 'Clearing all data permanently removes every Section, Student, Class Session, Attendance Record, Hall Pass, and saved setting on this device.'}
                   </p>
                 </div>
@@ -911,12 +945,21 @@ export function SettingsView({
                   type="button"
                   disabled={isWorking}
                   onClick={() => {
-                    void handleExportBackup();
+                    void handleExportBackup('export-backup-wipe');
                   }}
                   className="ios-btn-primary w-full text-sm"
                 >
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                  Export JSON Backup First
+                  {feedback.isConfirmed('export-backup-wipe') ? (
+                    <>
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                      Exported
+                    </>
+                  ) : (
+                    <>
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      Export JSON Backup First
+                    </>
+                  )}
                 </button>
 
                 <div className="flex gap-2">
@@ -930,7 +973,11 @@ export function SettingsView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setWipeModal({ ...wipeModal, step: 2 })}
+                    onClick={() =>
+                      setWipeModal((prev) =>
+                        prev ? { ...prev, step: 2 } : prev,
+                      )
+                    }
                     className="flex-1 rounded-[8px] bg-[var(--alert)] px-4 text-sm font-semibold text-white hover:bg-[#A61B1B]"
                   >
                     Continue
@@ -940,8 +987,8 @@ export function SettingsView({
             ) : (
               <>
                 <p className="rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] p-3.5 text-sm font-medium text-[#7F1D1D]">
-                  {wipeModal.action.kind === 'section'
-                    ? `This will permanently delete Section "${wipeModal.action.section.name}" and all related records. This cannot be undone.`
+                  {renderedWipeModal.action.kind === 'section'
+                    ? `This will permanently delete Section "${renderedWipeModal.action.section.name}" and all related records. This cannot be undone.`
                     : 'This will permanently erase all CheckR data on this device. This cannot be undone.'}
                 </p>
 
@@ -949,7 +996,11 @@ export function SettingsView({
                   <button
                     type="button"
                     autoFocus
-                    onClick={() => setWipeModal({ ...wipeModal, step: 1 })}
+                    onClick={() =>
+                      setWipeModal((prev) =>
+                        prev ? { ...prev, step: 1 } : prev,
+                      )
+                    }
                     className="ios-btn-secondary flex-1"
                   >
                     Back
@@ -960,7 +1011,7 @@ export function SettingsView({
                     onClick={handleExecuteWipe}
                     className="flex-1 rounded-[8px] bg-[var(--alert)] px-4 text-sm font-semibold text-white hover:bg-[#A61B1B] disabled:opacity-50"
                   >
-                    {wipeModal.action.kind === 'section'
+                    {renderedWipeModal.action.kind === 'section'
                       ? 'Confirm Delete Section'
                       : 'Confirm Clear All'}
                   </button>

@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'rea
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
   ChevronDown,
   ClipboardList,
@@ -41,6 +42,7 @@ import {
   type RosterStatusFilter,
 } from './rosterFilter.ts';
 import { useModalDialog } from './useModalDialog.ts';
+import { useTransientFeedback } from './useTransientFeedback.ts';
 
 interface SessionRosterViewProps {
   service: CheckRService;
@@ -89,6 +91,7 @@ export function SessionRosterView({
   >(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const noteFeedback = useTransientFeedback();
 
   const closeDialogRef = useRef<HTMLDialogElement | null>(null);
   const closeTitleId = useId();
@@ -287,6 +290,7 @@ export function SessionRosterView({
     e.preventDefault();
     if (!activeSession) return;
     setErrorBanner(null);
+    noteFeedback.clear(studentId);
     try {
       await service.recordManualAttendance({
         classSessionId: activeSession.id,
@@ -296,6 +300,7 @@ export function SessionRosterView({
       });
       setEditingNoteStudentId(null);
       setNoteDraft('');
+      noteFeedback.trigger(studentId);
     } catch (err) {
       setErrorBanner(
         err instanceof Error ? err.message : 'Could not update note.',
@@ -495,7 +500,7 @@ export function SessionRosterView({
         {errorBanner && (
           <div
             role="alert"
-            className="flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+            className="ios-reveal flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
           >
             <div className="flex items-start gap-2 pt-0.5">
               <AlertCircle
@@ -701,7 +706,7 @@ export function SessionRosterView({
 
                 {/* Inline Quick-Edit Tray */}
                 {isExpanded && (
-                  <div className="border-t border-[var(--border)] bg-[var(--surface-low)] px-3.5 py-3 space-y-2.5">
+                  <div className="ios-reveal border-t border-[var(--border)] bg-[var(--surface-low)] px-3.5 py-3 space-y-2.5">
                     <div className="grid grid-cols-4 gap-1.5">
                       {ATTENDANCE_STATUSES.map((status) => {
                         const selected = attendanceRecord?.status === status;
@@ -728,18 +733,31 @@ export function SessionRosterView({
                       <button
                         type="button"
                         onClick={() => {
+                          noteFeedback.clear(student.id);
                           setEditingNoteStudentId(student.id);
                           setNoteDraft(attendanceRecord.note ?? '');
                         }}
                         className="ios-btn-secondary w-full text-xs"
                       >
-                        <MessageSquarePlus
-                          className="h-3.5 w-3.5"
-                          aria-hidden="true"
-                        />
-                        {attendanceRecord.note
-                          ? 'Edit Attendance Note'
-                          : 'Add Attendance Note'}
+                        {noteFeedback.isConfirmed(student.id) ? (
+                          <>
+                            <Check
+                              className="h-3.5 w-3.5 text-[var(--attendance)]"
+                              aria-hidden="true"
+                            />
+                            Saved
+                          </>
+                        ) : (
+                          <>
+                            <MessageSquarePlus
+                              className="h-3.5 w-3.5"
+                              aria-hidden="true"
+                            />
+                            {attendanceRecord.note
+                              ? 'Edit Attendance Note'
+                              : 'Add Attendance Note'}
+                          </>
+                        )}
                       </button>
                     )}
 
@@ -748,7 +766,7 @@ export function SessionRosterView({
                         onSubmit={(e) =>
                           handleSaveNote(e, student.id, attendanceRecord.status)
                         }
-                        className="flex items-center gap-1.5"
+                        className="ios-reveal flex items-center gap-1.5"
                       >
                         <input
                           type="text"
@@ -761,7 +779,7 @@ export function SessionRosterView({
                         />
                         <button
                           type="submit"
-                          className="ios-btn-primary px-3 text-xs"
+                          className="ios-btn-primary shrink-0 px-3 text-xs"
                         >
                           Save
                         </button>
@@ -771,7 +789,7 @@ export function SessionRosterView({
                             setEditingNoteStudentId(null);
                             setNoteDraft('');
                           }}
-                          className="ios-btn-secondary px-2.5 text-xs"
+                          className="ios-btn-secondary shrink-0 px-2.5 text-xs"
                         >
                           Cancel
                         </button>

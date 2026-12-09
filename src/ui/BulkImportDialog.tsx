@@ -178,7 +178,7 @@ export function BulkImportDialog({
           {errorMessage && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
             >
               <AlertCircle
                 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
@@ -271,7 +271,7 @@ export function BulkImportDialog({
                           row.isDuplicate ? 'bg-[var(--hallpass-soft)]/35' : ''
                         }`}
                       >
-                        <td className="pt-1">
+                        <td className="shrink-0 pt-1">
                           <input
                             type="checkbox"
                             checked={row.selected}
@@ -306,7 +306,7 @@ export function BulkImportDialog({
                               }
                               aria-label={`Row ${index + 1} Last name`}
                               placeholder="Last name"
-                              className="ios-input text-sm"
+                              className="ios-input min-w-0 text-sm"
                             />
                             <input
                               type="text"
@@ -318,7 +318,7 @@ export function BulkImportDialog({
                               }
                               aria-label={`Row ${index + 1} First name`}
                               placeholder="First name"
-                              className="ios-input text-sm"
+                              className="ios-input min-w-0 text-sm"
                             />
                           </div>
                           <input
@@ -331,7 +331,7 @@ export function BulkImportDialog({
                             }
                             aria-label={`Row ${index + 1} Student ID`}
                             placeholder="Student ID / LRN (optional)"
-                            className="ios-input text-xs"
+                            className="ios-input min-w-0 text-xs"
                           />
                         </td>
                       </tr>

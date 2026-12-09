@@ -56,6 +56,7 @@ body {
   color: var(--ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  touch-action: manipulation;
 }
 
 .app-mount {
@@ -70,6 +71,14 @@ body {
   .app-mount :where(button, input:not([type="checkbox"]):not([type="radio"]), select, [role="tab"]) {
     min-block-size: var(--target-size);
     min-inline-size: var(--target-size);
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  select.ios-input,
+  textarea,
+  textarea.ios-input {
+    font-size: 16px;
   }
 }
 
@@ -132,6 +141,10 @@ body {
   border-top: 1px solid var(--border);
 }
 
+.ios-list > button:not(:disabled) {
+  transition: transform 90ms ease-out, background-color 100ms ease-out, opacity 90ms ease-out;
+}
+
 .ios-segmented {
   display: grid;
   gap: 3px;
@@ -150,7 +163,7 @@ body {
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--ink-muted);
-  transition: background-color 100ms ease-out, color 100ms ease-out;
+  transition: background-color 100ms ease-out, color 100ms ease-out, transform 90ms ease-out, opacity 90ms ease-out;
 }
 
 .ios-seg-btn:hover {
@@ -175,7 +188,7 @@ body {
   padding: 0 14px;
   font-size: 0.875rem;
   font-weight: 600;
-  transition: background-color 100ms ease-out;
+  transition: background-color 100ms ease-out, transform 90ms ease-out, opacity 90ms ease-out;
 }
 
 .ios-btn-primary:hover:not(:disabled) {
@@ -198,7 +211,7 @@ body {
   padding: 0 14px;
   font-size: 0.875rem;
   font-weight: 600;
-  transition: background-color 100ms ease-out;
+  transition: background-color 100ms ease-out, transform 90ms ease-out, opacity 90ms ease-out;
 }
 
 .ios-btn-secondary:hover:not(:disabled) {
@@ -239,31 +252,68 @@ body {
   border-radius: 9999px;
   background: var(--border-strong);
   margin: 0 auto 12px;
+  touch-action: none;
 }
 
 /* Native <dialog> iOS Bottom Sheet */
 dialog.bottom-sheet {
-  border: none;
-  padding: 0;
-  background: transparent;
-  max-width: none;
-  max-height: none;
-}
-
-dialog.bottom-sheet[open] {
   position: fixed;
   inset: auto 0 0 0;
   width: min(480px, 100vw);
+  max-width: none;
   margin: 0 auto;
-  background: var(--paper);
-  color: var(--ink);
+  border: none;
+  border-top: 1px solid var(--border);
   border-top-left-radius: 16px;
   border-top-right-radius: 16px;
-  border-top: 1px solid var(--border);
+  background: var(--paper);
+  color: var(--ink);
   padding: 10px 16px max(18px, env(safe-area-inset-bottom, 0px));
   max-height: 88dvh;
   overflow-y: auto;
   box-shadow: 0 -10px 32px rgba(17, 17, 17, 0.22);
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 240ms;
+  transition-timing-function: cubic-bezier(0.32, 0.72, 0, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.bottom-sheet {
+    transform: translateY(100%);
+  }
+}
+
+dialog.bottom-sheet[open]:where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.bottom-sheet[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.bottom-sheet[open]:where(:not([data-closing])) {
+    transform: translateY(var(--sheet-drag-y, 0px));
+  }
+
+  @starting-style {
+    dialog.bottom-sheet[open]:where(:not([data-closing])) {
+      transform: translateY(100%);
+    }
+  }
+}
+
+dialog.bottom-sheet[data-closing] {
+  pointer-events: none;
+}
+
+dialog.bottom-sheet[data-dragging] {
+  transition: none;
+  user-select: none;
 }
 
 dialog.bottom-sheet:modal {
@@ -271,9 +321,55 @@ dialog.bottom-sheet:modal {
 }
 
 dialog.bottom-sheet::backdrop {
-  background: rgba(17, 17, 17, 0.42);
+  background-color: rgba(17, 17, 17, 0);
   overflow: hidden;
   overscroll-behavior: contain;
+  transition-property: background-color, display, overlay;
+  transition-duration: 240ms;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
+  background-color: rgba(17, 17, 17, 0.42);
+}
+
+@starting-style {
+  dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
+    background-color: rgba(17, 17, 17, 0);
+  }
+}
+
+@keyframes iosReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ios-reveal,
+.scan-banner {
+  animation: iosReveal 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.bottom-sheet,
+  dialog.bottom-sheet::backdrop {
+    transition-duration: 0.01ms;
+  }
+
+  dialog.bottom-sheet[open][data-dragging] {
+    transform: translateY(var(--sheet-drag-y, 0px));
+  }
+
+  .ios-reveal,
+  .scan-banner {
+    animation: none;
+  }
 }
 
 .sheet-list {
@@ -342,6 +438,7 @@ dialog.bottom-sheet::backdrop {
   color: #F2F2F7;
   font-size: 0.78rem;
   font-weight: 600;
+  transition: transform 90ms ease-out, opacity 90ms ease-out, background-color 100ms ease-out;
 }
 
 .vf-reticle {
@@ -482,6 +579,7 @@ dialog.bottom-sheet::backdrop {
   padding: 0 12px;
   font-size: 0.78rem;
   font-weight: 700;
+  transition: transform 90ms ease-out, opacity 90ms ease-out, background-color 100ms ease-out;
 }
 
 .banner-btn.solid {
@@ -510,7 +608,7 @@ dialog.bottom-sheet::backdrop {
   font-weight: 600;
   color: var(--ink);
   text-align: left;
-  transition: background-color 100ms ease-out, border-color 100ms ease-out;
+  transition: background-color 100ms ease-out, border-color 100ms ease-out, transform 90ms ease-out, opacity 90ms ease-out;
 }
 
 .reason-btn:hover {
@@ -549,7 +647,7 @@ dialog.bottom-sheet::backdrop {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: background-color 100ms ease-out, color 100ms ease-out;
+  transition: background-color 100ms ease-out, color 100ms ease-out, transform 90ms ease-out, opacity 90ms ease-out;
 }
 
 .mode-switch-btn.active-attendance {
@@ -560,6 +658,47 @@ dialog.bottom-sheet::backdrop {
 .mode-switch-btn.active-hallpass {
   background: var(--hallpass);
   color: #FFFFFF;
+}
+
+.ios-btn-primary:active:not(:disabled),
+.ios-btn-secondary:active:not(:disabled),
+.ios-seg-btn:active:not(:disabled),
+.reason-btn:active:not(:disabled),
+.mode-switch-btn:active:not(:disabled),
+.banner-btn:active:not(:disabled),
+.hud-pill:active:not(:disabled) {
+  transform: scale(0.97);
+  opacity: 0.9;
+}
+
+.ios-list > button:not(:disabled):active {
+  transform: scale(0.99);
+  background-color: var(--surface-subtle);
+  opacity: 0.9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ios-btn-primary,
+  .ios-btn-secondary,
+  .ios-seg-btn,
+  .reason-btn,
+  .mode-switch-btn,
+  .banner-btn,
+  .hud-pill,
+  .ios-list > button:not(:disabled) {
+    transition: background-color 100ms ease-out, color 100ms ease-out, border-color 100ms ease-out, opacity 90ms ease-out;
+  }
+
+  .ios-btn-primary:active:not(:disabled),
+  .ios-btn-secondary:active:not(:disabled),
+  .ios-seg-btn:active:not(:disabled),
+  .reason-btn:active:not(:disabled),
+  .mode-switch-btn:active:not(:disabled),
+  .banner-btn:active:not(:disabled),
+  .hud-pill:active:not(:disabled),
+  .ios-list > button:not(:disabled):active {
+    transform: none;
+  }
 }
 
 /* Printable A4 QR Cards preview — geometry & black-on-white contrast intentionally untouched */

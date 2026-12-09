@@ -12,7 +12,7 @@ import {
   formatTime24h,
   parseLocalDateTime,
 } from '../utils/time.ts';
-import { useModalDialog } from './useModalDialog.ts';
+import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
 
 const HALL_PASS_STATUSES: readonly HallPassStatus[] = [
   'Active',
@@ -45,6 +45,7 @@ export function HallPassEditDialog({
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const titleId = useId();
   const open = passView !== null;
+  const renderedPassView = useRetainedValue(passView);
 
   useEffect(() => {
     if (!passView) return;
@@ -123,7 +124,7 @@ export function HallPassEditDialog({
         if (open) onClose();
       }}
     >
-      {passView && (
+      {renderedPassView && (
         <form onSubmit={handleSave} className="space-y-4">
           <div className="sheet-grabber" aria-hidden="true" />
           <div className="flex items-start justify-between gap-2">
@@ -135,8 +136,9 @@ export function HallPassEditDialog({
                 Edit Hall Pass
               </h1>
               <p className="tabular truncate text-xs text-[var(--ink-muted)]">
-                {passView.student.lastName}, {passView.student.firstName} · Out{' '}
-                {formatTime12h(passView.hallPass.timeOut, true)}
+                {renderedPassView.student.lastName},{' '}
+                {renderedPassView.student.firstName} · Out{' '}
+                {formatTime12h(renderedPassView.hallPass.timeOut, true)}
               </p>
             </div>
             <button
@@ -152,7 +154,7 @@ export function HallPassEditDialog({
           {errorMessage && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
             >
               <AlertCircle
                 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
@@ -219,7 +221,7 @@ export function HallPassEditDialog({
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <label className="block space-y-1 text-xs font-semibold text-[var(--ink)]">
+              <label className="block min-w-0 space-y-1 text-xs font-semibold text-[var(--ink)]">
                 <span>Time Out</span>
                 <input
                   type="time"
@@ -227,11 +229,11 @@ export function HallPassEditDialog({
                   required
                   value={timeOutStr}
                   onChange={(e) => setTimeOutStr(e.target.value)}
-                  className="ios-input tabular text-sm font-medium"
+                  className="ios-input tabular min-w-0 px-2.5 text-sm font-medium"
                 />
               </label>
 
-              <label className="block space-y-1 text-xs font-semibold text-[var(--ink)]">
+              <label className="block min-w-0 space-y-1 text-xs font-semibold text-[var(--ink)]">
                 <span>Time Back</span>
                 <input
                   type="time"
@@ -243,7 +245,7 @@ export function HallPassEditDialog({
                       setStatus('Returned');
                     }
                   }}
-                  className="ios-input tabular text-sm font-medium"
+                  className="ios-input tabular min-w-0 px-2.5 text-sm font-medium"
                 />
               </label>
             </div>
