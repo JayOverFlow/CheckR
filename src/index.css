@@ -132,6 +132,10 @@ body {
   border-top: 1px solid var(--border);
 }
 
+.ios-list > button:not(:disabled) {
+  transition: transform 90ms ease-out, background-color 100ms ease-out, opacity 90ms ease-out;
+}
+
 .ios-segmented {
   display: grid;
   gap: 3px;
@@ -150,7 +154,7 @@ body {
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--ink-muted);
-  transition: background-color 100ms ease-out, color 100ms ease-out;
+  transition: background-color 100ms ease-out, color 100ms ease-out, transform 90ms ease-out, opacity 90ms ease-out;
 }
 
 .ios-seg-btn:hover {
@@ -175,7 +179,7 @@ body {
   padding: 0 14px;
   font-size: 0.875rem;
   font-weight: 600;
-  transition: background-color 100ms ease-out;
+  transition: background-color 100ms ease-out, transform 90ms ease-out, opacity 90ms ease-out;
 }
 
 .ios-btn-primary:hover:not(:disabled) {
@@ -198,7 +202,7 @@ body {
   padding: 0 14px;
   font-size: 0.875rem;
   font-weight: 600;
-  transition: background-color 100ms ease-out;
+  transition: background-color 100ms ease-out, transform 90ms ease-out, opacity 90ms ease-out;
 }
 
 .ios-btn-secondary:hover:not(:disabled) {
@@ -342,6 +346,7 @@ dialog.bottom-sheet::backdrop {
   color: #F2F2F7;
   font-size: 0.78rem;
   font-weight: 600;
+  transition: transform 90ms ease-out, opacity 90ms ease-out, background-color 100ms ease-out;
 }
 
 .vf-reticle {
@@ -482,6 +487,7 @@ dialog.bottom-sheet::backdrop {
   padding: 0 12px;
   font-size: 0.78rem;
   font-weight: 700;
+  transition: transform 90ms ease-out, opacity 90ms ease-out, background-color 100ms ease-out;
 }
 
 .banner-btn.solid {
@@ -510,7 +516,7 @@ dialog.bottom-sheet::backdrop {
   font-weight: 600;
   color: var(--ink);
   text-align: left;
-  transition: background-color 100ms ease-out, border-color 100ms ease-out;
+  transition: background-color 100ms ease-out, border-color 100ms ease-out, transform 90ms ease-out, opacity 90ms ease-out;
 }
 
 .reason-btn:hover {
@@ -549,7 +555,7 @@ dialog.bottom-sheet::backdrop {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  transition: background-color 100ms ease-out, color 100ms ease-out;
+  transition: background-color 100ms ease-out, color 100ms ease-out, transform 90ms ease-out, opacity 90ms ease-out;
 }
 
 .mode-switch-btn.active-attendance {
@@ -560,6 +566,47 @@ dialog.bottom-sheet::backdrop {
 .mode-switch-btn.active-hallpass {
   background: var(--hallpass);
   color: #FFFFFF;
+}
+
+.ios-btn-primary:active:not(:disabled),
+.ios-btn-secondary:active:not(:disabled),
+.ios-seg-btn:active:not(:disabled),
+.reason-btn:active:not(:disabled),
+.mode-switch-btn:active:not(:disabled),
+.banner-btn:active:not(:disabled),
+.hud-pill:active:not(:disabled) {
+  transform: scale(0.97);
+  opacity: 0.9;
+}
+
+.ios-list > button:not(:disabled):active {
+  transform: scale(0.99);
+  background-color: var(--surface-subtle);
+  opacity: 0.9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ios-btn-primary,
+  .ios-btn-secondary,
+  .ios-seg-btn,
+  .reason-btn,
+  .mode-switch-btn,
+  .banner-btn,
+  .hud-pill,
+  .ios-list > button:not(:disabled) {
+    transition: background-color 100ms ease-out, color 100ms ease-out, border-color 100ms ease-out, opacity 90ms ease-out;
+  }
+
+  .ios-btn-primary:active:not(:disabled),
+  .ios-btn-secondary:active:not(:disabled),
+  .ios-seg-btn:active:not(:disabled),
+  .reason-btn:active:not(:disabled),
+  .mode-switch-btn:active:not(:disabled),
+  .banner-btn:active:not(:disabled),
+  .hud-pill:active:not(:disabled),
+  .ios-list > button:not(:disabled):active {
+    transform: none;
+  }
 }
 
 /* Printable A4 QR Cards preview — geometry & black-on-white contrast intentionally untouched */

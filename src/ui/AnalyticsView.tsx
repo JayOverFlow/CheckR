@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
   BarChart3,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -38,6 +39,7 @@ import {
 } from './analyticsMetrics.ts';
 import { STATUS_BADGE_CLASSES } from './attendanceStatusStyles.ts';
 import { useModalDialog } from './useModalDialog.ts';
+import { useTransientFeedback } from './useTransientFeedback.ts';
 
 interface AnalyticsViewProps {
   service: CheckRService;
@@ -119,6 +121,7 @@ export function AnalyticsView({
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(
     null,
   );
+  const exportFeedback = useTransientFeedback();
 
   const studentDialogRef = useRef<HTMLDialogElement | null>(null);
   const studentDialogTitleId = useId();
@@ -231,6 +234,7 @@ export function AnalyticsView({
   async function handleExportCsv(report: AnalyticsCsvReport) {
     if (!activeSection) return;
     setExportNotice(null);
+    exportFeedback.clear(report);
     setExportingReport(report);
     try {
       const targetPeriod: AnalyticsPeriod = effectiveExportSessionId
@@ -257,6 +261,7 @@ export function AnalyticsView({
           tone: 'success',
           text: `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${result.filename} (${result.rowCount} ${result.rowCount === 1 ? 'row' : 'rows'}).`,
         });
+        exportFeedback.trigger(report);
       }
     } catch (err) {
       setExportNotice({
@@ -672,6 +677,7 @@ export function AnalyticsView({
           <div className="ios-list">
             {CSV_REPORTS.map((report) => {
               const busy = exportingReport === report.id;
+              const confirmed = exportFeedback.isConfirmed(report.id);
               return (
                 <button
                   key={report.id}
@@ -684,16 +690,27 @@ export function AnalyticsView({
                 >
                   <div className="min-w-0">
                     <p className="text-[15px] font-semibold text-[var(--ink)]">
-                      {busy ? `Exporting ${report.label}…` : report.label}
+                      {busy
+                        ? `Exporting ${report.label}…`
+                        : confirmed
+                          ? 'Exported'
+                          : report.label}
                     </p>
                     <p className="text-xs text-[var(--ink-muted)]">
                       {report.hint}
                     </p>
                   </div>
-                  <Download
-                    className="h-4 w-4 shrink-0 text-[var(--ink)]"
-                    aria-hidden="true"
-                  />
+                  {confirmed && !busy ? (
+                    <Check
+                      className="h-4 w-4 shrink-0 text-[var(--attendance)]"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Download
+                      className="h-4 w-4 shrink-0 text-[var(--ink)]"
+                      aria-hidden="true"
+                    />
+                  )}
                 </button>
               );
             })}
