@@ -56,6 +56,7 @@ body {
   color: var(--ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  touch-action: manipulation;
 }
 
 .app-mount {
@@ -70,6 +71,14 @@ body {
   .app-mount :where(button, input:not([type="checkbox"]):not([type="radio"]), select, [role="tab"]) {
     min-block-size: var(--target-size);
     min-inline-size: var(--target-size);
+  }
+
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  select.ios-input,
+  textarea,
+  textarea.ios-input {
+    font-size: 16px;
   }
 }
 

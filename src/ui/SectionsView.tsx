@@ -785,7 +785,7 @@ export function SectionsView({
             </button>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <label className="text-xs font-medium text-[var(--ink)]">
+            <label className="min-w-0 text-xs font-medium text-[var(--ink)]">
               Last name
               <input
                 type="text"
@@ -794,10 +794,10 @@ export function SectionsView({
                 value={newLastName}
                 onChange={(e) => setNewLastName(e.target.value)}
                 placeholder="Dela Cruz"
-                className="ios-input mt-1 text-sm"
+                className="ios-input mt-1 min-w-0 text-sm"
               />
             </label>
-            <label className="text-xs font-medium text-[var(--ink)]">
+            <label className="min-w-0 text-xs font-medium text-[var(--ink)]">
               First name
               <input
                 type="text"
@@ -805,7 +805,7 @@ export function SectionsView({
                 value={newFirstName}
                 onChange={(e) => setNewFirstName(e.target.value)}
                 placeholder="Juan"
-                className="ios-input mt-1 text-sm"
+                className="ios-input mt-1 min-w-0 text-sm"
               />
             </label>
           </div>
@@ -1229,24 +1229,24 @@ export function SectionsView({
               className="ios-card p-3.5 space-y-3"
             >
               <div className="grid grid-cols-2 gap-2">
-                <label className="text-xs font-medium text-[var(--ink)]">
+                <label className="min-w-0 text-xs font-medium text-[var(--ink)]">
                   Last name
                   <input
                     type="text"
                     required
                     value={editLastName}
                     onChange={(e) => setEditLastName(e.target.value)}
-                    className="ios-input mt-1 text-sm"
+                    className="ios-input mt-1 min-w-0 text-sm"
                   />
                 </label>
-                <label className="text-xs font-medium text-[var(--ink)]">
+                <label className="min-w-0 text-xs font-medium text-[var(--ink)]">
                   First name
                   <input
                     type="text"
                     required
                     value={editFirstName}
                     onChange={(e) => setEditFirstName(e.target.value)}
-                    className="ios-input mt-1 text-sm"
+                    className="ios-input mt-1 min-w-0 text-sm"
                   />
                 </label>
               </div>
@@ -1445,7 +1445,7 @@ export function SectionsView({
                   </span>
                 </div>
                 <label className="flex items-center justify-between gap-3 px-3.5 py-1.5">
-                  <span className="text-sm font-medium text-[var(--ink)]">
+                  <span className="shrink-0 text-sm font-medium text-[var(--ink)]">
                     Date
                   </span>
                   <input
@@ -1453,11 +1453,11 @@ export function SectionsView({
                     required
                     value={sessionDate}
                     onChange={(e) => setSessionDate(e.target.value)}
-                    className="tabular rounded-lg bg-[var(--surface-low)] px-2.5 text-right text-sm font-medium text-[var(--ink)] border border-[var(--border)]"
+                    className="tabular min-w-0 rounded-lg bg-[var(--surface-low)] px-2.5 text-right text-sm font-medium text-[var(--ink)] border border-[var(--border)]"
                   />
                 </label>
                 <label className="flex items-center justify-between gap-3 px-3.5 py-1.5">
-                  <span className="text-sm font-medium text-[var(--ink)]">
+                  <span className="shrink-0 text-sm font-medium text-[var(--ink)]">
                     Scheduled Start
                   </span>
                   <input
@@ -1465,7 +1465,7 @@ export function SectionsView({
                     required
                     value={sessionStartTime}
                     onChange={(e) => setSessionStartTime(e.target.value)}
-                    className="tabular rounded-lg bg-[var(--surface-low)] px-2.5 text-right text-sm font-medium text-[var(--ink)] border border-[var(--border)]"
+                    className="tabular min-w-0 rounded-lg bg-[var(--surface-low)] px-2.5 text-right text-sm font-medium text-[var(--ink)] border border-[var(--border)]"
                   />
                 </label>
                 <label className="flex items-center justify-between gap-3 px-3.5 py-1.5">
@@ -1477,7 +1477,7 @@ export function SectionsView({
                     value={sessionLabel}
                     onChange={(e) => setSessionLabel(e.target.value)}
                     placeholder="e.g., Period 2"
-                    className="w-40 rounded-lg bg-[var(--surface-low)] px-2.5 text-right text-sm text-[var(--ink)] border border-[var(--border)]"
+                    className="min-w-0 w-40 max-w-full rounded-lg bg-[var(--surface-low)] px-2.5 text-right text-sm text-[var(--ink)] border border-[var(--border)]"
                   />
                 </label>
               </div>

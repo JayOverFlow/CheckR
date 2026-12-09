@@ -219,7 +219,7 @@ export function HallPassEditDialog({
             </div>
 
             <div className="grid grid-cols-2 gap-2">
-              <label className="block space-y-1 text-xs font-semibold text-[var(--ink)]">
+              <label className="block min-w-0 space-y-1 text-xs font-semibold text-[var(--ink)]">
                 <span>Time Out</span>
                 <input
                   type="time"
@@ -227,11 +227,11 @@ export function HallPassEditDialog({
                   required
                   value={timeOutStr}
                   onChange={(e) => setTimeOutStr(e.target.value)}
-                  className="ios-input tabular text-sm font-medium"
+                  className="ios-input tabular min-w-0 px-2.5 text-sm font-medium"
                 />
               </label>
 
-              <label className="block space-y-1 text-xs font-semibold text-[var(--ink)]">
+              <label className="block min-w-0 space-y-1 text-xs font-semibold text-[var(--ink)]">
                 <span>Time Back</span>
                 <input
                   type="time"
@@ -243,7 +243,7 @@ export function HallPassEditDialog({
                       setStatus('Returned');
                     }
                   }}
-                  className="ios-input tabular text-sm font-medium"
+                  className="ios-input tabular min-w-0 px-2.5 text-sm font-medium"
                 />
               </label>
             </div>
