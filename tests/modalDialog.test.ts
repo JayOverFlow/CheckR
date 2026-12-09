@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  attachSheetDragHandlers,
   syncDialogOpenState,
   type ModalDialogLike,
+  type SheetDragDialogLike,
 } from '../src/ui/useModalDialog.ts';
 
 function createFakeDialog(initialOpen = false) {
@@ -154,5 +156,189 @@ describe('syncDialogOpenState', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+function createFakeDragDialog(height = 360) {
+  const attrs = new Map<string, string>();
+  const styleProps = new Map<string, string>();
+  const listeners = new Map<string, Array<(e: unknown) => void>>();
+
+  const dialog: SheetDragDialogLike & {
+    attrs: Map<string, string>;
+    styleProps: Map<string, string>;
+    emit(type: string, event: unknown): void;
+  } = {
+    open: true,
+    scrollTop: 0,
+    scrollHeight: height,
+    clientHeight: height,
+    attrs,
+    styleProps,
+    setAttribute(name, value) {
+      attrs.set(name, value);
+    },
+    removeAttribute(name) {
+      attrs.delete(name);
+    },
+    hasAttribute(name) {
+      return attrs.has(name);
+    },
+    getBoundingClientRect() {
+      return { left: 0, right: 400, top: 200, bottom: 200 + height, height };
+    },
+    style: {
+      setProperty(name, value) {
+        styleProps.set(name, value);
+      },
+      removeProperty(name) {
+        styleProps.delete(name);
+        return '';
+      },
+    },
+    addEventListener(type, listener) {
+      const list = listeners.get(type) ?? [];
+      list.push(listener as (e: unknown) => void);
+      listeners.set(type, list);
+    },
+    removeEventListener(type, listener) {
+      const list = listeners.get(type) ?? [];
+      listeners.set(
+        type,
+        list.filter((l) => l !== listener),
+      );
+    },
+    emit(type, event) {
+      for (const listener of listeners.get(type) ?? []) {
+        listener(event);
+      }
+    },
+  };
+
+  return dialog;
+}
+
+describe('attachSheetDragHandlers', () => {
+  it('tracks drag offset, keeps --sheet-drag-y on dismiss, and removes data-dragging', () => {
+    const dialog = createFakeDragDialog(360);
+    const onClose = vi.fn();
+    const cleanup = attachSheetDragHandlers(dialog, onClose);
+
+    dialog.emit('pointerdown', {
+      pointerId: 1,
+      pointerType: 'touch',
+      isPrimary: true,
+      button: 0,
+      clientX: 120,
+      clientY: 220,
+      target: { closest: () => null },
+    });
+
+    dialog.emit('pointermove', { pointerId: 1, clientX: 120, clientY: 330 });
+    expect(dialog.hasAttribute('data-dragging')).toBe(true);
+    expect(dialog.styleProps.get('--sheet-drag-y')).toBe('110px');
+
+    dialog.emit('pointerup', { pointerId: 1, clientX: 120, clientY: 330 });
+    expect(dialog.hasAttribute('data-dragging')).toBe(false);
+    expect(dialog.styleProps.get('--sheet-drag-y')).toBe('110px');
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    cleanup();
+  });
+
+  it('snaps back and clears --sheet-drag-y when below threshold or cancelled', () => {
+    const dialog = createFakeDragDialog(360);
+    const onClose = vi.fn();
+    const cleanup = attachSheetDragHandlers(dialog, onClose);
+
+    // Hold still below threshold
+    dialog.emit('pointerdown', {
+      pointerId: 1,
+      pointerType: 'touch',
+      isPrimary: true,
+      button: 0,
+      clientX: 120,
+      clientY: 220,
+      target: { closest: () => null },
+    });
+    dialog.emit('pointermove', { pointerId: 1, clientX: 120, clientY: 240 });
+    // Wait > 60ms conceptually by advancing Date/perf or testing pointercancel
+    dialog.emit('pointercancel', { pointerId: 1, clientX: 120, clientY: 240 });
+
+    expect(dialog.hasAttribute('data-dragging')).toBe(false);
+    expect(dialog.styleProps.has('--sheet-drag-y')).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+
+    cleanup();
+  });
+
+  it('calls touchmove.preventDefault only after axis locks to drag', () => {
+    const dialog = createFakeDragDialog(360);
+    const onClose = vi.fn();
+    const cleanup = attachSheetDragHandlers(dialog, onClose);
+
+    dialog.emit('pointerdown', {
+      pointerId: 2,
+      pointerType: 'touch',
+      isPrimary: true,
+      button: 0,
+      clientX: 120,
+      clientY: 220,
+      target: { closest: () => null },
+    });
+
+    // Within 6px slop -> pending, should NOT preventDefault
+    const pendingPrevent = vi.fn();
+    dialog.emit('touchmove', {
+      touches: [{ clientX: 120, clientY: 223 }],
+      cancelable: true,
+      preventDefault: pendingPrevent,
+    });
+    expect(pendingPrevent).not.toHaveBeenCalled();
+
+    // Past 6px slop -> drag, SHOULD preventDefault
+    const dragPrevent = vi.fn();
+    dialog.emit('touchmove', {
+      touches: [{ clientX: 120, clientY: 240 }],
+      cancelable: true,
+      preventDefault: dragPrevent,
+    });
+    expect(dragPrevent).toHaveBeenCalledTimes(1);
+
+    cleanup();
+  });
+
+  it('ignores interactive targets and backdrop presses outside dialog bounds', () => {
+    const dialog = createFakeDragDialog(360);
+    const onClose = vi.fn();
+    const cleanup = attachSheetDragHandlers(dialog, onClose);
+
+    // Interactive button target
+    dialog.emit('pointerdown', {
+      pointerId: 3,
+      pointerType: 'touch',
+      isPrimary: true,
+      button: 0,
+      clientX: 120,
+      clientY: 220,
+      target: { closest: (sel: string) => (sel.includes('button') ? {} : null) },
+    });
+    dialog.emit('pointermove', { pointerId: 3, clientX: 120, clientY: 360 });
+    expect(dialog.hasAttribute('data-dragging')).toBe(false);
+
+    // Outside dialog bounds (backdrop)
+    dialog.emit('pointerdown', {
+      pointerId: 4,
+      pointerType: 'touch',
+      isPrimary: true,
+      button: 0,
+      clientX: 120,
+      clientY: 100,
+      target: { closest: () => null },
+    });
+    dialog.emit('pointermove', { pointerId: 4, clientX: 120, clientY: 360 });
+    expect(dialog.hasAttribute('data-dragging')).toBe(false);
+
+    cleanup();
   });
 });
