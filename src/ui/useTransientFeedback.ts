@@ -57,9 +57,6 @@ export function createTransientFeedbackController(
   };
 }
 
-/**
- * Tracks brief (~1.5s) keyed inline confirmation states and cleans up timers on unmount.
- */
 export function useTransientFeedback(
   durationMs = DEFAULT_FEEDBACK_DURATION_MS,
 ): TransientFeedback {

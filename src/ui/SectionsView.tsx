@@ -36,7 +36,7 @@ import {
   parseLocalDateTime,
 } from '../utils/time.ts';
 import { BulkImportDialog } from './BulkImportDialog.tsx';
-import { useModalDialog } from './useModalDialog.ts';
+import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
 
 interface SectionsViewProps {
   service: CheckRService;
@@ -101,12 +101,7 @@ export function SectionsView({
 
   // Edit Student bottom-sheet state
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
-  const lastEditingStudentRef = useRef<Student | null>(null);
-  if (editingStudent !== null) {
-    lastEditingStudentRef.current = editingStudent;
-  }
-  const renderedEditingStudent =
-    editingStudent ?? lastEditingStudentRef.current;
+  const renderedEditingStudent = useRetainedValue(editingStudent);
   const [editLastName, setEditLastName] = useState('');
   const [editFirstName, setEditFirstName] = useState('');
   const [editStudentId, setEditStudentId] = useState('');
@@ -121,8 +116,11 @@ export function SectionsView({
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   const newSectionDialogRef = useRef<HTMLDialogElement | null>(null);
+  const newSectionInputRef = useRef<HTMLInputElement | null>(null);
   const renameSectionDialogRef = useRef<HTMLDialogElement | null>(null);
+  const renameSectionInputRef = useRef<HTMLInputElement | null>(null);
   const addStudentDialogRef = useRef<HTMLDialogElement | null>(null);
+  const addStudentLastNameRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const sessionDialogRef = useRef<HTMLDialogElement | null>(null);
   const newSectionTitleId = useId();
@@ -134,10 +132,7 @@ export function SectionsView({
   useModalDialog(
     newSectionDialogRef,
     showNewSection,
-    () => {
-      setShowNewSection(false);
-      setNewSectionError(null);
-    },
+    closeNewSection,
     true,
   );
 
@@ -168,6 +163,28 @@ export function SectionsView({
     () => setShowOpenSession(false),
     true,
   );
+
+  useEffect(() => {
+    if (!showNewSection) return;
+    const id = requestAnimationFrame(() => newSectionInputRef.current?.focus());
+    return () => cancelAnimationFrame(id);
+  }, [showNewSection]);
+
+  useEffect(() => {
+    if (!renamingSection) return;
+    const id = requestAnimationFrame(() =>
+      renameSectionInputRef.current?.focus(),
+    );
+    return () => cancelAnimationFrame(id);
+  }, [renamingSection]);
+
+  useEffect(() => {
+    if (!showAddStudent) return;
+    const id = requestAnimationFrame(() =>
+      addStudentLastNameRef.current?.focus(),
+    );
+    return () => cancelAnimationFrame(id);
+  }, [showAddStudent]);
 
   const activeSection =
     sections.find((s) => s.id === activeSectionId) ?? null;
@@ -259,13 +276,9 @@ export function SectionsView({
 
   useEffect(() => {
     setRenamingSection(false);
-    setRenameValue('');
-    setRenameSectionError(null);
+    resetRenameSectionFields();
     setShowAddStudent(false);
-    setNewLastName('');
-    setNewFirstName('');
-    setNewStudentId('');
-    setAddStudentError(null);
+    resetAddStudentFields();
     setShowBulkImport(false);
   }, [activeSectionId]);
 
@@ -273,24 +286,40 @@ export function SectionsView({
   const inactiveStudents = students.filter((s) => !s.active);
   const otherSections = sections.filter((s) => s.id !== activeSectionId);
 
+  function resetNewSectionFields() {
+    setNewSectionName('');
+    setNewSectionError(null);
+  }
+
+  function closeNewSection() {
+    setShowNewSection(false);
+  }
+
+  function openNewSection() {
+    resetNewSectionFields();
+    setShowNewSection(true);
+  }
+
   async function handleCreateSection(e: FormEvent) {
     e.preventDefault();
     setNewSectionError(null);
     setErrorBanner(null);
     try {
       const created = await service.createSection(newSectionName);
-      setNewSectionName('');
-      setShowNewSection(false);
+      closeNewSection();
       onSelectSection(created.id);
     } catch (err) {
       setNewSectionError(getErrorMessage(err));
     }
   }
 
-  function closeRenameSection() {
-    setRenamingSection(false);
+  function resetRenameSectionFields() {
     setRenameValue('');
     setRenameSectionError(null);
+  }
+
+  function closeRenameSection() {
+    setRenamingSection(false);
   }
 
   function openRenameSection(sectionName: string) {
@@ -312,16 +341,19 @@ export function SectionsView({
     }
   }
 
-  function closeAddStudent() {
-    setShowAddStudent(false);
+  function resetAddStudentFields() {
     setNewLastName('');
     setNewFirstName('');
     setNewStudentId('');
     setAddStudentError(null);
   }
 
+  function closeAddStudent() {
+    setShowAddStudent(false);
+  }
+
   function openAddStudent() {
-    setAddStudentError(null);
+    resetAddStudentFields();
     setShowAddStudent(true);
   }
 
@@ -461,11 +493,7 @@ export function SectionsView({
         <h1 className="ios-title">Sections</h1>
         <button
           type="button"
-          onClick={() => {
-            setNewSectionError(null);
-            setNewSectionName('');
-            setShowNewSection(true);
-          }}
+          onClick={openNewSection}
           className="ios-btn-primary px-3.5 text-sm"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
@@ -508,11 +536,7 @@ export function SectionsView({
           </p>
           <button
             type="button"
-            onClick={() => {
-              setNewSectionError(null);
-              setNewSectionName('');
-              setShowNewSection(true);
-            }}
+            onClick={openNewSection}
             className="ios-btn-primary w-full"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -1007,14 +1031,13 @@ export function SectionsView({
         {...({ closedby: 'any' } as Record<string, string>)}
         onCancel={(e) => {
           e.preventDefault();
-          setShowNewSection(false);
-          setNewSectionError(null);
+          closeNewSection();
         }}
         onClose={() => {
           if (showNewSection) {
-            setShowNewSection(false);
-            setNewSectionError(null);
+            closeNewSection();
           }
+          resetNewSectionFields();
         }}
       >
         <div className="sheet-grabber" aria-hidden="true" />
@@ -1028,10 +1051,7 @@ export function SectionsView({
             </h1>
             <button
               type="button"
-              onClick={() => {
-                setShowNewSection(false);
-                setNewSectionError(null);
-              }}
+              onClick={closeNewSection}
               aria-label="Cancel New Section"
               className="ios-btn-secondary px-3 text-xs"
             >
@@ -1061,10 +1081,10 @@ export function SectionsView({
                 Section Name
               </label>
               <input
+                ref={newSectionInputRef}
                 id="new-section-name-input"
                 type="text"
                 required
-                autoFocus={showNewSection}
                 value={newSectionName}
                 onChange={(e) => setNewSectionName(e.target.value)}
                 placeholder="e.g., Grade 10 - Rizal"
@@ -1096,6 +1116,7 @@ export function SectionsView({
           if (renamingSection) {
             closeRenameSection();
           }
+          resetRenameSectionFields();
         }}
       >
         <div className="sheet-grabber" aria-hidden="true" />
@@ -1139,10 +1160,10 @@ export function SectionsView({
                 Section Name
               </label>
               <input
+                ref={renameSectionInputRef}
                 id="rename-section-name-input"
                 type="text"
                 required
-                autoFocus={renamingSection}
                 value={renameValue}
                 onChange={(e) => setRenameValue(e.target.value)}
                 placeholder="e.g., Grade 10 - Rizal"
@@ -1171,6 +1192,7 @@ export function SectionsView({
           if (showAddStudent) {
             closeAddStudent();
           }
+          resetAddStudentFields();
         }}
       >
         <div className="sheet-grabber" aria-hidden="true" />
@@ -1218,9 +1240,9 @@ export function SectionsView({
                 <label className="min-w-0 text-xs font-medium text-[var(--ink)]">
                   Last name
                   <input
+                    ref={addStudentLastNameRef}
                     type="text"
                     required
-                    autoFocus={showAddStudent}
                     value={newLastName}
                     onChange={(e) => setNewLastName(e.target.value)}
                     placeholder="Dela Cruz"

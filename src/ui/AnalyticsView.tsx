@@ -38,7 +38,7 @@ import {
   computePassesPerSession,
 } from './analyticsMetrics.ts';
 import { STATUS_BADGE_CLASSES } from './attendanceStatusStyles.ts';
-import { useModalDialog } from './useModalDialog.ts';
+import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
 import { useTransientFeedback } from './useTransientFeedback.ts';
 
 interface AnalyticsViewProps {
@@ -178,12 +178,7 @@ export function AnalyticsView({
     );
   }, [analytics, selectedStudentId]);
 
-  const lastStudentSummaryRef = useRef<StudentAnalyticsSummary | null>(null);
-  if (selectedStudentSummary !== null) {
-    lastStudentSummaryRef.current = selectedStudentSummary;
-  }
-  const renderedStudentSummary =
-    selectedStudentSummary ?? lastStudentSummaryRef.current;
+  const renderedStudentSummary = useRetainedValue(selectedStudentSummary);
 
   const effectiveExportSessionId = useMemo(() => {
     if (exportScope === 'window' || !analytics) return null;

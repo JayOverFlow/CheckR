@@ -279,30 +279,31 @@ export function attachSheetDragHandlers(
     samples = [{ y: 0, t: performance.now() }];
   };
 
+  const resolveMoveAxis = (clientX: number, clientY: number): SheetDragAxis => {
+    if (axis !== 'pending') return axis;
+    const nextAxis = decideSheetDragAxis({
+      deltaX: clientX - startX,
+      deltaY: clientY - startY,
+      startedInHandle,
+      isScrollable,
+      scrollTop,
+    });
+    if (nextAxis === 'scroll') {
+      resetTracking();
+    } else if (nextAxis === 'drag') {
+      lockDragAxis();
+    }
+    return nextAxis;
+  };
+
   const onPointerMove = (e: PointerEvent) => {
     if (e.pointerId !== activePointerId || axis === 'scroll') {
       return;
     }
-    const deltaX = e.clientX - startX;
-    const deltaY = e.clientY - startY;
-
-    if (axis === 'pending') {
-      const nextAxis = decideSheetDragAxis({
-        deltaX,
-        deltaY,
-        startedInHandle,
-        isScrollable,
-        scrollTop,
-      });
-      if (nextAxis === 'pending') return;
-      if (nextAxis === 'scroll') {
-        resetTracking();
-        return;
-      }
-      lockDragAxis();
+    if (resolveMoveAxis(e.clientX, e.clientY) !== 'drag') {
+      return;
     }
-
-    currentOffsetY = computeSheetDragOffset(deltaY);
+    currentOffsetY = computeSheetDragOffset(e.clientY - startY);
     dialog.style.setProperty('--sheet-drag-y', `${currentOffsetY}px`);
     recordSample(currentOffsetY, performance.now());
   };
@@ -321,27 +322,10 @@ export function attachSheetDragHandlers(
     }
 
     const touch = e.touches[0];
-    const deltaX = touch.clientX - startX;
-    const deltaY = touch.clientY - startY;
-
-    if (axis === 'pending') {
-      const nextAxis = decideSheetDragAxis({
-        deltaX,
-        deltaY,
-        startedInHandle,
-        isScrollable,
-        scrollTop,
-      });
-      if (nextAxis === 'scroll') {
-        resetTracking();
-        return;
-      }
-      if (nextAxis === 'drag') {
-        lockDragAxis();
-      }
-    }
-
-    if (axis === 'drag' && e.cancelable) {
+    if (
+      resolveMoveAxis(touch.clientX, touch.clientY) === 'drag' &&
+      e.cancelable
+    ) {
       e.preventDefault();
     }
   };
@@ -406,6 +390,14 @@ export function attachSheetDragHandlers(
     }
     resetTracking();
   };
+}
+
+export function useRetainedValue<T>(value: T | null): T | null {
+  const lastRef = useRef<T | null>(null);
+  if (value !== null) {
+    lastRef.current = value;
+  }
+  return value ?? lastRef.current;
 }
 
 export function useModalDialog(

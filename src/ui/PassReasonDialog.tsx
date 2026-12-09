@@ -9,7 +9,7 @@ import {
 import type { HallPassView, SessionRosterEntry } from '../service/index.ts';
 import { classifyArrivalStatus } from '../service/sessions.ts';
 import { formatTime12h } from '../utils/time.ts';
-import { useModalDialog } from './useModalDialog.ts';
+import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
 
 export interface PassReasonPromptData {
   student: Student;
@@ -66,11 +66,7 @@ export function PassReasonDialog({
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const titleId = useId();
   const open = prompt !== null;
-  const lastPromptRef = useRef<PassReasonPromptData | null>(null);
-  if (prompt !== null) {
-    lastPromptRef.current = prompt;
-  }
-  const renderedPrompt = prompt ?? lastPromptRef.current;
+  const renderedPrompt = useRetainedValue(prompt);
 
   useEffect(() => {
     if (open) {
@@ -124,7 +120,7 @@ export function PassReasonDialog({
           {renderedPrompt.activeRestroomCount > 0 && (
             <div
               role="status"
-              className="flex items-start gap-2 rounded-[10px] border border-[var(--hallpass)]/35 bg-[var(--hallpass-soft)] px-3 py-2 text-xs text-[var(--hallpass-ink)]"
+              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--hallpass)]/35 bg-[var(--hallpass-soft)] px-3 py-2 text-xs text-[var(--hallpass-ink)]"
             >
               <AlertTriangle
                 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hallpass)]"
@@ -144,7 +140,7 @@ export function PassReasonDialog({
             renderedPrompt.autoAttendanceStatus && (
               <div
                 role="status"
-                className="flex items-start gap-2 rounded-[10px] border border-[var(--attendance)]/30 bg-[var(--attendance-soft)] px-3 py-2 text-xs text-[var(--attendance-strong)]"
+                className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--attendance)]/30 bg-[var(--attendance-soft)] px-3 py-2 text-xs text-[var(--attendance-strong)]"
               >
                 <Info
                   className="mt-0.5 h-4 w-4 shrink-0 text-[var(--attendance)]"
