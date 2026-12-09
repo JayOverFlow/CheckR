@@ -4,7 +4,6 @@ import {
   AlertCircle,
   ArrowRightLeft,
   CalendarClock,
-  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -73,9 +72,12 @@ export function SectionsView({
   const [newSectionName, setNewSectionName] = useState('');
   const [newSectionError, setNewSectionError] = useState<string | null>(null);
 
-  // Rename Section state
+  // Rename Section sheet state
   const [renamingSection, setRenamingSection] = useState(false);
   const [renameValue, setRenameValue] = useState('');
+  const [renameSectionError, setRenameSectionError] = useState<string | null>(
+    null,
+  );
 
   // Open Class Session bottom-sheet state
   const [showOpenSession, setShowOpenSession] = useState(false);
@@ -87,11 +89,12 @@ export function SectionsView({
   const [sessionLateGrace, setSessionLateGrace] = useState('5');
   const [sessionOverdueThreshold, setSessionOverdueThreshold] = useState('10');
 
-  // Add Student state
+  // Add Student sheet state
   const [showAddStudent, setShowAddStudent] = useState(false);
   const [newLastName, setNewLastName] = useState('');
   const [newFirstName, setNewFirstName] = useState('');
   const [newStudentId, setNewStudentId] = useState('');
+  const [addStudentError, setAddStudentError] = useState<string | null>(null);
 
   // Bulk Import dialog state
   const [showBulkImport, setShowBulkImport] = useState(false);
@@ -112,9 +115,13 @@ export function SectionsView({
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   const newSectionDialogRef = useRef<HTMLDialogElement | null>(null);
+  const renameSectionDialogRef = useRef<HTMLDialogElement | null>(null);
+  const addStudentDialogRef = useRef<HTMLDialogElement | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const sessionDialogRef = useRef<HTMLDialogElement | null>(null);
   const newSectionTitleId = useId();
+  const renameSectionTitleId = useId();
+  const addStudentTitleId = useId();
   const editStudentTitleId = useId();
   const sessionTitleId = useId();
 
@@ -125,6 +132,20 @@ export function SectionsView({
       setShowNewSection(false);
       setNewSectionError(null);
     },
+    true,
+  );
+
+  useModalDialog(
+    renameSectionDialogRef,
+    renamingSection,
+    closeRenameSection,
+    true,
+  );
+
+  useModalDialog(
+    addStudentDialogRef,
+    showAddStudent,
+    closeAddStudent,
     true,
   );
 
@@ -232,7 +253,13 @@ export function SectionsView({
 
   useEffect(() => {
     setRenamingSection(false);
+    setRenameValue('');
+    setRenameSectionError(null);
     setShowAddStudent(false);
+    setNewLastName('');
+    setNewFirstName('');
+    setNewStudentId('');
+    setAddStudentError(null);
     setShowBulkImport(false);
   }, [activeSectionId]);
 
@@ -254,21 +281,48 @@ export function SectionsView({
     }
   }
 
+  function closeRenameSection() {
+    setRenamingSection(false);
+    setRenameValue('');
+    setRenameSectionError(null);
+  }
+
+  function openRenameSection(sectionName: string) {
+    setRenameValue(sectionName);
+    setRenameSectionError(null);
+    setRenamingSection(true);
+  }
+
   async function handleRenameSection(e: FormEvent) {
     e.preventDefault();
     if (!activeSection) return;
+    setRenameSectionError(null);
     setErrorBanner(null);
     try {
       await service.renameSection(activeSection.id, renameValue);
-      setRenamingSection(false);
+      closeRenameSection();
     } catch (err) {
-      setErrorBanner(getErrorMessage(err));
+      setRenameSectionError(getErrorMessage(err));
     }
+  }
+
+  function closeAddStudent() {
+    setShowAddStudent(false);
+    setNewLastName('');
+    setNewFirstName('');
+    setNewStudentId('');
+    setAddStudentError(null);
+  }
+
+  function openAddStudent() {
+    setAddStudentError(null);
+    setShowAddStudent(true);
   }
 
   async function handleAddStudent(e: FormEvent) {
     e.preventDefault();
     if (!activeSection) return;
+    setAddStudentError(null);
     setErrorBanner(null);
     try {
       await service.createStudent({
@@ -277,11 +331,9 @@ export function SectionsView({
         firstName: newFirstName,
         studentId: newStudentId,
       });
-      setNewLastName('');
-      setNewFirstName('');
-      setNewStudentId('');
+      closeAddStudent();
     } catch (err) {
-      setErrorBanner(getErrorMessage(err));
+      setAddStudentError(getErrorMessage(err));
     }
   }
 
@@ -660,8 +712,7 @@ export function SectionsView({
 
             <button
               type="button"
-              onClick={() => setShowAddStudent((prev) => !prev)}
-              aria-expanded={showAddStudent}
+              onClick={openAddStudent}
               className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
             >
               <div className="flex items-center gap-3">
@@ -705,11 +756,7 @@ export function SectionsView({
 
             <button
               type="button"
-              onClick={() => {
-                setRenameValue(activeSection.name);
-                setRenamingSection((prev) => !prev);
-              }}
-              aria-expanded={renamingSection}
+              onClick={() => openRenameSection(activeSection.name)}
               className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
             >
               <div className="flex items-center gap-3">
@@ -730,108 +777,6 @@ export function SectionsView({
             </button>
           </div>
         </section>
-      )}
-
-      {/* Inline Rename Section Card */}
-      {activeSection && renamingSection && (
-        <form
-          onSubmit={handleRenameSection}
-          className="ios-card p-3.5 space-y-2.5"
-        >
-          <label className="block text-xs font-semibold text-[var(--ink)]">
-            Rename Section
-            <input
-              type="text"
-              required
-              autoFocus
-              value={renameValue}
-              onChange={(e) => setRenameValue(e.target.value)}
-              className="ios-input mt-1.5"
-            />
-          </label>
-          <div className="flex items-center gap-2">
-            <button type="submit" className="ios-btn-primary flex-1 text-sm">
-              <Check className="h-4 w-4" aria-hidden="true" />
-              Save Name
-            </button>
-            <button
-              type="button"
-              onClick={() => setRenamingSection(false)}
-              className="ios-btn-secondary px-4 text-sm"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
-
-      {/* Inline Add Student Form */}
-      {activeSection && showAddStudent && (
-        <form
-          onSubmit={handleAddStudent}
-          className="ios-card p-3.5 space-y-3"
-        >
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-[var(--ink)]">
-              Add Student to {activeSection.name}
-            </h3>
-            <button
-              type="button"
-              onClick={() => setShowAddStudent(false)}
-              aria-label="Close Add Student form"
-              className="inline-flex items-center justify-center rounded-lg px-2 text-[var(--ink-muted)] hover:bg-[var(--surface-low)]"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <label className="text-xs font-medium text-[var(--ink)]">
-              Last name
-              <input
-                type="text"
-                required
-                autoFocus
-                value={newLastName}
-                onChange={(e) => setNewLastName(e.target.value)}
-                placeholder="Dela Cruz"
-                className="ios-input mt-1 text-sm"
-              />
-            </label>
-            <label className="text-xs font-medium text-[var(--ink)]">
-              First name
-              <input
-                type="text"
-                required
-                value={newFirstName}
-                onChange={(e) => setNewFirstName(e.target.value)}
-                placeholder="Juan"
-                className="ios-input mt-1 text-sm"
-              />
-            </label>
-          </div>
-          <label className="block text-xs font-medium text-[var(--ink)]">
-            Student ID / LRN (optional)
-            <input
-              type="text"
-              value={newStudentId}
-              onChange={(e) => setNewStudentId(e.target.value)}
-              placeholder="Blank by default"
-              className="ios-input mt-1 text-sm"
-            />
-          </label>
-          <div className="flex items-center gap-2">
-            <button type="submit" className="ios-btn-primary flex-1 text-sm">
-              Save Student
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowAddStudent(false)}
-              className="ios-btn-secondary px-4 text-sm"
-            >
-              Close
-            </button>
-          </div>
-        </form>
       )}
 
       {/* Recent Class Sessions */}
@@ -945,7 +890,7 @@ export function SectionsView({
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => setShowAddStudent(true)}
+                    onClick={openAddStudent}
                     className="ios-btn-primary px-4 text-xs"
                   >
                     <UserPlus className="h-4 w-4" aria-hidden="true" />
@@ -1126,6 +1071,182 @@ export function SectionsView({
 
             <button type="submit" className="ios-btn-primary w-full">
               Create Section
+            </button>
+          </form>
+        </div>
+      </dialog>
+
+      {/* Rename Section Sheet */}
+      <dialog
+        ref={renameSectionDialogRef}
+        className="bottom-sheet"
+        aria-labelledby={renameSectionTitleId}
+        {...({ closedby: 'any' } as Record<string, string>)}
+        onCancel={(e) => {
+          e.preventDefault();
+          closeRenameSection();
+        }}
+        onClose={() => {
+          if (renamingSection) {
+            closeRenameSection();
+          }
+        }}
+      >
+        <div className="sheet-grabber" aria-hidden="true" />
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h1
+              id={renameSectionTitleId}
+              className="font-display text-lg font-bold text-[var(--ink)]"
+            >
+              Rename Section
+            </h1>
+            <button
+              type="button"
+              onClick={closeRenameSection}
+              aria-label="Cancel Rename Section"
+              className="ios-btn-secondary px-3 text-xs"
+            >
+              Cancel
+            </button>
+          </div>
+
+          {renameSectionError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+            >
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
+                aria-hidden="true"
+              />
+              <span>{renameSectionError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleRenameSection} className="space-y-4">
+            <div className="ios-card p-3.5 space-y-1.5">
+              <label
+                htmlFor="rename-section-name-input"
+                className="ios-section-label !mb-0 !px-0 block"
+              >
+                Section Name
+              </label>
+              <input
+                id="rename-section-name-input"
+                type="text"
+                required
+                autoFocus={renamingSection}
+                value={renameValue}
+                onChange={(e) => setRenameValue(e.target.value)}
+                placeholder="e.g., Grade 10 - Rizal"
+                className="ios-input"
+              />
+            </div>
+
+            <button type="submit" className="ios-btn-primary w-full">
+              Save Name
+            </button>
+          </form>
+        </div>
+      </dialog>
+
+      {/* Add Student Sheet */}
+      <dialog
+        ref={addStudentDialogRef}
+        className="bottom-sheet"
+        aria-labelledby={addStudentTitleId}
+        {...({ closedby: 'any' } as Record<string, string>)}
+        onCancel={(e) => {
+          e.preventDefault();
+          closeAddStudent();
+        }}
+        onClose={() => {
+          if (showAddStudent) {
+            closeAddStudent();
+          }
+        }}
+      >
+        <div className="sheet-grabber" aria-hidden="true" />
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h1
+                id={addStudentTitleId}
+                className="font-display text-lg font-bold text-[var(--ink)]"
+              >
+                Add Student to Roster
+              </h1>
+              {activeSection && (
+                <p className="text-xs text-[var(--ink-muted)]">
+                  {activeSection.name}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={closeAddStudent}
+              aria-label="Cancel Add Student"
+              className="ios-btn-secondary px-3 text-xs"
+            >
+              Cancel
+            </button>
+          </div>
+
+          {addStudentError && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+            >
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
+                aria-hidden="true"
+              />
+              <span>{addStudentError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleAddStudent} className="space-y-4">
+            <div className="ios-card p-3.5 space-y-3">
+              <div className="grid grid-cols-2 gap-2">
+                <label className="text-xs font-medium text-[var(--ink)]">
+                  Last name
+                  <input
+                    type="text"
+                    required
+                    autoFocus={showAddStudent}
+                    value={newLastName}
+                    onChange={(e) => setNewLastName(e.target.value)}
+                    placeholder="Dela Cruz"
+                    className="ios-input mt-1 text-sm"
+                  />
+                </label>
+                <label className="text-xs font-medium text-[var(--ink)]">
+                  First name
+                  <input
+                    type="text"
+                    required
+                    value={newFirstName}
+                    onChange={(e) => setNewFirstName(e.target.value)}
+                    placeholder="Juan"
+                    className="ios-input mt-1 text-sm"
+                  />
+                </label>
+              </div>
+              <label className="block text-xs font-medium text-[var(--ink)]">
+                Student ID / LRN (optional)
+                <input
+                  type="text"
+                  value={newStudentId}
+                  onChange={(e) => setNewStudentId(e.target.value)}
+                  placeholder="Blank by default"
+                  className="ios-input mt-1 text-sm"
+                />
+              </label>
+            </div>
+
+            <button type="submit" className="ios-btn-primary w-full">
+              Save Student
             </button>
           </form>
         </div>
