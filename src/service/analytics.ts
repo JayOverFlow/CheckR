@@ -194,7 +194,7 @@ function compareSessionsChronological(a: ClassSession, b: ClassSession): number 
   return a.openedAt.localeCompare(b.openedAt);
 }
 
-function slugifySegment(value: string, fallback = 'item'): string {
+export function slugifySegment(value: string, fallback = 'item'): string {
   const slug = value
     .toLowerCase()
     .trim()

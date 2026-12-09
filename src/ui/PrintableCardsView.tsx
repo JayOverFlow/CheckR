@@ -1,9 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Info, Printer, QrCode, Search, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Info, Printer, QrCode, Search, X } from 'lucide-react';
+import { shareOrDownloadFile } from '../adapters/exportFile.ts';
 import type { Section, Student } from '../db/types.ts';
 import type { CheckRService } from '../service/index.ts';
 import type { PrintableCard } from '../service/printableCards.ts';
+import {
+  buildPrintableCardsPdfFilename,
+  CARDS_PER_PAGE,
+  renderPrintableCardsPdf,
+} from '../service/printableCardsPdf.ts';
 import { matchesStudentQuery } from './rosterFilter.ts';
 
 export interface CardPrintPreset {
@@ -20,8 +26,6 @@ interface PrintableCardsViewProps {
   preset?: CardPrintPreset | null;
   onConsumePreset?: () => void;
 }
-
-const CARDS_PER_PAGE = 20;
 
 function chunkCards(cards: PrintableCard[], size: number): PrintableCard[][] {
   const pages: PrintableCard[][] = [];
@@ -42,6 +46,11 @@ export function PrintableCardsView({
   const [selectionMode, setSelectionMode] = useState<'all' | 'subset'>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [subsetQuery, setSubsetQuery] = useState('');
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportNotice, setExportNotice] = useState<{
+    tone: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!preset) return;
@@ -113,6 +122,38 @@ export function PrintableCardsView({
     setSelectedIds([]);
   }
 
+  async function handleExportPdf() {
+    if (cards.length === 0 || isExporting) return;
+    setIsExporting(true);
+    setExportNotice(null);
+    try {
+      const activeSection = sections.find((s) => s.id === activeSectionId);
+      const filename = buildPrintableCardsPdfFilename(
+        activeSection?.name ?? cards[0].sectionName,
+      );
+      const pdfBytes = renderPrintableCardsPdf(cards);
+      const blob = new Blob([pdfBytes.slice()], { type: 'application/pdf' });
+      const outcome = await shareOrDownloadFile(
+        filename,
+        blob,
+        'application/pdf',
+      );
+      if (outcome !== 'cancelled') {
+        setExportNotice({
+          tone: 'success',
+          text: `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${filename} (${cards.length} ${cards.length === 1 ? 'card' : 'cards'}).`,
+        });
+      }
+    } catch (err) {
+      setExportNotice({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Could not generate PDF.',
+      });
+    } finally {
+      setIsExporting(false);
+    }
+  }
+
   const pages = chunkCards(cards, CARDS_PER_PAGE);
 
   if (sections.length === 0) {
@@ -136,9 +177,8 @@ export function PrintableCardsView({
   }
 
   return (
-    <div className="space-y-4 p-4 pb-6 print:p-0">
-      {/* Screen-only CheckR iOS Controls */}
-      <div className="no-print space-y-3.5">
+    <div className="space-y-4 p-4 pb-6">
+      <div className="space-y-3.5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="ios-title">Cards</h1>
@@ -153,14 +193,48 @@ export function PrintableCardsView({
 
           <button
             type="button"
-            disabled={cards.length === 0}
-            onClick={() => window.print()}
+            disabled={cards.length === 0 || isExporting}
+            onClick={handleExportPdf}
             className="ios-btn-primary shrink-0 px-3.5 text-sm"
           >
             <Printer className="h-4 w-4" aria-hidden="true" />
-            Print ({cards.length})
+            {isExporting ? 'Building PDF…' : `Print PDF (${cards.length})`}
           </button>
         </div>
+
+        {exportNotice && (
+          <div
+            role="status"
+            className={`flex items-start justify-between gap-2 rounded-[10px] border px-3 py-2.5 text-xs ${
+              exportNotice.tone === 'success'
+                ? 'border-[var(--attendance)]/35 bg-[var(--attendance-soft)] text-[var(--attendance-strong)]'
+                : 'border-[var(--alert)]/40 bg-[var(--alert-soft)] text-[#7F1D1D]'
+            }`}
+          >
+            <div className="flex min-w-0 items-start gap-2 pt-0.5">
+              {exportNotice.tone === 'success' ? (
+                <CheckCircle2
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+              ) : (
+                <AlertCircle
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+              )}
+              <span className="break-all">{exportNotice.text}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setExportNotice(null)}
+              aria-label="Dismiss PDF export notice"
+              className="inline-flex shrink-0 items-center justify-center rounded-lg px-2"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        )}
 
         {/* 100% / Actual Size Reminder Banner */}
         <div
@@ -172,9 +246,9 @@ export function PrintableCardsView({
             aria-hidden="true"
           />
           <p className="leading-relaxed">
-            Print at <strong>100% / Actual Size</strong> on A4 portrait paper
-            (disable &ldquo;Fit to Page&rdquo;) so each QR square measures ~39
-            mm for reliable classroom scanning.
+            Exports an A4 PDF with 4 mm margins and dashed cutting guides.
+            Print the PDF at <strong>100% / Actual Size</strong> (disable
+            &ldquo;Fit to Page&rdquo;) so each QR square measures ~42 mm.
           </p>
         </div>
 
@@ -321,7 +395,7 @@ export function PrintableCardsView({
 
       {/* Empty States */}
       {activeStudents.length === 0 ? (
-        <div className="no-print ios-card p-6 text-center space-y-1.5">
+        <div className="ios-card p-6 text-center space-y-1.5">
           <p className="text-sm font-semibold text-[var(--ink)]">
             No active Students in this Section
           </p>
@@ -331,7 +405,7 @@ export function PrintableCardsView({
           </p>
         </div>
       ) : cards.length === 0 ? (
-        <div className="no-print ios-card p-6 text-center space-y-1.5">
+        <div className="ios-card p-6 text-center space-y-1.5">
           <p className="text-sm font-semibold text-[var(--ink)]">
             No Students selected
           </p>
@@ -340,9 +414,8 @@ export function PrintableCardsView({
           </p>
         </div>
       ) : (
-        /* Physical @media print A4 4x5 geometry & pure #000/#fff QR output intentionally untouched */
         <div className="print-preview-frame overflow-x-auto rounded-[10px] border border-[var(--border)] bg-[var(--desk)] p-3 sm:p-4">
-          <div className="space-y-4 print:space-y-0">
+          <div className="space-y-4">
             {pages.map((pageCards, pageIndex) => (
               <section
                 key={pageIndex}

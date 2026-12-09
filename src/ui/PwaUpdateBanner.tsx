@@ -52,7 +52,7 @@ export function PwaUpdateBanner() {
   return (
     <div
       role="status"
-      className="no-print ios-card mx-4 mt-3 flex items-center justify-between gap-2.5 p-3 text-xs text-[var(--ink)]"
+      className="ios-card mx-4 mt-3 flex items-center justify-between gap-2.5 p-3 text-xs text-[var(--ink)]"
     >
       <div className="flex min-w-0 items-start gap-2.5">
         <span
