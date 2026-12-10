@@ -1,6 +1,5 @@
 import type { CheckRDatabase } from '../db/database.ts';
 import {
-  DEFAULT_APP_SETTINGS,
   PASS_REASONS,
   type AttendanceRecord,
   type AttendanceStatus,
@@ -48,7 +47,7 @@ export interface HallPassKpis {
   returnedCount: number;
   activeCount: number;
   unreturnedCount: number;
-  overdueCount: number;
+  overTimeCount: number;
   averageDurationMinutes: number | null;
   reasonBreakdown: Record<PassReason, number>;
 }
@@ -59,7 +58,7 @@ export interface StudentSessionRecordDetail {
   hallPasses: Array<{
     hallPass: HallPass;
     durationMinutes: number | null;
-    isOverdue: boolean;
+    isOverTime: boolean;
   }>;
 }
 
@@ -72,7 +71,7 @@ export interface StudentAnalyticsSummary {
   unmarkedCount: number;
   attendanceRate: number | null;
   hallPassCount: number;
-  overduePassCount: number;
+  overTimePassCount: number;
   unreturnedPassCount: number;
   totalPassMinutes: number;
   records: StudentSessionRecordDetail[];
@@ -87,7 +86,7 @@ export interface SessionAnalyticsSummary {
   unmarkedCount: number;
   attendanceRate: number | null;
   totalPasses: number;
-  overduePasses: number;
+  overTimePasses: number;
   unreturnedPasses: number;
   firstScanTime: string | null;
   lastPresentScanTime: string | null;
@@ -122,7 +121,6 @@ export interface ExportAnalyticsCsvInput {
   sectionId: string;
   report: AnalyticsCsvReport;
   period: AnalyticsPeriod;
-  anonymize?: boolean;
   now?: Date | string;
 }
 
@@ -130,7 +128,6 @@ export interface CsvExportResult {
   csv: string;
   filename: string;
   mimeType: 'text/csv;charset=utf-8;';
-  anonymized: boolean;
   rowCount: number;
 }
 
@@ -449,7 +446,7 @@ function buildSectionAnalytics(dataset: LoadedAnalyticsDataset): SectionAnalytic
   let returnedCount = 0;
   let activeCount = 0;
   let unreturnedCount = 0;
-  let overdueCount = 0;
+  let overTimeCount = 0;
   let durationSumMinutes = 0;
   let durationSampleCount = 0;
   const reasonBreakdown = createEmptyReasonBreakdown();
@@ -465,7 +462,7 @@ function buildSectionAnalytics(dataset: LoadedAnalyticsDataset): SectionAnalytic
       unmarkedCount: 0,
       attendanceRate: null,
       hallPassCount: 0,
-      overduePassCount: 0,
+      overTimePassCount: 0,
       unreturnedPassCount: 0,
       totalPassMinutes: 0,
       records: [],
@@ -549,7 +546,7 @@ function buildSectionAnalytics(dataset: LoadedAnalyticsDataset): SectionAnalytic
     }
 
     let sTotalPasses = 0;
-    let sOverduePasses = 0;
+    let sOverTimePasses = 0;
     let sUnreturnedPasses = 0;
 
     const passesByStudentId = new Map<
@@ -571,12 +568,12 @@ function buildSectionAnalytics(dataset: LoadedAnalyticsDataset): SectionAnalytic
 
       const metrics = evaluateHallPassTiming(
         pass,
-        session.overdueThresholdMinutes,
+        session.passTimeLimitMinutes,
         nowMs,
       );
-      if (metrics.isOverdue) {
-        overdueCount += 1;
-        sOverduePasses += 1;
+      if (metrics.isOverTime) {
+        overTimeCount += 1;
+        sOverTimePasses += 1;
       }
       if (pass.status === 'Returned' && metrics.durationMinutes !== null) {
         durationSumMinutes += metrics.durationMinutes;
@@ -586,7 +583,7 @@ function buildSectionAnalytics(dataset: LoadedAnalyticsDataset): SectionAnalytic
       const studentStat = studentStatsMap.get(pass.studentId);
       if (studentStat) {
         studentStat.hallPassCount += 1;
-        if (metrics.isOverdue) studentStat.overduePassCount += 1;
+        if (metrics.isOverTime) studentStat.overTimePassCount += 1;
         if (pass.status === 'Unreturned') studentStat.unreturnedPassCount += 1;
         if (pass.status === 'Returned' && metrics.durationMinutes !== null) {
           studentStat.totalPassMinutes += metrics.durationMinutes;
@@ -597,7 +594,7 @@ function buildSectionAnalytics(dataset: LoadedAnalyticsDataset): SectionAnalytic
       list.push({
         hallPass: pass,
         durationMinutes: metrics.durationMinutes,
-        isOverdue: metrics.isOverdue,
+        isOverTime: metrics.isOverTime,
       });
       passesByStudentId.set(pass.studentId, list);
     }
@@ -640,7 +637,7 @@ function buildSectionAnalytics(dataset: LoadedAnalyticsDataset): SectionAnalytic
       unmarkedCount: sUnmarked,
       attendanceRate: computeAttendanceRate(sPresent, sLate, sAbsent),
       totalPasses: sTotalPasses,
-      overduePasses: sOverduePasses,
+      overTimePasses: sOverTimePasses,
       unreturnedPasses: sUnreturnedPasses,
       firstScanTime,
       lastPresentScanTime,
@@ -681,7 +678,7 @@ function buildSectionAnalytics(dataset: LoadedAnalyticsDataset): SectionAnalytic
       returnedCount,
       activeCount,
       unreturnedCount,
-      overdueCount,
+      overTimeCount,
       averageDurationMinutes:
         durationSampleCount > 0
           ? durationSumMinutes / durationSampleCount
@@ -709,32 +706,21 @@ export function createAnalyticsService(db: CheckRDatabase) {
     async exportAnalyticsCsv(
       input: ExportAnalyticsCsvInput,
     ): Promise<CsvExportResult> {
-      const [dataset, storedSettings] = await Promise.all([
-        loadAnalyticsDataset(db, input),
-        db.settings.get('app'),
-      ]);
-      const settings = storedSettings
-        ? { ...DEFAULT_APP_SETTINGS, ...storedSettings }
-        : DEFAULT_APP_SETTINGS;
-      const anonymize = input.anonymize ?? settings.anonymizeExportDefault;
-
+      const dataset = await loadAnalyticsDataset(db, input);
       const analytics = buildSectionAnalytics(dataset);
       const { headers, rows } = buildReportTable(
         input.report,
         dataset,
         analytics,
-        anonymize,
       );
 
       const sectionSlug = slugifySegment(dataset.section.name, 'section');
-      const anonSuffix = anonymize ? '_anon' : '';
-      const filename = `checkr_${sectionSlug}_${input.report}_${dataset.bounds.slug}${anonSuffix}.csv`;
+      const filename = `checkr_${sectionSlug}_${input.report}_${dataset.bounds.slug}.csv`;
 
       return {
         csv: serializeCsv(headers, rows),
         filename,
         mimeType: 'text/csv;charset=utf-8;',
-        anonymized: anonymize,
         rowCount: rows.length,
       };
     },
@@ -788,21 +774,8 @@ function formatAttendancePercent(rate: number | null): string {
   return `${(rate * 100).toFixed(1)}%`;
 }
 
-function studentLabel(student: Student, anonymize: boolean): string {
-  return anonymize
-    ? student.scanCode
-    : `${student.lastName}, ${student.firstName}`;
-}
-
-function compareStudentsForExport(
-  a: Student,
-  b: Student,
-  anonymize: boolean,
-): number {
-  if (anonymize) {
-    return a.scanCode.localeCompare(b.scanCode);
-  }
-  return compareStudentsByName(a, b);
+function studentLabel(student: Student): string {
+  return `${student.lastName}, ${student.firstName}`;
 }
 
 function formatSessionHeader(session: ClassSession): string {
@@ -813,15 +786,13 @@ function buildReportTable(
   report: AnalyticsCsvReport,
   dataset: LoadedAnalyticsDataset,
   analytics: SectionAnalyticsResult,
-  anonymize: boolean,
 ): { headers: string[]; rows: CsvCell[][] } {
   const sessions = dataset.sessionsChronological;
   const sessionById = new Map(sessions.map((s) => [s.id, s]));
 
   if (report === 'attendance_grid') {
     const headers: string[] = [
-      anonymize ? 'Scan Code' : 'Student',
-      ...(anonymize ? [] : ['Student ID / LRN']),
+      'Student',
       ...sessions.map(formatSessionHeader),
       'Present',
       'Late',
@@ -841,7 +812,7 @@ function buildReportTable(
     }
 
     const sortedSummaries = [...analytics.studentSummaries].sort((a, b) =>
-      compareStudentsForExport(a.student, b.student, anonymize),
+      compareStudentsByName(a.student, b.student),
     );
 
     const rows: CsvCell[][] = sortedSummaries.map((summary) => {
@@ -851,8 +822,7 @@ function buildReportTable(
         return rec ? ATTENDANCE_CODE[rec.status] : '';
       });
       return [
-        studentLabel(student, anonymize),
-        ...(anonymize ? [] : [student.studentId ?? '']),
+        studentLabel(student),
         ...sessionCells,
         summary.presentCount,
         summary.lateCount,
@@ -870,8 +840,7 @@ function buildReportTable(
     const headers: string[] = [
       'Date',
       'Session Label',
-      anonymize ? 'Scan Code' : 'Student',
-      ...(anonymize ? [] : ['Student ID / LRN']),
+      'Student',
       'Attendance Status',
       'Recorded Time',
       'Minutes from Scheduled Start',
@@ -891,7 +860,7 @@ function buildReportTable(
           if (tsCmp !== 0) return tsCmp;
           const stA = dataset.studentsById.get(a.studentId);
           const stB = dataset.studentsById.get(b.studentId);
-          if (stA && stB) return compareStudentsForExport(stA, stB, anonymize);
+          if (stA && stB) return compareStudentsByName(stA, stB);
           return a.studentId.localeCompare(b.studentId);
         },
       );
@@ -906,8 +875,7 @@ function buildReportTable(
         rows.push([
           session.date,
           session.label ?? '',
-          studentLabel(student, anonymize),
-          ...(anonymize ? [] : [student.studentId ?? '']),
+          studentLabel(student),
           rec.status,
           formatTime24h(rec.recordedAt),
           minutesFromStart,
@@ -924,14 +892,13 @@ function buildReportTable(
     const headers: string[] = [
       'Date',
       'Session Label',
-      anonymize ? 'Scan Code' : 'Student',
-      ...(anonymize ? [] : ['Student ID / LRN']),
+      'Student',
       'Time Out',
       'Time Back',
       'Duration (min)',
       'Pass Reason',
       'Reason Note',
-      'Overdue',
+      'Over Time',
       'Hall Pass Status',
       'Entry Method',
     ];
@@ -946,7 +913,7 @@ function buildReportTable(
         if (!student) continue;
         const metrics = evaluateHallPassTiming(
           pass,
-          session.overdueThresholdMinutes,
+          session.passTimeLimitMinutes,
           dataset.nowMs,
         );
         const durationCell =
@@ -957,14 +924,13 @@ function buildReportTable(
         rows.push([
           session.date,
           session.label ?? '',
-          studentLabel(student, anonymize),
-          ...(anonymize ? [] : [student.studentId ?? '']),
+          studentLabel(student),
           formatTime24h(pass.timeOut),
           pass.timeBack ? formatTime24h(pass.timeBack) : '',
           durationCell,
           pass.reason,
           pass.reasonNote ?? '',
-          metrics.isOverdue ? 'Yes' : 'No',
+          metrics.isOverTime ? 'Yes' : 'No',
           pass.status,
           pass.entryMethod,
         ]);
@@ -989,7 +955,7 @@ function buildReportTable(
     'Unmarked',
     'Attendance %',
     'Total Hall Passes',
-    'Overdue Passes',
+    'Over Time Passes',
     'Unreturned Passes',
     'First Scan Time',
     'Last Present Scan Time',
@@ -1016,7 +982,7 @@ function buildReportTable(
       s.unmarkedCount,
       formatAttendancePercent(s.attendanceRate),
       s.totalPasses,
-      s.overduePasses,
+      s.overTimePasses,
       s.unreturnedPasses,
       s.firstScanTime ? formatTime24h(s.firstScanTime) : '',
       s.lastPresentScanTime ? formatTime24h(s.lastPresentScanTime) : '',

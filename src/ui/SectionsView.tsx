@@ -87,24 +87,22 @@ export function SectionsView({
   );
   const [sessionLabel, setSessionLabel] = useState('');
   const [sessionLateGrace, setSessionLateGrace] = useState('5');
-  const [sessionOverdueThreshold, setSessionOverdueThreshold] = useState('10');
+  const [sessionTimeLimit, setSessionTimeLimit] = useState('10');
 
   // Add Student sheet state
   const [showAddStudent, setShowAddStudent] = useState(false);
   const [newLastName, setNewLastName] = useState('');
   const [newFirstName, setNewFirstName] = useState('');
-  const [newStudentId, setNewStudentId] = useState('');
   const [addStudentError, setAddStudentError] = useState<string | null>(null);
 
-  // Bulk Import dialog state
-  const [showBulkImport, setShowBulkImport] = useState(false);
+  // Import Students dialog state
+  const [showImportStudents, setShowImportStudents] = useState(false);
 
   // Edit Student bottom-sheet state
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const renderedEditingStudent = useRetainedValue(editingStudent);
   const [editLastName, setEditLastName] = useState('');
   const [editFirstName, setEditFirstName] = useState('');
-  const [editStudentId, setEditStudentId] = useState('');
   const [transferTargetId, setTransferTargetId] = useState('');
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
@@ -262,15 +260,15 @@ export function SectionsView({
     return () => window.clearInterval(id);
   }, [openSessionActivePassCount]);
 
-  const openSessionOverdueCount =
+  const openSessionOverTimeCount =
     openSession && openSessionStats
       ? openSessionStats.passes.filter(
           (p) =>
             evaluateHallPassTiming(
               p.hallPass,
-              openSession.overdueThresholdMinutes,
+              openSession.passTimeLimitMinutes,
               nowTick,
-            ).isOverdue,
+            ).isOverTime,
         ).length
       : 0;
 
@@ -279,7 +277,7 @@ export function SectionsView({
     resetRenameSectionFields();
     setShowAddStudent(false);
     resetAddStudentFields();
-    setShowBulkImport(false);
+    setShowImportStudents(false);
   }, [activeSectionId]);
 
   const activeStudents = students.filter((s) => s.active);
@@ -344,7 +342,6 @@ export function SectionsView({
   function resetAddStudentFields() {
     setNewLastName('');
     setNewFirstName('');
-    setNewStudentId('');
     setAddStudentError(null);
   }
 
@@ -367,7 +364,6 @@ export function SectionsView({
         sectionId: activeSection.id,
         lastName: newLastName,
         firstName: newFirstName,
-        studentId: newStudentId,
       });
       closeAddStudent();
     } catch (err) {
@@ -392,7 +388,6 @@ export function SectionsView({
     setEditingStudent(student);
     setEditLastName(student.lastName);
     setEditFirstName(student.firstName);
-    setEditStudentId(student.studentId ?? '');
     setTransferTargetId(otherSections[0]?.id ?? '');
   }
 
@@ -404,7 +399,6 @@ export function SectionsView({
       await service.updateStudent(editingStudent.id, {
         lastName: editLastName,
         firstName: editFirstName,
-        studentId: editStudentId,
       });
       closeEditStudent();
     } catch (err) {
@@ -461,7 +455,7 @@ export function SectionsView({
     setSessionStartTime(formatTime24h(now).slice(0, 5));
     setSessionLabel('');
     setSessionLateGrace(String(settings.defaultLateGracePeriodMinutes));
-    setSessionOverdueThreshold(String(settings.defaultOverdueThresholdMinutes));
+    setSessionTimeLimit(String(settings.defaultPassTimeLimitMinutes));
     setShowOpenSession(true);
   }
 
@@ -477,7 +471,7 @@ export function SectionsView({
         scheduledStartTime: sessionStartTime,
         label: sessionLabel,
         lateGracePeriodMinutes: Number(sessionLateGrace),
-        overdueThresholdMinutes: Number(sessionOverdueThreshold),
+        passTimeLimitMinutes: Number(sessionTimeLimit),
       });
       setShowOpenSession(false);
       onOpenSessionScanner(created.id);
@@ -569,7 +563,7 @@ export function SectionsView({
                       ),
                     )}{' '}
                     · {openSession.lateGracePeriodMinutes}m grace ·{' '}
-                    {openSession.overdueThresholdMinutes}m Overdue threshold
+                    {openSession.passTimeLimitMinutes}m Time Limit
                   </p>
                 </div>
                 <span className="inline-flex shrink-0 items-center rounded-full border border-[var(--attendance)]/25 bg-[var(--attendance-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--attendance-strong)]">
@@ -597,14 +591,14 @@ export function SectionsView({
                   </div>
                   <div
                     className={`rounded-lg px-2.5 py-2 border ${
-                      openSessionOverdueCount > 0
+                      openSessionOverTimeCount > 0
                         ? 'border-[var(--alert)]/40 bg-[var(--alert-soft)]'
                         : 'border-[var(--border)]/70 bg-[var(--surface-low)]'
                     }`}
                   >
                     <p
                       className={`text-sm font-bold ${
-                        openSessionOverdueCount > 0
+                        openSessionOverTimeCount > 0
                           ? 'text-[var(--alert)]'
                           : 'text-[var(--ink)]'
                       }`}
@@ -613,13 +607,13 @@ export function SectionsView({
                     </p>
                     <p
                       className={`text-[11px] font-medium ${
-                        openSessionOverdueCount > 0
+                        openSessionOverTimeCount > 0
                           ? 'text-[var(--alert)]'
                           : 'text-[var(--ink-muted)]'
                       }`}
                     >
-                      {openSessionOverdueCount > 0
-                        ? `${openSessionOverdueCount} Overdue`
+                      {openSessionOverTimeCount > 0
+                        ? `${openSessionOverTimeCount} Over Time`
                         : 'Active Passes'}
                     </p>
                   </div>
@@ -764,7 +758,7 @@ export function SectionsView({
 
             <button
               type="button"
-              onClick={() => setShowBulkImport(true)}
+              onClick={() => setShowImportStudents(true)}
               className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
             >
               <div className="flex items-center gap-3">
@@ -775,7 +769,7 @@ export function SectionsView({
                   <Upload className="h-4 w-4" />
                 </span>
                 <span className="text-[15px] font-medium text-[var(--ink)]">
-                  Bulk Import Students
+                  Import Students
                 </span>
               </div>
               <ChevronRight
@@ -914,7 +908,7 @@ export function SectionsView({
                   No active Students in {activeSection.name} yet
                 </p>
                 <p className="text-xs text-[var(--ink-muted)]">
-                  Add a Student or bulk import your roster to assign unique Scan
+                  Add a Student or import your roster to assign unique Scan
                   Codes automatically.
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -928,11 +922,11 @@ export function SectionsView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowBulkImport(true)}
+                    onClick={() => setShowImportStudents(true)}
                     className="ios-btn-secondary px-4 text-xs"
                   >
                     <Upload className="h-4 w-4" aria-hidden="true" />
-                    Bulk Import
+                    Import Students
                   </button>
                 </div>
               </div>
@@ -951,11 +945,6 @@ export function SectionsView({
                         <span className="scan-code rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[var(--ink)]">
                           {student.scanCode}
                         </span>
-                        {student.studentId && (
-                          <span className="tabular text-xs text-[var(--ink-muted)]">
-                            ID {student.studentId}
-                          </span>
-                        )}
                       </div>
                     </div>
                     <button
@@ -1016,11 +1005,11 @@ export function SectionsView({
       )}
 
       <BulkImportDialog
-        open={showBulkImport}
+        open={showImportStudents}
         section={activeSection}
         existingStudents={students}
         service={service}
-        onClose={() => setShowBulkImport(false)}
+        onClose={() => setShowImportStudents(false)}
       />
 
       {/* New Section Sheet */}
@@ -1261,16 +1250,6 @@ export function SectionsView({
                   />
                 </label>
               </div>
-              <label className="block text-xs font-medium text-[var(--ink)]">
-                Student ID / LRN (optional)
-                <input
-                  type="text"
-                  value={newStudentId}
-                  onChange={(e) => setNewStudentId(e.target.value)}
-                  placeholder="Blank by default"
-                  className="ios-input mt-1 text-sm"
-                />
-              </label>
             </div>
 
             <button type="submit" className="ios-btn-primary w-full">
@@ -1400,16 +1379,6 @@ export function SectionsView({
                   />
                 </label>
               </div>
-              <label className="block text-xs font-medium text-[var(--ink)]">
-                Student ID / LRN (optional)
-                <input
-                  type="text"
-                  value={editStudentId}
-                  onChange={(e) => setEditStudentId(e.target.value)}
-                  placeholder="Blank"
-                  className="ios-input mt-1 text-sm"
-                />
-              </label>
               <button type="submit" className="ios-btn-primary w-full text-sm">
                 Save Student Details
               </button>
@@ -1665,10 +1634,10 @@ export function SectionsView({
                 <label className="flex items-center justify-between gap-3 px-3.5 py-2">
                   <div className="min-w-0">
                     <span className="block text-sm font-medium text-[var(--ink)]">
-                      Overdue Threshold
+                      Time Limit
                     </span>
                     <span className="block text-xs text-[var(--ink-muted)]">
-                      Flag Active Hall Pass as Overdue
+                      Flag Active Hall Pass as Over Time
                     </span>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
@@ -1677,10 +1646,8 @@ export function SectionsView({
                       min={0}
                       step={1}
                       required
-                      value={sessionOverdueThreshold}
-                      onChange={(e) =>
-                        setSessionOverdueThreshold(e.target.value)
-                      }
+                      value={sessionTimeLimit}
+                      onChange={(e) => setSessionTimeLimit(e.target.value)}
                       className="tabular w-16 rounded-lg border border-[var(--border)] bg-[var(--surface-low)] px-2 text-right text-sm font-semibold text-[var(--ink)]"
                     />
                     <span className="text-xs font-medium text-[var(--ink-muted)]">

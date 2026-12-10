@@ -29,8 +29,7 @@ describe('CheckR Settings & Backup Service', () => {
 
     const updated = await service.updateSettings({
       defaultLateGracePeriodMinutes: 8,
-      defaultOverdueThresholdMinutes: 12,
-      anonymizeExportDefault: true,
+      defaultPassTimeLimitMinutes: 12,
       soundMuted: true,
       preferredCamera: 'user',
     });
@@ -38,8 +37,7 @@ describe('CheckR Settings & Backup Service', () => {
     expect(updated).toEqual({
       id: 'app',
       defaultLateGracePeriodMinutes: 8,
-      defaultOverdueThresholdMinutes: 12,
-      anonymizeExportDefault: true,
+      defaultPassTimeLimitMinutes: 12,
       soundMuted: true,
       preferredCamera: 'user',
     });
@@ -50,7 +48,7 @@ describe('CheckR Settings & Backup Service', () => {
       service.updateSettings({ defaultLateGracePeriodMinutes: -1 }),
     ).rejects.toThrow();
     await expect(
-      service.updateSettings({ defaultOverdueThresholdMinutes: -5 }),
+      service.updateSettings({ defaultPassTimeLimitMinutes: -5 }),
     ).rejects.toThrow();
   });
 
@@ -175,7 +173,7 @@ describe('CheckR Settings & Backup Service', () => {
       date: '2026-09-01',
       scheduledStartTime: '08:00',
       lateGracePeriodMinutes: 5,
-      overdueThresholdMinutes: 10,
+      passTimeLimitMinutes: 10,
       status: 'Open',
       openedAt: '2026-09-01T08:00:00.000Z',
     });
@@ -204,7 +202,7 @@ describe('CheckR Settings & Backup Service', () => {
 
     expect(result.filename).toMatch(/^checkr-backup-2026-09-10\.json$/);
     expect(result.envelope.app).toBe('CheckR');
-    expect(result.envelope.schemaVersion).toBe(1);
+    expect(result.envelope.schemaVersion).toBe(2);
     expect(result.envelope.exportedAt).toBe('2026-09-10T10:30:00.000Z');
     expect(result.envelope.data.sections).toHaveLength(1);
     expect(result.envelope.data.students).toHaveLength(1);
@@ -239,9 +237,15 @@ describe('CheckR Settings & Backup Service', () => {
       service.validateAndPreviewBackup(JSON.stringify(wrongApp)),
     ).toThrow(/CheckR/);
 
-    // Unsupported schemaVersion
+    // Legacy schemaVersion 1 and other unsupported schemaVersions are rejected
+    const legacyVersion = JSON.parse(exported.json);
+    legacyVersion.schemaVersion = 1;
+    expect(() =>
+      service.validateAndPreviewBackup(JSON.stringify(legacyVersion)),
+    ).toThrow(/schemaVersion/i);
+
     const wrongVersion = JSON.parse(exported.json);
-    wrongVersion.schemaVersion = 2;
+    wrongVersion.schemaVersion = 3;
     expect(() =>
       service.validateAndPreviewBackup(JSON.stringify(wrongVersion)),
     ).toThrow(/schemaVersion/i);
@@ -286,7 +290,7 @@ describe('CheckR Settings & Backup Service', () => {
     });
     await source.service.updateSettings({
       defaultLateGracePeriodMinutes: 9,
-      anonymizeExportDefault: true,
+      defaultPassTimeLimitMinutes: 14,
     });
     const backup = await source.service.exportJsonBackup(
       new Date('2026-09-05T08:00:00.000Z'),
@@ -300,8 +304,13 @@ describe('CheckR Settings & Backup Service', () => {
       firstName: 'Student',
     });
 
-    // Invalid restore leaves target untouched
+    // Invalid restore or legacy v1 backup leaves target untouched
     await expect(target.service.restoreJsonBackup('{"app":"Other"}')).rejects.toThrow();
+    const legacyV1Backup = JSON.parse(backup.json);
+    legacyV1Backup.schemaVersion = 1;
+    await expect(
+      target.service.restoreJsonBackup(JSON.stringify(legacyV1Backup)),
+    ).rejects.toThrow(/schemaVersion/i);
     expect((await target.service.listSections()).map((s) => s.name)).toEqual([
       'Old Section',
     ]);
@@ -331,7 +340,7 @@ describe('CheckR Settings & Backup Service', () => {
     expect(restoredStudents.map((s) => s.id)).toEqual([srcStudent.id]);
     const restoredSettings = await target.service.getSettings();
     expect(restoredSettings.defaultLateGracePeriodMinutes).toBe(9);
-    expect(restoredSettings.anonymizeExportDefault).toBe(true);
+    expect(restoredSettings.defaultPassTimeLimitMinutes).toBe(14);
     expect(restoredSettings.lastBackupAt).toBe('2026-09-05T08:00:00.000Z');
   });
 
@@ -360,7 +369,7 @@ describe('CheckR Settings & Backup Service', () => {
         date: '2026-09-01',
         scheduledStartTime: '08:00',
         lateGracePeriodMinutes: 5,
-        overdueThresholdMinutes: 10,
+        passTimeLimitMinutes: 10,
         status: 'Open',
         openedAt: '2026-09-01T08:00:00.000Z',
       },
@@ -370,7 +379,7 @@ describe('CheckR Settings & Backup Service', () => {
         date: '2026-09-01',
         scheduledStartTime: '09:00',
         lateGracePeriodMinutes: 5,
-        overdueThresholdMinutes: 10,
+        passTimeLimitMinutes: 10,
         status: 'Open',
         openedAt: '2026-09-01T09:00:00.000Z',
       },
@@ -448,7 +457,7 @@ describe('CheckR Settings & Backup Service', () => {
     });
     await service.updateSettings({
       defaultLateGracePeriodMinutes: 15,
-      anonymizeExportDefault: true,
+      defaultPassTimeLimitMinutes: 20,
     });
     await service.exportJsonBackup(new Date('2026-09-01T08:00:00.000Z'));
 
@@ -459,7 +468,7 @@ describe('CheckR Settings & Backup Service', () => {
       date: '2026-09-02',
       scheduledStartTime: '08:00',
       lateGracePeriodMinutes: 15,
-      overdueThresholdMinutes: 10,
+      passTimeLimitMinutes: 10,
       status: 'Open',
       openedAt: '2026-09-02T08:00:00.000Z',
     });

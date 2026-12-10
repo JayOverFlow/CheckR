@@ -141,8 +141,8 @@ export function App() {
     sectionSessions.find((s) => s.id === activeClassSessionId) ?? null;
 
   const activePassCount = activePasses.length;
-  const overdueThresholdMinutes =
-    activeClassSession?.overdueThresholdMinutes ?? 10;
+  const passTimeLimitMinutes =
+    activeClassSession?.passTimeLimitMinutes ?? 10;
 
   useEffect(() => {
     if (activePassCount === 0) return;
@@ -151,17 +151,17 @@ export function App() {
     return () => window.clearInterval(id);
   }, [activePassCount]);
 
-  const hasOverduePass = useMemo(
+  const hasOverTimePass = useMemo(
     () =>
       activePasses.some(
         (item) =>
           evaluateHallPassTiming(
             item.hallPass,
-            overdueThresholdMinutes,
+            passTimeLimitMinutes,
             nowTick,
-          ).isOverdue,
+          ).isOverTime,
       ),
-    [activePasses, overdueThresholdMinutes, nowTick],
+    [activePasses, passTimeLimitMinutes, nowTick],
   );
 
   function handleOpenSessionScanner(
@@ -468,7 +468,7 @@ export function App() {
             onClick={() => setActiveView('sessionPasses')}
             icon={Footprints}
             badgeCount={activePassCount}
-            badgeAlert={hasOverduePass}
+            badgeAlert={hasOverTimePass}
           />
           <BottomTabButton
             label="More"
@@ -588,7 +588,7 @@ function BottomTabButton({
               <AlertTriangle className="h-2.5 w-2.5" aria-hidden="true" />
             )}
             <span>{badgeCount}</span>
-            {badgeAlert && <span className="sr-only"> Overdue</span>}
+            {badgeAlert && <span className="sr-only"> Over Time</span>}
           </span>
         )}
       </span>

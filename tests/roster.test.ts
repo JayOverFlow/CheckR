@@ -74,18 +74,15 @@ describe('CheckR Roster Service', () => {
       sectionId: section.id,
       lastName: 'Alvarez',
       firstName: 'Bea',
-      studentId: '  LRN-2026-002 ',
     });
     const alphaA = await service.createStudent({
       sectionId: section.id,
       lastName: 'Alvarez',
       firstName: 'Ana',
-      studentId: '   ',
     });
 
-    expect(zeta.studentId).toBeUndefined();
-    expect(alphaA.studentId).toBeUndefined();
-    expect(alphaB.studentId).toBe('LRN-2026-002');
+    expect('studentId' in zeta).toBe(false);
+    expect('studentId' in alphaA).toBe(false);
     expect(zeta.active).toBe(true);
     expect(zeta.retiredScanCodes).toEqual([]);
 
@@ -176,17 +173,15 @@ describe('CheckR Roster Service', () => {
       sectionId: section.id,
       lastName: 'Santos',
       firstName: 'Lia',
-      studentId: 'LRN-001',
     });
 
     const edited = await service.updateStudent(student.id, {
       lastName: 'De Los Santos',
       firstName: 'Lia Marie',
-      studentId: '',
     });
     expect(edited.lastName).toBe('De Los Santos');
     expect(edited.firstName).toBe('Lia Marie');
-    expect(edited.studentId).toBeUndefined();
+    expect('studentId' in edited).toBe(false);
     expect(edited.scanCode).toBe(student.scanCode);
 
     const deactivated = await service.setStudentActive(student.id, false);
@@ -233,7 +228,7 @@ describe('CheckR Roster Service', () => {
       date: '2026-09-01',
       scheduledStartTime: '08:00',
       lateGracePeriodMinutes: 5,
-      overdueThresholdMinutes: 10,
+      passTimeLimitMinutes: 10,
       status: 'Closed',
       openedAt: '2026-09-01T07:55:00.000Z',
       closedAt: '2026-09-01T09:00:00.000Z',

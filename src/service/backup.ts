@@ -70,7 +70,6 @@ function isValidStudent(item: unknown): boolean {
     isNonEmptyString(item.sectionId) &&
     isNonEmptyString(item.lastName) &&
     isNonEmptyString(item.firstName) &&
-    isOptionalString(item.studentId) &&
     isNonEmptyString(item.scanCode) &&
     isStringArray(item.retiredScanCodes) &&
     typeof item.active === 'boolean' &&
@@ -88,7 +87,7 @@ function isValidClassSession(item: unknown): boolean {
     isNonEmptyString(item.scheduledStartTime) &&
     isOptionalString(item.label) &&
     isNonNegativeNumber(item.lateGracePeriodMinutes) &&
-    isNonNegativeNumber(item.overdueThresholdMinutes) &&
+    isNonNegativeNumber(item.passTimeLimitMinutes) &&
     (item.status === 'Open' || item.status === 'Closed') &&
     isNonEmptyString(item.openedAt) &&
     isOptionalString(item.closedAt)
@@ -142,10 +141,9 @@ function isValidAppSettings(item: unknown): boolean {
     isPlainObject(item) &&
     item.id === 'app' &&
     isNonNegativeNumber(item.defaultLateGracePeriodMinutes) &&
-    isNonNegativeNumber(item.defaultOverdueThresholdMinutes) &&
+    isNonNegativeNumber(item.defaultPassTimeLimitMinutes) &&
     typeof item.soundMuted === 'boolean' &&
     (item.preferredCamera === 'environment' || item.preferredCamera === 'user') &&
-    typeof item.anonymizeExportDefault === 'boolean' &&
     isOptionalString(item.lastBackupAt) &&
     isOptionalString(item.firstDataMutationAt) &&
     isOptionalString(item.lastDataMutationAt) &&
@@ -183,9 +181,9 @@ export function validateAndPreviewBackup(rawJson: string): BackupPreview {
   if (parsed.app !== 'CheckR') {
     throw new Error('Invalid backup file: expected app "CheckR".');
   }
-  if (parsed.schemaVersion !== 1) {
+  if (parsed.schemaVersion !== 2) {
     throw new Error(
-      `Unsupported backup schemaVersion: ${String(parsed.schemaVersion)}. Expected 1.`,
+      `Unsupported backup schemaVersion: ${String(parsed.schemaVersion)}. Expected 2.`,
     );
   }
   if (
@@ -221,8 +219,7 @@ export function validateAndPreviewBackup(rawJson: string): BackupPreview {
 
 export interface SettingsPatch {
   defaultLateGracePeriodMinutes?: number;
-  defaultOverdueThresholdMinutes?: number;
-  anonymizeExportDefault?: boolean;
+  defaultPassTimeLimitMinutes?: number;
   soundMuted?: boolean;
   preferredCamera?: PreferredCamera;
 }
@@ -314,9 +311,9 @@ export function createBackupService(db: CheckRDatabase) {
         patch.defaultLateGracePeriodMinutes !== undefined
           ? validateMinutes(patch.defaultLateGracePeriodMinutes, 'Late Grace Period')
           : undefined;
-      const validatedOverdue =
-        patch.defaultOverdueThresholdMinutes !== undefined
-          ? validateMinutes(patch.defaultOverdueThresholdMinutes, 'Overdue threshold')
+      const validatedTimeLimit =
+        patch.defaultPassTimeLimitMinutes !== undefined
+          ? validateMinutes(patch.defaultPassTimeLimitMinutes, 'Time limit')
           : undefined;
 
       return runAtomicWrite(
@@ -329,10 +326,8 @@ export function createBackupService(db: CheckRDatabase) {
             id: 'app',
             defaultLateGracePeriodMinutes:
               validatedGrace ?? existing.defaultLateGracePeriodMinutes,
-            defaultOverdueThresholdMinutes:
-              validatedOverdue ?? existing.defaultOverdueThresholdMinutes,
-            anonymizeExportDefault:
-              patch.anonymizeExportDefault ?? existing.anonymizeExportDefault,
+            defaultPassTimeLimitMinutes:
+              validatedTimeLimit ?? existing.defaultPassTimeLimitMinutes,
             soundMuted: patch.soundMuted ?? existing.soundMuted,
             preferredCamera: patch.preferredCamera ?? existing.preferredCamera,
           };
@@ -385,7 +380,7 @@ export function createBackupService(db: CheckRDatabase) {
 
           return {
             app: 'CheckR',
-            schemaVersion: 1,
+            schemaVersion: 2,
             exportedAt,
             data: {
               sections,

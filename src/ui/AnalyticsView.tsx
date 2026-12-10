@@ -9,15 +9,10 @@ import {
   ChevronRight,
   Download,
   Lock,
-  Shield,
   X,
 } from 'lucide-react';
 import { shareOrDownloadFile } from '../adapters/exportFile.ts';
-import {
-  DEFAULT_APP_SETTINGS,
-  PASS_REASONS,
-  type Section,
-} from '../db/types.ts';
+import { PASS_REASONS, type Section } from '../db/types.ts';
 import {
   getPeriodBounds,
   stepMonth,
@@ -108,9 +103,6 @@ export function AnalyticsView({
     const now = new Date();
     return { year: now.getFullYear(), month: now.getMonth() + 1 };
   });
-  const [anonymizeOverride, setAnonymizeOverride] = useState<boolean | null>(
-    null,
-  );
   const [exportScope, setExportScope] = useState<string>('window');
   const [exportingReport, setExportingReport] =
     useState<AnalyticsCsvReport | null>(null);
@@ -130,13 +122,6 @@ export function AnalyticsView({
     selectedStudentId !== null,
     () => setSelectedStudentId(null),
   );
-
-  const settings = useLiveQuery(
-    () => service.getSettings(),
-    [service],
-    DEFAULT_APP_SETTINGS,
-  );
-  const anonymize = anonymizeOverride ?? settings.anonymizeExportDefault;
 
   const activeSection =
     sections.find((s) => s.id === activeSectionId) ?? sections[0] ?? null;
@@ -246,7 +231,6 @@ export function AnalyticsView({
         sectionId: activeSection.id,
         report,
         period: targetPeriod,
-        anonymize,
       });
       const outcome = await shareOrDownloadFile(
         result.filename,
@@ -516,28 +500,28 @@ export function AnalyticsView({
             </div>
             <div
               className={
-                (hallPasses?.overdueCount ?? 0) > 0
+                (hallPasses?.overTimeCount ?? 0) > 0
                   ? 'rounded-lg bg-[var(--alert-soft)] px-1.5 py-2'
                   : 'rounded-lg border border-[var(--border)] bg-[var(--surface-low)] px-1.5 py-2'
               }
             >
               <p
                 className={`text-base font-bold ${
-                  (hallPasses?.overdueCount ?? 0) > 0
+                  (hallPasses?.overTimeCount ?? 0) > 0
                     ? 'text-[var(--alert)]'
                     : 'text-[var(--ink)]'
                 }`}
               >
-                {hallPasses?.overdueCount ?? 0}
+                {hallPasses?.overTimeCount ?? 0}
               </p>
               <p
                 className={`font-medium ${
-                  (hallPasses?.overdueCount ?? 0) > 0
+                  (hallPasses?.overTimeCount ?? 0) > 0
                     ? 'text-[var(--alert)]'
                     : 'text-[var(--ink-muted)]'
                 }`}
               >
-                Overdue
+                Over Time
               </p>
             </div>
             <div
@@ -611,42 +595,8 @@ export function AnalyticsView({
         </div>
 
         <div className="space-y-2.5">
-          {/* Anonymize Toggle + Scope */}
-          <div className="ios-list">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={anonymize}
-              onClick={() => setAnonymizeOverride(!anonymize)}
-              className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left"
-            >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <Shield
-                  className="h-4 w-4 shrink-0 text-[var(--ink)]"
-                  aria-hidden="true"
-                />
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[var(--ink)]">
-                    Anonymize export
-                  </p>
-                  <p className="text-xs text-[var(--ink-muted)]">
-                    Use Scan Codes, omit Student ID / LRN, append _anon
-                  </p>
-                </div>
-              </div>
-              <span
-                aria-hidden="true"
-                className={
-                  anonymize
-                    ? 'inline-flex h-7 w-12 shrink-0 items-center justify-end rounded-full bg-[var(--primary)] p-0.5 transition-colors'
-                    : 'inline-flex h-7 w-12 shrink-0 items-center justify-start rounded-full bg-[var(--border-strong)] p-0.5 transition-colors'
-                }
-              >
-                <span className="h-6 w-6 rounded-full bg-white shadow-xs" />
-              </span>
-            </button>
-
-            {analytics && analytics.sessionHistory.length > 0 && (
+          {analytics && analytics.sessionHistory.length > 0 && (
+            <div className="ios-list">
               <label className="flex items-center justify-between gap-2 px-3.5 py-2 text-xs font-medium text-[var(--ink-muted)]">
                 <span className="shrink-0">Export scope</span>
                 <select
@@ -672,8 +622,8 @@ export function AnalyticsView({
                   })}
                 </select>
               </label>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* 4 CSV Export Rows */}
           <div className="ios-list">
@@ -821,8 +771,8 @@ export function AnalyticsView({
                               item.totalPasses === 1 ? 'Pass' : 'Passes'
                             }`
                           : ''}
-                        {item.overduePasses > 0
-                          ? ` (${item.overduePasses} Overdue)`
+                        {item.overTimePasses > 0
+                          ? ` (${item.overTimePasses} Over Time)`
                           : ''}
                       </p>
                     </div>
@@ -889,8 +839,8 @@ export function AnalyticsView({
                               summary.hallPassCount === 1 ? 'Pass' : 'Passes'
                             }`
                           : ''}
-                        {summary.overduePassCount > 0
-                          ? ` (${summary.overduePassCount} Overdue)`
+                        {summary.overTimePassCount > 0
+                          ? ` (${summary.overTimePassCount} Over Time)`
                           : ''}
                       </p>
                     </div>
@@ -948,9 +898,6 @@ export function AnalyticsView({
                   <span className="scan-code rounded bg-[var(--surface-subtle)] px-1.5 py-0.5">
                     {renderedStudentSummary.student.scanCode}
                   </span>
-                  {renderedStudentSummary.student.studentId && (
-                    <span>ID: {renderedStudentSummary.student.studentId}</span>
-                  )}
                   <span>{bounds.label}</span>
                 </p>
               </div>
@@ -984,14 +931,14 @@ export function AnalyticsView({
               <div className="ios-card px-2 py-2.5">
                 <p
                   className={`text-base font-bold ${
-                    renderedStudentSummary.overduePassCount > 0
+                    renderedStudentSummary.overTimePassCount > 0
                       ? 'text-[var(--alert)]'
                       : 'text-[var(--ink)]'
                   }`}
                 >
-                  {renderedStudentSummary.overduePassCount}
+                  {renderedStudentSummary.overTimePassCount}
                 </p>
-                <p className="font-medium text-[var(--ink-muted)]">Overdue</p>
+                <p className="font-medium text-[var(--ink-muted)]">Over Time</p>
               </div>
             </div>
 
@@ -1071,7 +1018,7 @@ export function AnalyticsView({
                                 {hp.durationMinutes !== null
                                   ? `${hp.durationMinutes.toFixed(1)}m`
                                   : hp.hallPass.status}
-                                {hp.isOverdue ? ' · Overdue' : ''}
+                                {hp.isOverTime ? ' · Over Time' : ''}
                               </span>
                             </li>
                           ))}
