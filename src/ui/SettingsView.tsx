@@ -9,11 +9,13 @@ import {
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
+  BookOpen,
   Camera,
   Check,
   CheckCircle2,
   ChevronRight,
   Download,
+  QrCode,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -37,7 +39,11 @@ import {
 import type { BackupPreview } from '../service/backup.ts';
 import type { CheckRService } from '../service/index.ts';
 import { getErrorMessage } from '../utils/errors.ts';
-import { formatDateIso, formatTime12h } from '../utils/time.ts';
+import {
+  formatDateDisplay,
+  formatDateIso,
+  formatTime12h,
+} from '../utils/time.ts';
 import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
 import { useTransientFeedback } from './useTransientFeedback.ts';
 
@@ -45,6 +51,9 @@ interface SettingsViewProps {
   service: CheckRService;
   sections: Section[];
   activeSectionId: string | null;
+  onOpenPrintableCards: () => void;
+  onOpenUserManual: () => void;
+  onToast?: (message: string) => void;
 }
 
 type WipeAction =
@@ -52,7 +61,7 @@ type WipeAction =
   | { kind: 'all' };
 
 function formatTimestamp12h(isoString: string): string {
-  return `${formatDateIso(isoString)} at ${formatTime12h(isoString, true)}`;
+  return `${formatDateDisplay(formatDateIso(isoString))} at ${formatTime12h(isoString, true)}`;
 }
 
 function formatMegabytes(bytes?: number): string | null {
@@ -65,6 +74,9 @@ export function SettingsView({
   service,
   sections,
   activeSectionId,
+  onOpenPrintableCards,
+  onOpenUserManual,
+  onToast,
 }: SettingsViewProps) {
   const settings = useLiveQuery(
     () => service.getSettings(),
@@ -75,8 +87,8 @@ export function SettingsView({
   const [graceInput, setGraceInput] = useState(
     String(DEFAULT_APP_SETTINGS.defaultLateGracePeriodMinutes),
   );
-  const [overdueInput, setOverdueInput] = useState(
-    String(DEFAULT_APP_SETTINGS.defaultOverdueThresholdMinutes),
+  const [timeLimitInput, setTimeLimitInput] = useState(
+    String(DEFAULT_APP_SETTINGS.defaultPassTimeLimitMinutes),
   );
   const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(
     null,
@@ -111,10 +123,10 @@ export function SettingsView({
 
   useEffect(() => {
     setGraceInput(String(settings.defaultLateGracePeriodMinutes));
-    setOverdueInput(String(settings.defaultOverdueThresholdMinutes));
+    setTimeLimitInput(String(settings.defaultPassTimeLimitMinutes));
   }, [
     settings.defaultLateGracePeriodMinutes,
-    settings.defaultOverdueThresholdMinutes,
+    settings.defaultPassTimeLimitMinutes,
   ]);
 
   useEffect(() => {
@@ -159,16 +171,16 @@ export function SettingsView({
     setStatusNotice(null);
     feedback.clear('save-defaults');
     const grace = Number(graceInput);
-    const overdue = Number(overdueInput);
+    const timeLimit = Number(timeLimitInput);
     if (
       !Number.isFinite(grace) ||
       grace < 0 ||
-      !Number.isFinite(overdue) ||
-      overdue < 0
+      !Number.isFinite(timeLimit) ||
+      timeLimit < 0
     ) {
       setStatusNotice({
         tone: 'error',
-        text: 'Late Grace Period and Overdue threshold must be 0 or more minutes.',
+        text: 'Late Grace Period and Time Limit must be 0 or more minutes.',
       });
       return;
     }
@@ -176,10 +188,11 @@ export function SettingsView({
     try {
       await service.updateSettings({
         defaultLateGracePeriodMinutes: grace,
-        defaultOverdueThresholdMinutes: overdue,
+        defaultPassTimeLimitMinutes: timeLimit,
       });
       setStatusNotice({ tone: 'success', text: 'Default thresholds saved.' });
       feedback.trigger('save-defaults');
+      onToast?.('Default thresholds saved.');
     } catch (error) {
       setStatusNotice({
         tone: 'error',
@@ -196,6 +209,7 @@ export function SettingsView({
     }
     try {
       await service.updateSettings({ soundMuted: nextMuted });
+      onToast?.(nextMuted ? 'Scan audio muted.' : 'Scan audio unmuted.');
     } catch (error) {
       setStatusNotice({
         tone: 'error',
@@ -210,24 +224,15 @@ export function SettingsView({
       settings.preferredCamera === 'environment' ? 'user' : 'environment';
     try {
       await service.updateSettings({ preferredCamera: nextCamera });
+      onToast?.(
+        `Preferred camera set to ${
+          nextCamera === 'environment' ? 'Back' : 'Front'
+        }.`,
+      );
     } catch (error) {
       setStatusNotice({
         tone: 'error',
         text: getErrorMessage(error, 'Could not update preferred camera.'),
-      });
-    }
-  }
-
-  async function handleToggleAnonymize() {
-    setStatusNotice(null);
-    try {
-      await service.updateSettings({
-        anonymizeExportDefault: !settings.anonymizeExportDefault,
-      });
-    } catch (error) {
-      setStatusNotice({
-        tone: 'error',
-        text: getErrorMessage(error, 'Could not update export preference.'),
       });
     }
   }
@@ -243,6 +248,9 @@ export function SettingsView({
         ? 'Persistent storage enabled.'
         : 'Browser kept storage as best-effort. Keep using CheckR from your Home Screen and export weekly JSON backups.',
     });
+    if (granted) {
+      onToast?.('Persistent storage enabled.');
+    }
   }
 
   async function handleExportBackup(
@@ -269,6 +277,11 @@ export function SettingsView({
       });
       if (outcome !== 'cancelled') {
         feedback.trigger(feedbackKey);
+        onToast?.(
+          outcome === 'shared'
+            ? 'JSON backup shared.'
+            : `Downloaded ${filename}.`,
+        );
       }
       return true;
     } catch (error) {
@@ -314,6 +327,9 @@ export function SettingsView({
         tone: 'success',
         text: `Restored ${result.counts.sections} Section(s), ${result.counts.students} Student(s), and ${result.counts.classSessions} Class Session(s).`,
       });
+      onToast?.(
+        `Restored ${result.counts.sections} Section(s) and ${result.counts.students} Student(s).`,
+      );
     } catch (error) {
       setRestorePreview(null);
       setStatusNotice({
@@ -340,12 +356,14 @@ export function SettingsView({
           tone: 'success',
           text: `Deleted Section "${name}" and all of its records.`,
         });
+        onToast?.(`Deleted Section "${name}".`);
       } else {
         await service.clearAllAppData();
         setStatusNotice({
           tone: 'success',
           text: 'All CheckR data was cleared and settings reset.',
         });
+        onToast?.('All CheckR data cleared.');
       }
       setWipeModal(null);
     } catch (error) {
@@ -365,12 +383,7 @@ export function SettingsView({
 
   return (
     <div className="space-y-5 p-4 pb-6">
-      <div>
-        <h1 className="ios-title">Settings</h1>
-        <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-          On-device pilot preferences, storage, and JSON backups
-        </p>
-      </div>
+      <h1 className="ios-title">Settings</h1>
 
       {statusNotice && (
         <div
@@ -443,10 +456,10 @@ export function SettingsView({
             <label className="flex items-center justify-between gap-3 px-3.5 py-2">
               <div className="min-w-0">
                 <span className="block text-[15px] font-medium text-[var(--ink)]">
-                  Overdue Threshold
+                  Time Limit
                 </span>
                 <span className="block text-xs text-[var(--ink-muted)]">
-                  Flag Active Hall Pass as Overdue
+                  Flag Active Hall Pass as Over Time
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
@@ -456,8 +469,8 @@ export function SettingsView({
                   max={120}
                   step={1}
                   required
-                  value={overdueInput}
-                  onChange={(e) => setOverdueInput(e.target.value)}
+                  value={timeLimitInput}
+                  onChange={(e) => setTimeLimitInput(e.target.value)}
                   className="tabular w-16 rounded-lg border border-[var(--border)] bg-[var(--surface-low)] px-2 text-right text-sm font-semibold text-[var(--ink)]"
                 />
                 <span className="text-xs font-medium text-[var(--ink-muted)]">
@@ -501,14 +514,9 @@ export function SettingsView({
                   aria-hidden="true"
                 />
               )}
-              <div className="min-w-0">
-                <p className="text-[15px] font-medium text-[var(--ink)]">
-                  Scan Audio Tone
-                </p>
-                <p className="text-xs text-[var(--ink-muted)]">
-                  Chime on logged QR scans, alert on errors
-                </p>
-              </div>
+              <p className="min-w-0 text-[15px] font-medium text-[var(--ink)]">
+                Scan Audio Tone
+              </p>
             </div>
             <span
               aria-hidden="true"
@@ -532,51 +540,82 @@ export function SettingsView({
                 className="h-4 w-4 shrink-0 text-[var(--ink)]"
                 aria-hidden="true"
               />
-              <div className="min-w-0">
-                <p className="text-[15px] font-medium text-[var(--ink)]">
-                  Preferred Camera
-                </p>
-                <p className="text-xs text-[var(--ink-muted)]">
-                  Tap to switch between Rear and Front camera
-                </p>
-              </div>
+              <p className="min-w-0 text-[15px] font-medium text-[var(--ink)]">
+                Preferred Camera
+              </p>
             </div>
             <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-[var(--ink-muted)]">
               {settings.preferredCamera === 'environment' ? 'Rear' : 'Front'}
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </span>
           </button>
+        </div>
+      </section>
+
+      {/* 2. Tools & Guide */}
+      <section aria-labelledby="tools-guide-heading">
+        <h2 id="tools-guide-heading" className="ios-section-label">
+          Tools &amp; Guide
+        </h2>
+
+        <div className="ios-list">
+          <button
+            type="button"
+            onClick={onOpenPrintableCards}
+            className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-subtle)] text-[var(--ink)]"
+              >
+                <QrCode className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold text-[var(--ink)]">
+                  Printable QR Cards
+                </p>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  A4 portrait sheets (4 × 5 cards) for active Students
+                </p>
+              </div>
+            </div>
+            <ChevronRight
+              className="h-4 w-4 shrink-0 text-[var(--outline)]"
+              aria-hidden="true"
+            />
+          </button>
 
           <button
             type="button"
-            role="switch"
-            aria-checked={settings.anonymizeExportDefault}
-            onClick={handleToggleAnonymize}
-            className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left"
+            onClick={onOpenUserManual}
+            className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
           >
-            <div className="min-w-0">
-              <p className="text-[15px] font-medium text-[var(--ink)]">
-                Anonymize export by default
-              </p>
-              <p className="text-xs text-[var(--ink-muted)]">
-                Use Scan Codes and omit Student ID / LRN in CSV exports
-              </p>
+            <div className="flex min-w-0 items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--attendance-soft)] text-[var(--attendance-strong)]"
+              >
+                <BookOpen className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold text-[var(--ink)]">
+                  Teacher User Manual
+                </p>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Offline classroom guide for scanning, passes, and backups
+                </p>
+              </div>
             </div>
-            <span
+            <ChevronRight
+              className="h-4 w-4 shrink-0 text-[var(--outline)]"
               aria-hidden="true"
-              className={
-                settings.anonymizeExportDefault
-                  ? 'inline-flex h-7 w-12 shrink-0 items-center justify-end rounded-full bg-[var(--primary)] p-0.5 transition-colors'
-                  : 'inline-flex h-7 w-12 shrink-0 items-center justify-start rounded-full bg-[var(--border-strong)] p-0.5 transition-colors'
-              }
-            >
-              <span className="h-6 w-6 rounded-full bg-white shadow-xs" />
-            </span>
+            />
           </button>
         </div>
       </section>
 
-      {/* 2. Storage & JSON Backup */}
+      {/* 3. Storage & JSON Backup */}
       <section aria-labelledby="storage-backup-heading">
         <h2 id="storage-backup-heading" className="ios-section-label">
           Storage &amp; Backup

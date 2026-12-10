@@ -23,18 +23,18 @@ afterEach(async () => {
   }
 });
 
-describe('CheckR Bulk Import & Scan Code Regeneration', () => {
-  it('parses Last, First, First Last, and CSV/TSV columns with optional Student ID while ignoring blank lines and headers', () => {
+describe('CheckR Import Students & Scan Code Regeneration', () => {
+  it('parses Last, First, First Last, and CSV/TSV columns while ignoring blank lines, headers, and extra columns', () => {
     const { service } = makeTestService();
 
     const rawText = [
-      'Last Name,First Name,Student ID / LRN',
+      'Last Name,First Name',
       '',
       '  Dela Cruz , Juan  ',
       'Maria Santos',
       'Juan Miguel Reyes',
-      'Bautista\tAna\tLRN-2026-010',
-      '"De Los Santos, Jr.",Marco,LRN-2026-011',
+      'Bautista\tAna\textra-col',
+      '"De Los Santos, Jr.",Marco',
       '   ',
       'Cruz,Lia,  ',
     ].join('\n');
@@ -42,66 +42,61 @@ describe('CheckR Bulk Import & Scan Code Regeneration', () => {
     const rows = service.parseBulkRosterInput(rawText, []);
 
     expect(rows).toHaveLength(6);
-    expect(rows.map(({ lastName, firstName, studentId, isDuplicate, selected }) => ({
+    for (const row of rows) {
+      expect('studentId' in row).toBe(false);
+    }
+    expect(rows.map(({ lastName, firstName, isDuplicate, selected }) => ({
       lastName,
       firstName,
-      studentId,
       isDuplicate,
       selected,
     }))).toEqual([
       {
         lastName: 'Dela Cruz',
         firstName: 'Juan',
-        studentId: undefined,
         isDuplicate: false,
         selected: true,
       },
       {
         lastName: 'Santos',
         firstName: 'Maria',
-        studentId: undefined,
         isDuplicate: false,
         selected: true,
       },
       {
         lastName: 'Reyes',
         firstName: 'Juan Miguel',
-        studentId: undefined,
         isDuplicate: false,
         selected: true,
       },
       {
         lastName: 'Bautista',
         firstName: 'Ana',
-        studentId: 'LRN-2026-010',
         isDuplicate: false,
         selected: true,
       },
       {
         lastName: 'De Los Santos, Jr.',
         firstName: 'Marco',
-        studentId: 'LRN-2026-011',
         isDuplicate: false,
         selected: true,
       },
       {
         lastName: 'Cruz',
         firstName: 'Lia',
-        studentId: undefined,
         isDuplicate: false,
         selected: true,
       },
     ]);
   });
 
-  it('flags duplicate rows matching existing Section Students by normalized name or non-empty studentId and unchecks them by default', async () => {
+  it('flags duplicate rows matching existing Section Students by normalized name and unchecks them by default', async () => {
     const { service } = makeTestService();
     const section = await service.createSection('Grade 10 - Rizal');
     await service.createStudent({
       sectionId: section.id,
       lastName: 'Dela Cruz',
       firstName: 'Juan',
-      studentId: 'LRN-1001',
     });
     const inactive = await service.createStudent({
       sectionId: section.id,
@@ -115,9 +110,8 @@ describe('CheckR Bulk Import & Scan Code Regeneration', () => {
     const rows = service.parseBulkRosterInput(
       [
         '  dela   cruz , JUAN  ', // matches existing name (case/spacing)
-        'Different, Student, lrn-1001', // matches existing non-empty studentId
         'Maria Santos', // matches inactive Student in same Section
-        'Reyes, Paolo', // fresh student (empty studentId must not collide with Maria's undefined studentId)
+        'Reyes, Paolo', // fresh student
         'Paolo Reyes', // duplicate within same pasted batch
       ].join('\n'),
       existing,
@@ -132,14 +126,13 @@ describe('CheckR Bulk Import & Scan Code Regeneration', () => {
       })),
     ).toEqual([
       { lastName: 'dela   cruz', firstName: 'JUAN', isDuplicate: true, selected: false },
-      { lastName: 'Different', firstName: 'Student', isDuplicate: true, selected: false },
       { lastName: 'Santos', firstName: 'Maria', isDuplicate: true, selected: false },
       { lastName: 'Reyes', firstName: 'Paolo', isDuplicate: false, selected: true },
       { lastName: 'Reyes', firstName: 'Paolo', isDuplicate: true, selected: false },
     ]);
   });
 
-  it('atomically bulk-creates checked Students with unique Scan Codes and rolls back on invalid input', async () => {
+  it('atomically creates checked Students with unique Scan Codes and rolls back on invalid input', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-09-02T07:30:00.000Z'));
 
@@ -154,7 +147,7 @@ describe('CheckR Bulk Import & Scan Code Regeneration', () => {
     const preview = service.parseBulkRosterInput(
       [
         'Ana Alvarez', // duplicate -> selected: false
-        'Dela Cruz, Juan, LRN-001',
+        'Dela Cruz, Juan',
         'Santos, Maria',
       ].join('\n'),
       [existing],
@@ -169,8 +162,8 @@ describe('CheckR Bulk Import & Scan Code Regeneration', () => {
       'Dela Cruz, Juan',
       'Santos, Maria',
     ]);
-    expect(created[0].studentId).toBe('LRN-001');
-    expect(created[1].studentId).toBeUndefined();
+    expect('studentId' in created[0]).toBe(false);
+    expect('studentId' in created[1]).toBe(false);
 
     const allCodes = [existing.scanCode, ...created.map((s) => s.scanCode)];
     expect(new Set(allCodes).size).toBe(3);
@@ -245,7 +238,7 @@ describe('CheckR Bulk Import & Scan Code Regeneration', () => {
       date: '2026-09-01',
       scheduledStartTime: '08:00',
       lateGracePeriodMinutes: 5,
-      overdueThresholdMinutes: 10,
+      passTimeLimitMinutes: 10,
       status: 'Closed',
       openedAt: '2026-09-01T07:55:00.000Z',
       closedAt: '2026-09-01T09:00:00.000Z',

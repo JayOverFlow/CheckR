@@ -37,7 +37,6 @@ export interface Student {
   sectionId: string;
   lastName: string;
   firstName: string;
-  studentId?: string;
   scanCode: string;
   retiredScanCodes: string[];
   active: boolean;
@@ -52,7 +51,7 @@ export interface ClassSession {
   scheduledStartTime: string;
   label?: string;
   lateGracePeriodMinutes: number;
-  overdueThresholdMinutes: number;
+  passTimeLimitMinutes: number;
   status: ClassSessionStatus;
   openedAt: string;
   closedAt?: string;
@@ -86,10 +85,9 @@ export interface HallPass {
 export interface AppSettings {
   id: 'app';
   defaultLateGracePeriodMinutes: number;
-  defaultOverdueThresholdMinutes: number;
+  defaultPassTimeLimitMinutes: number;
   soundMuted: boolean;
   preferredCamera: PreferredCamera;
-  anonymizeExportDefault: boolean;
   lastBackupAt?: string;
   firstDataMutationAt?: string;
   lastDataMutationAt?: string;
@@ -99,15 +97,14 @@ export interface AppSettings {
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   id: 'app',
   defaultLateGracePeriodMinutes: 5,
-  defaultOverdueThresholdMinutes: 10,
+  defaultPassTimeLimitMinutes: 10,
   soundMuted: false,
   preferredCamera: 'environment',
-  anonymizeExportDefault: false,
 };
 
 export interface BackupEnvelope {
   app: 'CheckR';
-  schemaVersion: 1;
+  schemaVersion: 2;
   exportedAt: string;
   data: {
     sections: Section[];

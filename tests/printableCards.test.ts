@@ -21,7 +21,7 @@ afterEach(async () => {
 });
 
 describe('CheckR Printable Cards Service', () => {
-  it('returns cards for active Students in the Section sorted by lastName, firstName and omits Student ID / LRN', async () => {
+  it('returns cards for active Students in the Section sorted by lastName, firstName', async () => {
     const { service } = makeTestService();
     const rizal = await service.createSection('Grade 10 - Rizal');
     const bonifacio = await service.createSection('Grade 10 - Bonifacio');
@@ -30,13 +30,11 @@ describe('CheckR Printable Cards Service', () => {
       sectionId: rizal.id,
       lastName: 'Dela Cruz',
       firstName: 'Juan',
-      studentId: 'LRN-123456789012',
     });
     const ana = await service.createStudent({
       sectionId: rizal.id,
       lastName: 'Alvarez',
       firstName: 'Ana',
-      studentId: 'LRN-999999999999',
     });
     const inactive = await service.createStudent({
       sectionId: rizal.id,
@@ -75,9 +73,6 @@ describe('CheckR Printable Cards Service', () => {
         'studentId',
         'svg',
       ]);
-      const serialized = JSON.stringify(card);
-      expect(serialized).not.toContain('LRN-123456789012');
-      expect(serialized).not.toContain('LRN-999999999999');
     }
   });
 
@@ -130,7 +125,6 @@ describe('CheckR Printable Cards Service', () => {
       sectionId: rizal.id,
       lastName: 'Mendoza',
       firstName: 'Sofia',
-      studentId: 'LRN-777888999000',
     });
 
     const [card] = await service.getPrintableCards(rizal.id);
@@ -145,7 +139,6 @@ describe('CheckR Printable Cards Service', () => {
     expect(card.svg).toContain('<path fill="#000000" d="');
     expect(card.svg).not.toContain('Mendoza');
     expect(card.svg).not.toContain('Sofia');
-    expect(card.svg).not.toContain('LRN-777888999000');
   });
 
   it('throws when the Section does not exist', async () => {

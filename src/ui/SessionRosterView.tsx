@@ -11,11 +11,9 @@ import {
   Lock,
   MessageSquarePlus,
   Pencil,
-  ScanLine,
   Search,
   X,
 } from 'lucide-react';
-import { unlockScanAudio } from '../adapters/audio.ts';
 import type {
   AttendanceStatus,
   ClassSession,
@@ -26,12 +24,12 @@ import type { CheckRService, HallPassView } from '../service/index.ts';
 import type { SessionRosterEntry } from '../service/sessions.ts';
 import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import {
+  formatDateDisplay,
   formatElapsed,
   formatTime12h,
   parseLocalDateTime,
 } from '../utils/time.ts';
 import { HallPassEditDialog } from './HallPassEditDialog.tsx';
-import { ManualAttendanceDialog } from './ManualAttendanceDialog.tsx';
 import {
   ATTENDANCE_STATUSES,
   STATUS_ACTIVE_BUTTON_CLASSES,
@@ -49,8 +47,8 @@ interface SessionRosterViewProps {
   activeSection: Section | null;
   classSessionId: string | null;
   onSelectSession: (classSessionId: string) => void;
-  onOpenScanner: () => void;
   onOpenSections: () => void;
+  onToast?: (message: string) => void;
 }
 
 const FILTER_OPTIONS: readonly RosterStatusFilter[] = [
@@ -67,10 +65,9 @@ export function SessionRosterView({
   activeSection,
   classSessionId,
   onSelectSession,
-  onOpenScanner,
   onOpenSections,
+  onToast,
 }: SessionRosterViewProps) {
-  const [manualOpen, setManualOpen] = useState(false);
   const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
   const [openPassesForClose, setOpenPassesForClose] = useState<HallPassView[]>(
     [],
@@ -157,7 +154,7 @@ export function SessionRosterView({
     return () => window.clearInterval(id);
   }, [hasActivePass]);
 
-  const overdueThresholdMinutes = activeSession?.overdueThresholdMinutes ?? 10;
+  const passTimeLimitMinutes = activeSession?.passTimeLimitMinutes ?? 10;
 
   const activePassByStudentId = useMemo(() => {
     const map = new Map<string, HallPassView>();
@@ -165,19 +162,19 @@ export function SessionRosterView({
       if (entry.hallPass.status === 'Active') {
         const timing = evaluateHallPassTiming(
           entry.hallPass,
-          overdueThresholdMinutes,
+          passTimeLimitMinutes,
           nowTick,
         );
         map.set(entry.student.id, {
           ...entry,
           elapsedMs: timing.elapsedMs,
           elapsedSeconds: timing.elapsedSeconds,
-          isOverdue: timing.isOverdue,
+          isOverTime: timing.isOverTime,
         });
       }
     }
     return map;
-  }, [sessionPasses, overdueThresholdMinutes, nowTick]);
+  }, [sessionPasses, passTimeLimitMinutes, nowTick]);
 
   const tallies = useMemo(() => {
     const counts = {
@@ -273,6 +270,12 @@ export function SessionRosterView({
         studentId,
         status,
       });
+      const student = roster.find((r) => r.student.id === studentId)?.student;
+      onToast?.(
+        student
+          ? `Marked ${student.lastName}, ${student.firstName} ${status}.`
+          : `Marked ${status}.`,
+      );
     } catch (err) {
       setErrorBanner(
         err instanceof Error
@@ -301,6 +304,12 @@ export function SessionRosterView({
       setEditingNoteStudentId(null);
       setNoteDraft('');
       noteFeedback.trigger(studentId);
+      const student = roster.find((r) => r.student.id === studentId)?.student;
+      onToast?.(
+        student
+          ? `Saved note for ${student.lastName}, ${student.firstName}.`
+          : 'Saved attendance note.',
+      );
     } catch (err) {
       setErrorBanner(
         err instanceof Error ? err.message : 'Could not update note.',
@@ -329,6 +338,7 @@ export function SessionRosterView({
       await service.closeClassSession(activeSession.id, { passResolutions });
       setConfirmCloseOpen(false);
       setOpenPassesForClose([]);
+      onToast?.('Class Session closed.');
     } catch (err) {
       setErrorBanner(
         err instanceof Error ? err.message : 'Could not close Class Session.',
@@ -361,8 +371,9 @@ export function SessionRosterView({
             </div>
             <p className="tabular mt-0.5 text-xs text-[var(--ink-muted)]">
               {activeSession.label ? `${activeSession.label} · ` : ''}
-              {activeSession.date} · Start {scheduledStartDisplay} ·{' '}
-              {activeSession.lateGracePeriodMinutes}m grace
+              {formatDateDisplay(activeSession.date)} · Start{' '}
+              {scheduledStartDisplay} · {activeSession.lateGracePeriodMinutes}m
+              grace
             </p>
             <p className="tabular text-[11px] text-[var(--outline)]">
               Opened {openedDisplay}
@@ -399,7 +410,7 @@ export function SessionRosterView({
                 );
                 return (
                   <option key={session.id} value={session.id}>
-                    {session.date} · {start12h}
+                    {formatDateDisplay(session.date)} · {start12h}
                     {session.label ? ` (${session.label})` : ''} —{' '}
                     {session.status}
                   </option>
@@ -459,33 +470,6 @@ export function SessionRosterView({
           )}
         </div>
 
-        {/* Quick Actions Row */}
-        <div className="flex items-center gap-2">
-          {activeSession.status === 'Open' && (
-            <button
-              type="button"
-              onClick={() => {
-                unlockScanAudio();
-                onOpenScanner();
-              }}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-[8px] bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)]"
-            >
-              <ScanLine className="h-4 w-4" aria-hidden="true" />
-              Scan Attendance
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setManualOpen(true)}
-            className={`ios-btn-secondary px-4 text-sm ${
-              activeSession.status === 'Closed' ? 'flex-1' : ''
-            }`}
-          >
-            <Search className="h-4 w-4" aria-hidden="true" />
-            Manual
-          </button>
-        </div>
-
         {activeSession.status === 'Closed' && (
           <p className="ios-card flex items-center gap-2 px-3.5 py-2.5 text-xs text-[var(--ink-muted)]">
             <CheckCircle2
@@ -530,10 +514,10 @@ export function SessionRosterView({
               />
               <input
                 type="search"
-                aria-label="Search Student, Scan Code, or LRN"
+                aria-label="Search Student or Scan Code"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search Student, Scan Code, or LRN"
+                placeholder="Search Student or Scan Code"
                 className="ios-input bg-[var(--surface)] pl-9 pr-9 text-sm"
               />
               {searchQuery && (
@@ -643,11 +627,6 @@ export function SessionRosterView({
                         <span className="scan-code text-[var(--ink-muted)]">
                           {student.scanCode}
                         </span>
-                        {student.studentId && (
-                          <span className="tabular">
-                            LRN {student.studentId}
-                          </span>
-                        )}
                         {attendanceRecord && (
                           <span className="tabular">
                             {formatTime12h(attendanceRecord.recordedAt, true)}
@@ -664,7 +643,7 @@ export function SessionRosterView({
                           {activePass && (
                             <span
                               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                activePass.isOverdue
+                                activePass.isOverTime
                                   ? 'bg-[var(--alert-soft)] text-[var(--alert)]'
                                   : 'bg-[var(--hallpass-soft)] text-[var(--hallpass-ink)]'
                               }`}
@@ -674,7 +653,7 @@ export function SessionRosterView({
                                 aria-hidden="true"
                               />
                               On {activePass.hallPass.reason} Hall Pass
-                              {activePass.isOverdue ? ' · Overdue' : ''}
+                              {activePass.isOverTime ? ' · Over Time' : ''}
                             </span>
                           )}
                           {attendanceRecord?.note && (
@@ -820,7 +799,7 @@ export function SessionRosterView({
           </div>
           <ul className="ios-list">
             {sessionPasses.map((entry) => {
-              const { hallPass, student, elapsedSeconds, isOverdue } = entry;
+              const { hallPass, student, elapsedSeconds, isOverTime } = entry;
               return (
                 <li
                   key={hallPass.id}
@@ -842,9 +821,9 @@ export function SessionRosterView({
                       >
                         {hallPass.status}
                       </span>
-                      {isOverdue && (
+                      {isOverTime && (
                         <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-white">
-                          Overdue
+                          Over Time
                         </span>
                       )}
                     </div>
@@ -874,19 +853,12 @@ export function SessionRosterView({
         </section>
       )}
 
-      <ManualAttendanceDialog
-        open={manualOpen}
-        onClose={() => setManualOpen(false)}
-        service={service}
-        classSession={activeSession}
-        roster={roster}
-      />
-
       <HallPassEditDialog
         passView={editingPass}
         sessionDate={activeSession.date}
         service={service}
         onClose={() => setEditingPass(null)}
+        onToast={onToast}
       />
 
       {/* Close Session Confirmation Dialog */}

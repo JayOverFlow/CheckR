@@ -1,6 +1,5 @@
 import { runAtomicWrite, type CheckRDatabase } from '../db/database.ts';
 import type { Section, Student } from '../db/types.ts';
-import { normalizeOptionalText } from '../utils/text.ts';
 import { collectAllScanCodes, generateUniqueScanCode } from './scanCode.ts';
 
 function normalizeRequiredText(value: string, label: string): string {
@@ -27,20 +26,17 @@ export interface CreateStudentInput {
   sectionId: string;
   lastName: string;
   firstName: string;
-  studentId?: string;
 }
 
 export interface UpdateStudentInput {
   lastName?: string;
   firstName?: string;
-  studentId?: string;
 }
 
 export interface BulkRosterPreviewRow {
   rowId: string;
   lastName: string;
   firstName: string;
-  studentId?: string;
   isDuplicate: boolean;
   selected: boolean;
 }
@@ -48,7 +44,6 @@ export interface BulkRosterPreviewRow {
 export interface BulkCreateStudentRow {
   lastName: string;
   firstName: string;
-  studentId?: string;
   selected?: boolean;
 }
 
@@ -93,7 +88,7 @@ function parseRowCells(line: string): string[] {
 function detectHeader(cells: string[]): { isHeader: boolean; firstBeforeLast: boolean } {
   const normalized = cells.map((c) => c.toLowerCase().replace(/[_-]+/g, ' ').trim());
   const headerPattern =
-    /^(last\s*name|lastname|surname|family\s*name|first\s*name|firstname|given\s*name|student\s*id(\s*\/\s*lrn)?|lrn|id|student\s*name|full\s*name|name)$/;
+    /^(last\s*name|lastname|surname|family\s*name|first\s*name|firstname|given\s*name|student\s*name|full\s*name|name)$/;
   const isHeader = normalized.some((cell) => headerPattern.test(cell));
   const firstBeforeLast =
     isHeader &&
@@ -123,13 +118,8 @@ export function parseBulkRosterInput(
   if (lines.length === 0) return [];
 
   const seenNames = new Set<string>();
-  const seenStudentIds = new Set<string>();
   for (const student of existingStudentsInSection) {
     seenNames.add(buildNameMatchKey(student.lastName, student.firstName));
-    if (student.studentId) {
-      const normalizedId = normalizeMatchValue(student.studentId);
-      if (normalizedId) seenStudentIds.add(normalizedId);
-    }
   }
 
   let startIndex = 0;
@@ -146,12 +136,10 @@ export function parseBulkRosterInput(
     const cells = parseRowCells(lines[i]);
     let lastName = '';
     let firstName = '';
-    let studentId: string | undefined;
 
     if (cells.length >= 2) {
       lastName = (firstBeforeLast ? cells[1] : cells[0]) ?? '';
       firstName = (firstBeforeLast ? cells[0] : cells[1]) ?? '';
-      studentId = normalizeOptionalText(cells[2]);
     } else {
       const tokens = (cells[0] ?? '').split(/\s+/).filter(Boolean);
       if (tokens.length >= 2) {
@@ -164,20 +152,15 @@ export function parseBulkRosterInput(
 
     const nameKey =
       lastName && firstName ? buildNameMatchKey(lastName, firstName) : '';
-    const idKey = studentId ? normalizeMatchValue(studentId) : '';
-    const isDuplicate =
-      (nameKey !== '' && seenNames.has(nameKey)) ||
-      (idKey !== '' && seenStudentIds.has(idKey));
+    const isDuplicate = nameKey !== '' && seenNames.has(nameKey);
 
     if (nameKey !== '') seenNames.add(nameKey);
-    if (idKey !== '') seenStudentIds.add(idKey);
 
     const isComplete = lastName.length > 0 && firstName.length > 0;
     rows.push({
       rowId: crypto.randomUUID(),
       lastName,
       firstName,
-      ...(studentId !== undefined ? { studentId } : {}),
       isDuplicate,
       selected: isComplete && !isDuplicate,
     });
@@ -235,7 +218,6 @@ export function createRosterService(db: CheckRDatabase) {
     async createStudent(input: CreateStudentInput): Promise<Student> {
       const lastName = normalizeRequiredText(input.lastName, 'Last name');
       const firstName = normalizeRequiredText(input.firstName, 'First name');
-      const studentId = normalizeOptionalText(input.studentId);
 
       return runAtomicWrite(db, [db.sections, db.students], async () => {
         const section = await db.sections.get(input.sectionId);
@@ -251,7 +233,6 @@ export function createRosterService(db: CheckRDatabase) {
           sectionId: input.sectionId,
           lastName,
           firstName,
-          ...(studentId !== undefined ? { studentId } : {}),
           scanCode,
           retiredScanCodes: [],
           active: true,
@@ -272,7 +253,6 @@ export function createRosterService(db: CheckRDatabase) {
         .map((row) => ({
           lastName: normalizeRequiredText(row.lastName, 'Last name'),
           firstName: normalizeRequiredText(row.firstName, 'First name'),
-          studentId: normalizeOptionalText(row.studentId),
         }));
 
       return runAtomicWrite(db, [db.sections, db.students], async () => {
@@ -295,7 +275,6 @@ export function createRosterService(db: CheckRDatabase) {
             sectionId,
             lastName: row.lastName,
             firstName: row.firstName,
-            ...(row.studentId !== undefined ? { studentId: row.studentId } : {}),
             scanCode,
             retiredScanCodes: [],
             active: true,
@@ -347,22 +326,12 @@ export function createRosterService(db: CheckRDatabase) {
           throw new Error('Student not found.');
         }
 
-        const nextStudentId =
-          'studentId' in patch
-            ? normalizeOptionalText(patch.studentId)
-            : existing.studentId;
-
         const updated: Student = {
           ...existing,
           lastName: nextLastName ?? existing.lastName,
           firstName: nextFirstName ?? existing.firstName,
           updatedAt: new Date().toISOString(),
         };
-        if (nextStudentId !== undefined) {
-          updated.studentId = nextStudentId;
-        } else {
-          delete updated.studentId;
-        }
 
         await db.students.put(updated);
         return updated;

@@ -10,6 +10,7 @@ import {
   CARDS_PER_PAGE,
   renderPrintableCardsPdf,
 } from '../service/printableCardsPdf.ts';
+import { CheckRCardLogo } from './CheckRCardLogo.tsx';
 import { matchesStudentQuery } from './rosterFilter.ts';
 import { useTransientFeedback } from './useTransientFeedback.ts';
 
@@ -26,6 +27,7 @@ interface PrintableCardsViewProps {
   onSelectSection: (sectionId: string) => void;
   preset?: CardPrintPreset | null;
   onConsumePreset?: () => void;
+  onToast?: (message: string) => void;
 }
 
 function chunkCards(cards: PrintableCard[], size: number): PrintableCard[][] {
@@ -43,6 +45,7 @@ export function PrintableCardsView({
   onSelectSection,
   preset,
   onConsumePreset,
+  onToast,
 }: PrintableCardsViewProps) {
   const [selectionMode, setSelectionMode] = useState<'all' | 'subset'>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -147,6 +150,9 @@ export function PrintableCardsView({
           text: `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${filename} (${cards.length} ${cards.length === 1 ? 'card' : 'cards'}).`,
         });
         pdfFeedback.trigger('print-pdf');
+        onToast?.(
+          `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${filename}.`,
+        );
       }
     } catch (err) {
       setExportNotice({
@@ -449,16 +455,10 @@ export function PrintableCardsView({
                     />
                     <p className="qr-card-name">{card.displayName}</p>
                     <div className="qr-card-footer">
-                      <span className="qr-card-meta">
-                        <span className="qr-card-section">
-                          {card.sectionName}
-                        </span>
-                        <span className="qr-card-code">
-                          {' '}
-                          · {card.scanCode}
-                        </span>
+                      <span className="qr-card-section">
+                        {card.sectionName}
                       </span>
-                      <span className="qr-card-brand">CheckR</span>
+                      <CheckRCardLogo />
                     </div>
                   </article>
                 ))}

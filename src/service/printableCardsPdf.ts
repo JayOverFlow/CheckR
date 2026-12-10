@@ -7,12 +7,11 @@ export type PrintableCardPdfInput = Pick<
   'sectionName' | 'displayName' | 'scanCode'
 >;
 
-type PdfFontRole = 'bold' | 'regular' | 'mono';
+type PdfFontRole = 'bold' | 'regular';
 
 const FONT_RESOURCE: Record<PdfFontRole, string> = {
   bold: '/F1',
   regular: '/F2',
-  mono: '/F3',
 };
 
 const MM_TO_PT = 72 / 25.4;
@@ -31,7 +30,7 @@ const NAME_GAP_MM = 1.1;
 const NAME_FONT_PT = 8.5;
 const NAME_LINE_HEIGHT_PT = NAME_FONT_PT * 1.15;
 const FOOTER_FONT_PT = 6.2;
-const BRAND_FONT_PT = 5.8;
+const LOGO_SIZE_MM = 3.0;
 const FOOTER_GAP_MM = 1.5;
 
 const A4_WIDTH_PT = (A4_WIDTH_MM * MM_TO_PT).toFixed(2);
@@ -148,9 +147,6 @@ function measureTextPt(
   font: PdfFontRole,
   fontSizePt: number,
 ): number {
-  if (font === 'mono') {
-    return Array.from(text).length * 0.6 * fontSizePt;
-  }
   const table = font === 'bold' ? HELVETICA_BOLD_WIDTHS : HELVETICA_WIDTHS;
   let total = 0;
   for (const ch of text) {
@@ -338,6 +334,71 @@ function buildQrCommands(
   return lines;
 }
 
+/**
+ * Emits pure 7-bit ASCII PDF vector commands for the emerald CheckR badge logo
+ * (matching `public/favicon.svg`) so brand artwork can be swapped in one place.
+ */
+function buildCheckRLogoCommands(
+  xPt: number,
+  bottomYPt: number,
+  sizePt: number,
+): string[] {
+  const scale = sizePt / 64;
+  const k = 0.5522847;
+  const px = (sx: number) => fmtPt(xPt + sx * scale);
+  const py = (sy: number) => fmtPt(bottomYPt + (64 - sy) * scale);
+
+  const roundedRectFill = (
+    sx: number,
+    sy: number,
+    sw: number,
+    sh: number,
+    sr: number,
+  ): string => {
+    const x0 = xPt + sx * scale;
+    const x1 = xPt + (sx + sw) * scale;
+    const yTop = bottomYPt + (64 - sy) * scale;
+    const yBot = bottomYPt + (64 - (sy + sh)) * scale;
+    const r = sr * scale;
+    const rk = r * k;
+    return [
+      `${fmtPt(x0 + r)} ${fmtPt(yBot)} m`,
+      `${fmtPt(x1 - r)} ${fmtPt(yBot)} l`,
+      `${fmtPt(x1 - r + rk)} ${fmtPt(yBot)} ${fmtPt(x1)} ${fmtPt(yBot + r - rk)} ${fmtPt(x1)} ${fmtPt(yBot + r)} c`,
+      `${fmtPt(x1)} ${fmtPt(yTop - r)} l`,
+      `${fmtPt(x1)} ${fmtPt(yTop - r + rk)} ${fmtPt(x1 - r + rk)} ${fmtPt(yTop)} ${fmtPt(x1 - r)} ${fmtPt(yTop)} c`,
+      `${fmtPt(x0 + r)} ${fmtPt(yTop)} l`,
+      `${fmtPt(x0 + r - rk)} ${fmtPt(yTop)} ${fmtPt(x0)} ${fmtPt(yTop - r + rk)} ${fmtPt(x0)} ${fmtPt(yTop - r)} c`,
+      `${fmtPt(x0)} ${fmtPt(yBot + r)} l`,
+      `${fmtPt(x0)} ${fmtPt(yBot + r - rk)} ${fmtPt(x0 + r - rk)} ${fmtPt(yBot)} ${fmtPt(x0 + r)} ${fmtPt(yBot)} c`,
+      'h f',
+    ].join(' ');
+  };
+
+  const c2 = 2 * k;
+  return [
+    'q',
+    // Emerald rounded-square badge (#135D4B)
+    '0.075 0.365 0.294 rg',
+    roundedRectFill(0, 0, 64, 64, 14),
+    // Mint corner accents (#A7F3D0)
+    '1 J',
+    '1 j',
+    `${fmtPt(3.5 * scale)} w`,
+    '0.655 0.953 0.816 RG',
+    '0.655 0.953 0.816 rg',
+    `${px(14)} ${py(23)} m ${px(14)} ${py(16)} l ${px(14)} ${py(16 - c2)} ${px(16 - c2)} ${py(14)} ${px(16)} ${py(14)} c ${px(23)} ${py(14)} l S`,
+    `${px(41)} ${py(14)} m ${px(48)} ${py(14)} l ${px(48 + c2)} ${py(14)} ${px(50)} ${py(16 - c2)} ${px(50)} ${py(16)} c ${px(50)} ${py(23)} l S`,
+    `${px(14)} ${py(41)} m ${px(14)} ${py(48)} l ${px(14)} ${py(48 + c2)} ${px(16 - c2)} ${py(50)} ${px(16)} ${py(50)} c ${px(23)} ${py(50)} l S`,
+    roundedRectFill(44, 44, 6, 6, 1.5),
+    // White checkmark (#FFFFFF)
+    '1 1 1 RG',
+    `${fmtPt(6.5 * scale)} w`,
+    `${px(21)} ${py(33.5)} m ${px(28.5)} ${py(41)} l ${px(44)} ${py(24.5)} l S`,
+    'Q',
+  ];
+}
+
 function buildCardTextCommands(
   card: PrintableCardPdfInput,
   cardLeftMm: number,
@@ -372,15 +433,13 @@ function buildCardTextCommands(
   }
 
   const footerBaselineY = toPdfY(cardTopMm + CARD_HEIGHT_MM - 2.3);
-  const brandLabel = 'CheckR';
-  const brandWidthPt = measureTextPt(brandLabel, 'bold', BRAND_FONT_PT);
-  const brandX = innerRightPt - brandWidthPt;
+  const logoSizePt = LOGO_SIZE_MM * MM_TO_PT;
+  const logoXPt = innerRightPt - logoSizePt;
+  const logoBottomYPt = toPdfY(cardTopMm + CARD_HEIGHT_MM - 1.8);
 
-  const codeLabel = ` \u00b7 ${card.scanCode}`;
-  const codeWidthPt = measureTextPt(codeLabel, 'mono', FOOTER_FONT_PT);
   const sectionBudgetPt = Math.max(
     12,
-    innerWidthPt - brandWidthPt - FOOTER_GAP_MM * MM_TO_PT - codeWidthPt,
+    innerWidthPt - logoSizePt - FOOTER_GAP_MM * MM_TO_PT,
   );
   const sectionLabel = truncateTextToWidth(
     card.sectionName,
@@ -388,22 +447,13 @@ function buildCardTextCommands(
     FOOTER_FONT_PT,
     sectionBudgetPt,
   );
-  const sectionWidthPt = measureTextPt(sectionLabel, 'regular', FOOTER_FONT_PT);
 
   lines.push('0.204 0.255 0.333 rg');
   lines.push(
     `BT ${FONT_RESOURCE.regular} ${fmtPt(FOOTER_FONT_PT)} Tf 1 0 0 1 ${fmtPt(innerLeftPt)} ${fmtPt(footerBaselineY)} Tm ${encodeWinAnsiPdfString(sectionLabel)} Tj ET`,
   );
 
-  lines.push('0 0 0 rg');
-  lines.push(
-    `BT ${FONT_RESOURCE.mono} ${fmtPt(FOOTER_FONT_PT)} Tf 1 0 0 1 ${fmtPt(innerLeftPt + sectionWidthPt)} ${fmtPt(footerBaselineY)} Tm ${encodeWinAnsiPdfString(codeLabel)} Tj ET`,
-  );
-
-  lines.push('0.392 0.455 0.545 rg');
-  lines.push(
-    `BT ${FONT_RESOURCE.bold} ${fmtPt(BRAND_FONT_PT)} Tf 1 0 0 1 ${fmtPt(brandX)} ${fmtPt(footerBaselineY)} Tm ${encodeWinAnsiPdfString(brandLabel)} Tj ET`,
-  );
+  lines.push(...buildCheckRLogoCommands(logoXPt, logoBottomYPt, logoSizePt));
 
   lines.push('Q');
   return lines;
@@ -443,9 +493,6 @@ function buildPdfDocument(pageStreams: string[]): Uint8Array {
   const helveticaId = addObject(
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
   );
-  const courierBoldId = addObject(
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>',
-  );
 
   const pageIds: number[] = [];
   for (const stream of pageStreams) {
@@ -453,7 +500,7 @@ function buildPdfDocument(pageStreams: string[]): Uint8Array {
       `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
     );
     const pageId = addObject(
-      `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${A4_WIDTH_PT} ${A4_HEIGHT_PT}] /Resources << /Font << ${FONT_RESOURCE.bold} ${helveticaBoldId} 0 R ${FONT_RESOURCE.regular} ${helveticaId} 0 R ${FONT_RESOURCE.mono} ${courierBoldId} 0 R >> >> /Contents ${contentId} 0 R >>`,
+      `<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${A4_WIDTH_PT} ${A4_HEIGHT_PT}] /Resources << /Font << ${FONT_RESOURCE.bold} ${helveticaBoldId} 0 R ${FONT_RESOURCE.regular} ${helveticaId} 0 R >> >> /Contents ${contentId} 0 R >>`,
     );
     pageIds.push(pageId);
   }

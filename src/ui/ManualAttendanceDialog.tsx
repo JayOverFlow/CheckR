@@ -39,6 +39,7 @@ interface ManualAttendanceDialogProps {
     hallPass: HallPass,
     undoToken: string,
   ) => void;
+  onToast?: (message: string) => void;
 }
 
 export function ManualAttendanceDialog({
@@ -51,6 +52,7 @@ export function ManualAttendanceDialog({
   onRecorded,
   onStartHallPass,
   onHallPassReturned,
+  onToast,
 }: ManualAttendanceDialogProps) {
   const [query, setQuery] = useState('');
   const [noteInput, setNoteInput] = useState('');
@@ -134,6 +136,7 @@ export function ManualAttendanceDialog({
         setNoteInput('');
       }
       onRecorded?.(student, record);
+      onToast?.(`Marked ${student.lastName}, ${student.firstName} ${record.status}.`);
     } catch (err) {
       setErrorMessage(
         err instanceof Error
@@ -154,6 +157,9 @@ export function ManualAttendanceDialog({
         entryMethod: 'manual',
       });
       onHallPassReturned?.(result.student, result.hallPass, result.undoToken);
+      onToast?.(
+        `Returned Hall Pass for ${result.student.lastName}, ${result.student.firstName}.`,
+      );
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : 'Could not return Hall Pass.',
@@ -229,10 +235,10 @@ export function ManualAttendanceDialog({
             <input
               type="search"
               autoFocus={open}
-              aria-label="Search Student by name, Scan Code, or ID"
+              aria-label="Search Student by name or Scan Code"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search name, Scan Code, or ID..."
+              placeholder="Search name or Scan Code..."
               className="ios-input bg-[var(--surface)] pl-9 text-sm"
             />
           </div>
@@ -264,17 +270,17 @@ export function ManualAttendanceDialog({
                 const timing = activePass
                   ? evaluateHallPassTiming(
                       activePass.hallPass,
-                      classSession.overdueThresholdMinutes,
+                      classSession.passTimeLimitMinutes,
                       nowTick,
                     )
                   : null;
-                const isOverdue = timing?.isOverdue ?? false;
+                const isOverTime = timing?.isOverTime ?? false;
 
                 return (
                   <li
                     key={student.id}
                     className={`flex items-center justify-between gap-2 p-3 ${
-                      isOverdue
+                      isOverTime
                         ? 'bg-[var(--alert-soft)]/50'
                         : 'bg-[var(--surface)]'
                     }`}
@@ -284,9 +290,9 @@ export function ManualAttendanceDialog({
                         <p className="truncate text-sm font-semibold text-[var(--ink)]">
                           {student.lastName}, {student.firstName}
                         </p>
-                        {isOverdue && (
+                        {isOverTime && (
                           <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-white">
-                            Overdue
+                            Over Time
                           </span>
                         )}
                       </div>

@@ -2,15 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
-  ClipboardList,
   Clock,
   Lock,
   Pencil,
   Plus,
-  ScanLine,
   X,
 } from 'lucide-react';
-import { unlockScanAudio } from '../adapters/audio.ts';
 import type {
   ClassSession,
   PassReason,
@@ -24,6 +21,7 @@ import type {
 } from '../service/index.ts';
 import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import {
+  formatDateDisplay,
   formatElapsed,
   formatTime12h,
   parseLocalDateTime,
@@ -41,9 +39,8 @@ interface ActivePassesViewProps {
   activeSection: Section | null;
   classSessionId: string | null;
   onSelectSession: (classSessionId: string) => void;
-  onOpenScanner: () => void;
-  onOpenRoster: () => void;
   onOpenSections: () => void;
+  onToast?: (message: string) => void;
 }
 
 type PassesSegment = 'active' | 'log';
@@ -53,9 +50,8 @@ export function ActivePassesView({
   activeSection,
   classSessionId,
   onSelectSession,
-  onOpenScanner,
-  onOpenRoster,
   onOpenSections,
+  onToast,
 }: ActivePassesViewProps) {
   const [segment, setSegment] = useState<PassesSegment>('active');
   const [manualOpen, setManualOpen] = useState(false);
@@ -128,31 +124,26 @@ export function ActivePassesView({
     return () => window.clearInterval(id);
   }, [activePasses.length]);
 
-  const unmarkedCount = useMemo(
-    () => roster.filter((entry) => entry.attendanceRecord === null).length,
-    [roster],
-  );
-
-  const overdueThresholdMinutes = activeSession?.overdueThresholdMinutes ?? 10;
+  const passTimeLimitMinutes = activeSession?.passTimeLimitMinutes ?? 10;
 
   const liveActivePasses = useMemo(() => {
     return activePasses.map((entry) => {
       const timing = evaluateHallPassTiming(
         entry.hallPass,
-        overdueThresholdMinutes,
+        passTimeLimitMinutes,
         nowTick,
       );
       return {
         ...entry,
         elapsedMs: timing.elapsedMs,
         elapsedSeconds: timing.elapsedSeconds,
-        isOverdue: timing.isOverdue,
+        isOverTime: timing.isOverTime,
       };
     });
-  }, [activePasses, nowTick, overdueThresholdMinutes]);
+  }, [activePasses, nowTick, passTimeLimitMinutes]);
 
-  const overdueCount = useMemo(
-    () => liveActivePasses.filter((p) => p.isOverdue).length,
+  const overTimeCount = useMemo(
+    () => liveActivePasses.filter((p) => p.isOverTime).length,
     [liveActivePasses],
   );
 
@@ -211,10 +202,13 @@ export function ActivePassesView({
     setErrorBanner(null);
     setReturningId(hallPassId);
     try {
-      await service.markHallPassReturned({
+      const returned = await service.markHallPassReturned({
         hallPassId,
         entryMethod: 'manual',
       });
+      onToast?.(
+        `Returned Hall Pass for ${returned.student.lastName}, ${returned.student.firstName}.`,
+      );
     } catch (err) {
       setErrorBanner(
         err instanceof Error ? err.message : 'Could not return Hall Pass.',
@@ -240,7 +234,7 @@ export function ActivePassesView({
     setPassPromptError(null);
     setSubmittingPass(true);
     try {
-      await service.confirmHallPassDeparture({
+      const started = await service.confirmHallPassDeparture({
         classSessionId: activeSession.id,
         studentId: passPrompt.student.id,
         reason,
@@ -250,6 +244,9 @@ export function ActivePassesView({
       });
       setPassPrompt(null);
       setSegment('active');
+      onToast?.(
+        `Issued Hall Pass for ${started.student.lastName}, ${started.student.firstName} (${started.hallPass.reason}).`,
+      );
     } catch (err) {
       setPassPromptError(
         err instanceof Error ? err.message : 'Could not start Hall Pass.',
@@ -282,12 +279,12 @@ export function ActivePassesView({
             </div>
             <p className="tabular mt-0.5 text-xs text-[var(--ink-muted)]">
               {activeSession.label ? `${activeSession.label} · ` : ''}
-              {activeSession.date} · Overdue &gt;{' '}
-              {activeSession.overdueThresholdMinutes}m
+              {formatDateDisplay(activeSession.date)} · Time Limit &gt;{' '}
+              {activeSession.passTimeLimitMinutes}m
             </p>
           </div>
 
-          {activeSession.status === 'Open' ? (
+          {activeSession.status === 'Open' && (
             <button
               type="button"
               onClick={() => setManualOpen(true)}
@@ -295,15 +292,6 @@ export function ActivePassesView({
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               Issue Hall Pass
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onOpenRoster}
-              className="ios-btn-secondary shrink-0 px-3 text-xs"
-            >
-              <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
-              Roster
             </button>
           )}
         </div>
@@ -324,7 +312,7 @@ export function ActivePassesView({
                 );
                 return (
                   <option key={session.id} value={session.id}>
-                    {session.date} · {start12h}
+                    {formatDateDisplay(session.date)} · {start12h}
                     {session.label ? ` (${session.label})` : ''} —{' '}
                     {session.status}
                   </option>
@@ -358,41 +346,16 @@ export function ActivePassesView({
           </button>
         </div>
 
-        {/* Quick Scanner & Roster Actions */}
-        {activeSession.status === 'Open' && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                unlockScanAudio();
-                onOpenScanner();
-              }}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-[8px] bg-[var(--hallpass)] px-4 text-sm font-semibold text-white hover:bg-[var(--hallpass-ink)]"
-            >
-              <ScanLine className="h-4 w-4" aria-hidden="true" />
-              Scan Hall Pass
-            </button>
-            <button
-              type="button"
-              onClick={onOpenRoster}
-              className="ios-btn-secondary shrink-0 px-3 text-xs tabular"
-            >
-              <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
-              Roster ({unmarkedCount})
-            </button>
-          </div>
-        )}
-
-        {/* Overdue Alert Strip */}
-        {overdueCount > 0 && (
+        {/* Over Time Alert Strip */}
+        {overTimeCount > 0 && (
           <div
             role="status"
             className="ios-reveal flex items-center justify-between gap-2 rounded-[10px] border border-[var(--alert)]/40 bg-[var(--alert-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--alert)]"
           >
             <span className="tabular">
-              {overdueCount} Overdue Hall{' '}
-              {overdueCount === 1 ? 'Pass' : 'Passes'} (&gt;{' '}
-              {activeSession.overdueThresholdMinutes}m)
+              {overTimeCount} Over Time Hall{' '}
+              {overTimeCount === 1 ? 'Pass' : 'Passes'} (&gt;{' '}
+              {activeSession.passTimeLimitMinutes}m)
             </span>
             {segment !== 'active' && (
               <button
@@ -447,13 +410,13 @@ export function ActivePassesView({
           ) : (
             <ul className="space-y-2.5">
               {liveActivePasses.map((entry) => {
-                const { hallPass, student, elapsedSeconds, isOverdue } = entry;
+                const { hallPass, student, elapsedSeconds, isOverTime } = entry;
                 const isReturning = returningId === hallPass.id;
                 return (
                   <li
                     key={hallPass.id}
                     className={`rounded-[10px] p-3.5 space-y-3 bg-[var(--surface)] ${
-                      isOverdue
+                      isOverTime
                         ? 'border-2 border-[var(--alert)]'
                         : 'border border-[var(--border)]'
                     }`}
@@ -464,9 +427,9 @@ export function ActivePassesView({
                           <p className="truncate text-[15px] font-semibold text-[var(--ink)]">
                             {student.lastName}, {student.firstName}
                           </p>
-                          {isOverdue && (
+                          {isOverTime && (
                             <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-white">
-                              Overdue
+                              Over Time
                             </span>
                           )}
                         </div>
@@ -484,7 +447,7 @@ export function ActivePassesView({
                       <div className="shrink-0 text-right">
                         <p
                           className={`scan-code text-base font-bold leading-tight ${
-                            isOverdue
+                            isOverTime
                               ? 'text-[var(--alert)]'
                               : 'text-[var(--ink)]'
                           }`}
@@ -539,7 +502,7 @@ export function ActivePassesView({
           ) : (
             <ul className="ios-list">
               {completedPasses.map((entry) => {
-                const { hallPass, student, elapsedSeconds, isOverdue } = entry;
+                const { hallPass, student, elapsedSeconds, isOverTime } = entry;
                 return (
                   <li
                     key={hallPass.id}
@@ -559,9 +522,9 @@ export function ActivePassesView({
                         >
                           {hallPass.status}
                         </span>
-                        {isOverdue && (
+                        {isOverTime && (
                           <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-white">
-                            Overdue
+                            Over Time
                           </span>
                         )}
                       </div>
@@ -608,6 +571,7 @@ export function ActivePassesView({
         roster={roster}
         mode="hallPass"
         onStartHallPass={handleStartManualPass}
+        onToast={onToast}
       />
 
       <PassReasonDialog
@@ -626,6 +590,7 @@ export function ActivePassesView({
         sessionDate={activeSession.date}
         service={service}
         onClose={() => setEditingPass(null)}
+        onToast={onToast}
       />
     </div>
   );

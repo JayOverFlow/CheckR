@@ -5,15 +5,15 @@ export interface HallPassTiming {
   elapsedMs: number;
   elapsedSeconds: number;
   durationMinutes: number | null;
-  isOverdue: boolean;
+  isOverTime: boolean;
 }
 
 export function evaluateHallPassTiming(
   hallPass: Pick<HallPass, 'status' | 'timeOut' | 'timeBack'>,
-  overdueThresholdMinutes: number,
+  passTimeLimitMinutes: number,
   nowMs: number = Date.now(),
 ): HallPassTiming {
-  const thresholdMs = overdueThresholdMinutes * 60_000;
+  const limitMs = passTimeLimitMinutes * 60_000;
   const timeOutMs = new Date(hallPass.timeOut).getTime();
 
   let durationMs: number | null = null;
@@ -29,6 +29,6 @@ export function evaluateHallPassTiming(
     elapsedMs,
     elapsedSeconds: Math.floor(elapsedMs / 1000),
     durationMinutes: durationMs !== null ? durationMs / 60_000 : null,
-    isOverdue: durationMs !== null && durationMs > thresholdMs,
+    isOverTime: durationMs !== null && durationMs > limitMs,
   };
 }

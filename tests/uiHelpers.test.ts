@@ -17,7 +17,6 @@ function makeEntry(
   firstName: string,
   scanCode: string,
   status: 'Present' | 'Late' | 'Absent' | 'Excused' | null,
-  studentId?: string,
 ): SessionRosterEntry {
   return {
     student: {
@@ -25,7 +24,6 @@ function makeEntry(
       sectionId: 'sec-1',
       lastName,
       firstName,
-      studentId,
       scanCode,
       retiredScanCodes: [],
       active: true,
@@ -48,8 +46,8 @@ function makeEntry(
 
 describe('filterRosterEntries', () => {
   const entries: SessionRosterEntry[] = [
-    makeEntry('s1', 'Santos', 'Maria Elena', 'CHK:4F8K', 'Present', '1049275'),
-    makeEntry('s2', 'Mendoza', 'Sofia', 'CHK:9M2P', 'Late', '1049304'),
+    makeEntry('s1', 'Santos', 'Maria Elena', 'CHK:4F8K', 'Present'),
+    makeEntry('s2', 'Mendoza', 'Sofia', 'CHK:9M2P', 'Late'),
     makeEntry('s3', 'Dela Cruz', 'Mateo', 'CHK:7T2W', 'Excused'),
     makeEntry('s4', 'Reyes', 'Gabriel', 'CHK:5J6N', null),
   ];
@@ -67,7 +65,7 @@ describe('filterRosterEntries', () => {
     ).toEqual(['s2']);
   });
 
-  it('matches Student full name, Scan Code, or Student ID / LRN case-insensitively', () => {
+  it('matches Student full name or Scan Code case-insensitively', () => {
     expect(
       filterRosterEntries(entries, 'maria elena', 'All').map(
         (e) => e.student.id,
@@ -76,9 +74,6 @@ describe('filterRosterEntries', () => {
     expect(
       filterRosterEntries(entries, 'chk:7t2w', 'All').map((e) => e.student.id),
     ).toEqual(['s3']);
-    expect(
-      filterRosterEntries(entries, '1049304', 'All').map((e) => e.student.id),
-    ).toEqual(['s2']);
     expect(
       filterRosterEntries(entries, 'santos', 'Late'),
     ).toHaveLength(0);

@@ -6,7 +6,6 @@ import {
   CalendarClock,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
   ClipboardList,
   Pencil,
   Play,
@@ -30,6 +29,7 @@ import type {
 import { getErrorMessage } from '../utils/errors.ts';
 import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import {
+  formatDateDisplay,
   formatDateIso,
   formatTime12h,
   formatTime24h,
@@ -47,12 +47,7 @@ interface SectionsViewProps {
   onOpenSessionScanner: (classSessionId: string) => void;
   onOpenSessionRoster: (classSessionId: string) => void;
   onPrintReplacementCard?: (sectionId: string, studentId: string) => void;
-}
-
-interface SectionSummaryMeta {
-  activeStudentCount: number;
-  hasOpenSession: boolean;
-  lastSessionDate: string | null;
+  onToast?: (message: string) => void;
 }
 
 export function SectionsView({
@@ -64,6 +59,7 @@ export function SectionsView({
   onOpenSessionScanner,
   onOpenSessionRoster,
   onPrintReplacementCard,
+  onToast,
 }: SectionsViewProps) {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
@@ -87,24 +83,24 @@ export function SectionsView({
   );
   const [sessionLabel, setSessionLabel] = useState('');
   const [sessionLateGrace, setSessionLateGrace] = useState('5');
-  const [sessionOverdueThreshold, setSessionOverdueThreshold] = useState('10');
+  const [sessionTimeLimit, setSessionTimeLimit] = useState('10');
 
   // Add Student sheet state
   const [showAddStudent, setShowAddStudent] = useState(false);
   const [newLastName, setNewLastName] = useState('');
   const [newFirstName, setNewFirstName] = useState('');
-  const [newStudentId, setNewStudentId] = useState('');
   const [addStudentError, setAddStudentError] = useState<string | null>(null);
+  const [addStudentNotice, setAddStudentNotice] = useState<string | null>(null);
+  const [addingStudent, setAddingStudent] = useState(false);
 
-  // Bulk Import dialog state
-  const [showBulkImport, setShowBulkImport] = useState(false);
+  // Import Students dialog state
+  const [showImportStudents, setShowImportStudents] = useState(false);
 
   // Edit Student bottom-sheet state
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const renderedEditingStudent = useRetainedValue(editingStudent);
   const [editLastName, setEditLastName] = useState('');
   const [editFirstName, setEditFirstName] = useState('');
-  const [editStudentId, setEditStudentId] = useState('');
   const [transferTargetId, setTransferTargetId] = useState('');
   const [sheetError, setSheetError] = useState<string | null>(null);
   const [confirmRegenerate, setConfirmRegenerate] = useState(false);
@@ -120,6 +116,7 @@ export function SectionsView({
   const renameSectionDialogRef = useRef<HTMLDialogElement | null>(null);
   const renameSectionInputRef = useRef<HTMLInputElement | null>(null);
   const addStudentDialogRef = useRef<HTMLDialogElement | null>(null);
+  const addStudentFormRef = useRef<HTMLFormElement | null>(null);
   const addStudentLastNameRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const sessionDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -207,27 +204,6 @@ export function SectionsView({
     [] as ClassSession[],
   );
 
-  const sectionIdsKey = sections.map((s) => s.id).join(',');
-  const sectionSummaries = useLiveQuery(
-    async () => {
-      const entries: Record<string, SectionSummaryMeta> = {};
-      for (const section of sections) {
-        const [secStudents, secSessions] = await Promise.all([
-          service.listSectionStudents(section.id),
-          service.listClassSessions(section.id),
-        ]);
-        entries[section.id] = {
-          activeStudentCount: secStudents.filter((st) => st.active).length,
-          hasOpenSession: secSessions.some((cs) => cs.status === 'Open'),
-          lastSessionDate: secSessions[0]?.date ?? null,
-        };
-      }
-      return entries;
-    },
-    [service, sectionIdsKey],
-    {} as Record<string, SectionSummaryMeta>,
-  );
-
   const openSession =
     classSessions.find((session) => session.status === 'Open') ?? null;
 
@@ -262,15 +238,15 @@ export function SectionsView({
     return () => window.clearInterval(id);
   }, [openSessionActivePassCount]);
 
-  const openSessionOverdueCount =
+  const openSessionOverTimeCount =
     openSession && openSessionStats
       ? openSessionStats.passes.filter(
           (p) =>
             evaluateHallPassTiming(
               p.hallPass,
-              openSession.overdueThresholdMinutes,
+              openSession.passTimeLimitMinutes,
               nowTick,
-            ).isOverdue,
+            ).isOverTime,
         ).length
       : 0;
 
@@ -279,7 +255,7 @@ export function SectionsView({
     resetRenameSectionFields();
     setShowAddStudent(false);
     resetAddStudentFields();
-    setShowBulkImport(false);
+    setShowImportStudents(false);
   }, [activeSectionId]);
 
   const activeStudents = students.filter((s) => s.active);
@@ -308,6 +284,7 @@ export function SectionsView({
       const created = await service.createSection(newSectionName);
       closeNewSection();
       onSelectSection(created.id);
+      onToast?.(`Created Section "${created.name}".`);
     } catch (err) {
       setNewSectionError(getErrorMessage(err));
     }
@@ -334,8 +311,9 @@ export function SectionsView({
     setRenameSectionError(null);
     setErrorBanner(null);
     try {
-      await service.renameSection(activeSection.id, renameValue);
+      const updated = await service.renameSection(activeSection.id, renameValue);
       closeRenameSection();
+      onToast?.(`Renamed Section to "${updated.name}".`);
     } catch (err) {
       setRenameSectionError(getErrorMessage(err));
     }
@@ -344,8 +322,9 @@ export function SectionsView({
   function resetAddStudentFields() {
     setNewLastName('');
     setNewFirstName('');
-    setNewStudentId('');
     setAddStudentError(null);
+    setAddStudentNotice(null);
+    setAddingStudent(false);
   }
 
   function closeAddStudent() {
@@ -357,22 +336,37 @@ export function SectionsView({
     setShowAddStudent(true);
   }
 
-  async function handleAddStudent(e: FormEvent) {
-    e.preventDefault();
-    if (!activeSection) return;
+  async function submitAddStudent(mode: 'addNext' | 'close') {
+    if (!activeSection || addingStudent) return;
     setAddStudentError(null);
     setErrorBanner(null);
+    setAddingStudent(true);
     try {
-      await service.createStudent({
+      const created = await service.createStudent({
         sectionId: activeSection.id,
         lastName: newLastName,
         firstName: newFirstName,
-        studentId: newStudentId,
       });
-      closeAddStudent();
+      onToast?.(`Added ${created.lastName}, ${created.firstName}.`);
+      if (mode === 'addNext') {
+        setNewLastName('');
+        setNewFirstName('');
+        setAddStudentNotice(`Added ${created.lastName}, ${created.firstName}.`);
+        requestAnimationFrame(() => addStudentLastNameRef.current?.focus());
+      } else {
+        closeAddStudent();
+      }
     } catch (err) {
+      setAddStudentNotice(null);
       setAddStudentError(getErrorMessage(err));
+    } finally {
+      setAddingStudent(false);
     }
+  }
+
+  function handleAddStudentSubmit(e: FormEvent) {
+    e.preventDefault();
+    void submitAddStudent('addNext');
   }
 
   function closeEditStudent() {
@@ -392,7 +386,6 @@ export function SectionsView({
     setEditingStudent(student);
     setEditLastName(student.lastName);
     setEditFirstName(student.firstName);
-    setEditStudentId(student.studentId ?? '');
     setTransferTargetId(otherSections[0]?.id ?? '');
   }
 
@@ -401,12 +394,12 @@ export function SectionsView({
     if (!editingStudent) return;
     setSheetError(null);
     try {
-      await service.updateStudent(editingStudent.id, {
+      const updated = await service.updateStudent(editingStudent.id, {
         lastName: editLastName,
         firstName: editFirstName,
-        studentId: editStudentId,
       });
       closeEditStudent();
+      onToast?.(`Updated ${updated.lastName}, ${updated.firstName}.`);
     } catch (err) {
       setSheetError(getErrorMessage(err));
     }
@@ -420,6 +413,11 @@ export function SectionsView({
         !student.active,
       );
       setEditingStudent(updated);
+      onToast?.(
+        `Marked ${updated.lastName}, ${updated.firstName} ${
+          updated.active ? 'Active' : 'Inactive'
+        }.`,
+      );
     } catch (err) {
       setSheetError(getErrorMessage(err));
     }
@@ -429,8 +427,14 @@ export function SectionsView({
     if (!editingStudent || !transferTargetId) return;
     setSheetError(null);
     try {
+      const targetSection = sections.find((s) => s.id === transferTargetId);
       await service.transferStudent(editingStudent.id, transferTargetId);
       closeEditStudent();
+      onToast?.(
+        targetSection
+          ? `Transferred ${editingStudent.lastName}, ${editingStudent.firstName} to ${targetSection.name}.`
+          : `Transferred ${editingStudent.lastName}, ${editingStudent.firstName}.`,
+      );
     } catch (err) {
       setSheetError(getErrorMessage(err));
     }
@@ -446,6 +450,9 @@ export function SectionsView({
       setEditingStudent(updated);
       setConfirmRegenerate(false);
       setRegeneratedCodes({ oldCode, newCode: updated.scanCode });
+      onToast?.(
+        `Regenerated Scan Code for ${updated.lastName}, ${updated.firstName}.`,
+      );
     } catch (err) {
       setSheetError(getErrorMessage(err));
     } finally {
@@ -461,7 +468,7 @@ export function SectionsView({
     setSessionStartTime(formatTime24h(now).slice(0, 5));
     setSessionLabel('');
     setSessionLateGrace(String(settings.defaultLateGracePeriodMinutes));
-    setSessionOverdueThreshold(String(settings.defaultOverdueThresholdMinutes));
+    setSessionTimeLimit(String(settings.defaultPassTimeLimitMinutes));
     setShowOpenSession(true);
   }
 
@@ -477,9 +484,10 @@ export function SectionsView({
         scheduledStartTime: sessionStartTime,
         label: sessionLabel,
         lateGracePeriodMinutes: Number(sessionLateGrace),
-        overdueThresholdMinutes: Number(sessionOverdueThreshold),
+        passTimeLimitMinutes: Number(sessionTimeLimit),
       });
       setShowOpenSession(false);
+      onToast?.(`Opened Class Session for ${activeSection.name}.`);
       onOpenSessionScanner(created.id);
     } catch (err) {
       setErrorBanner(getErrorMessage(err));
@@ -526,7 +534,7 @@ export function SectionsView({
 
       {/* Empty State when no Sections exist */}
       {sections.length === 0 && (
-        <div className="ios-card p-6 text-center space-y-3">
+        <div className="ios-card p-6 text-center space-y-2">
           <h2 className="font-display text-lg font-bold text-[var(--ink)]">
             Create your first Section
           </h2>
@@ -534,14 +542,6 @@ export function SectionsView({
             Add a Section (for example, Grade 10 - Rizal) to enroll Students,
             print QR cards, and open Class Sessions.
           </p>
-          <button
-            type="button"
-            onClick={openNewSection}
-            className="ios-btn-primary w-full"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            New Section
-          </button>
         </div>
       )}
 
@@ -557,8 +557,8 @@ export function SectionsView({
                 <div className="min-w-0">
                   <p className="font-display truncate text-base font-bold text-[var(--ink)]">
                     {openSession.label
-                      ? `${openSession.label} — ${openSession.date}`
-                      : openSession.date}
+                      ? `${openSession.label} — ${formatDateDisplay(openSession.date)}`
+                      : formatDateDisplay(openSession.date)}
                   </p>
                   <p className="tabular mt-0.5 text-xs text-[var(--ink-muted)]">
                     Start{' '}
@@ -569,7 +569,7 @@ export function SectionsView({
                       ),
                     )}{' '}
                     · {openSession.lateGracePeriodMinutes}m grace ·{' '}
-                    {openSession.overdueThresholdMinutes}m Overdue threshold
+                    {openSession.passTimeLimitMinutes}m Time Limit
                   </p>
                 </div>
                 <span className="inline-flex shrink-0 items-center rounded-full border border-[var(--attendance)]/25 bg-[var(--attendance-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--attendance-strong)]">
@@ -597,14 +597,14 @@ export function SectionsView({
                   </div>
                   <div
                     className={`rounded-lg px-2.5 py-2 border ${
-                      openSessionOverdueCount > 0
+                      openSessionOverTimeCount > 0
                         ? 'border-[var(--alert)]/40 bg-[var(--alert-soft)]'
                         : 'border-[var(--border)]/70 bg-[var(--surface-low)]'
                     }`}
                   >
                     <p
                       className={`text-sm font-bold ${
-                        openSessionOverdueCount > 0
+                        openSessionOverTimeCount > 0
                           ? 'text-[var(--alert)]'
                           : 'text-[var(--ink)]'
                       }`}
@@ -613,13 +613,13 @@ export function SectionsView({
                     </p>
                     <p
                       className={`text-[11px] font-medium ${
-                        openSessionOverdueCount > 0
+                        openSessionOverTimeCount > 0
                           ? 'text-[var(--alert)]'
                           : 'text-[var(--ink-muted)]'
                       }`}
                     >
-                      {openSessionOverdueCount > 0
-                        ? `${openSessionOverdueCount} Overdue`
+                      {openSessionOverTimeCount > 0
+                        ? `${openSessionOverTimeCount} Over Time`
                         : 'Active Passes'}
                     </p>
                   </div>
@@ -652,159 +652,48 @@ export function SectionsView({
         </section>
       )}
 
-      {/* Your Sections Inset List */}
+      {/* Your Sections Switcher & Open New Class Session */}
       {sections.length > 0 && (
         <section aria-labelledby="your-sections-heading">
           <h2 id="your-sections-heading" className="ios-section-label">
             Your Sections
           </h2>
-          <div className="ios-list">
-            {sections.map((section) => {
-              const selected = section.id === activeSection?.id;
-              const meta = sectionSummaries[section.id];
-              return (
+          <div className="ios-card p-3.5 space-y-3">
+            <div className="flex items-center gap-2">
+              <select
+                aria-label="Active Section"
+                value={activeSection?.id ?? ''}
+                onChange={(e) => onSelectSection(e.target.value)}
+                className="ios-input min-w-0 flex-1 text-sm font-semibold"
+              >
+                {sections.map((section) => (
+                  <option key={section.id} value={section.id}>
+                    {section.name}
+                  </option>
+                ))}
+              </select>
+              {activeSection && (
                 <button
-                  key={section.id}
                   type="button"
-                  onClick={() => onSelectSection(section.id)}
-                  aria-pressed={selected}
-                  className={`flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors ${
-                    selected
-                      ? 'bg-[var(--surface-low)]'
-                      : 'bg-[var(--surface)] hover:bg-[var(--surface-low)]'
-                  }`}
+                  onClick={() => openRenameSection(activeSection.name)}
+                  aria-label="Rename Section"
+                  className="ios-btn-secondary h-11 w-11 shrink-0 px-0"
                 >
-                  <div className="min-w-0">
-                    <p className="truncate text-[15px] font-semibold text-[var(--ink)]">
-                      {section.name}
-                    </p>
-                    <p className="tabular mt-0.5 text-xs text-[var(--ink-muted)]">
-                      {meta
-                        ? `${meta.activeStudentCount} active ${
-                            meta.activeStudentCount === 1
-                              ? 'Student'
-                              : 'Students'
-                          }`
-                        : 'Loading…'}
-                      {meta?.hasOpenSession
-                        ? ' · Class Session Open'
-                        : meta?.lastSessionDate
-                          ? ` · Last Class Session ${meta.lastSessionDate}`
-                          : ''}
-                    </p>
-                  </div>
-                  {selected ? (
-                    <CheckCircle2
-                      className="h-5 w-5 shrink-0 text-[var(--primary)]"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <ChevronRight
-                      className="h-4 w-4 shrink-0 text-[var(--outline)]"
-                      aria-hidden="true"
-                    />
-                  )}
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
                 </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
+              )}
+            </div>
 
-      {/* Section Setup Inset Action List */}
-      {activeSection && (
-        <section aria-labelledby="section-setup-heading">
-          <h2 id="section-setup-heading" className="ios-section-label">
-            Section Setup · {activeSection.name}
-          </h2>
-          <div className="ios-list">
-            <button
-              type="button"
-              onClick={handleStartOpenSession}
-              className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--attendance-soft)] text-[var(--attendance)]"
-                >
-                  <Play className="h-4 w-4" />
-                </span>
-                <span className="text-[15px] font-medium text-[var(--ink)]">
-                  Open New Class Session
-                </span>
-              </div>
-              <ChevronRight
-                className="h-4 w-4 text-[var(--outline)]"
-                aria-hidden="true"
-              />
-            </button>
-
-            <button
-              type="button"
-              onClick={openAddStudent}
-              className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-subtle)] text-[var(--ink)]"
-                >
-                  <UserPlus className="h-4 w-4" />
-                </span>
-                <span className="text-[15px] font-medium text-[var(--ink)]">
-                  Add Student to Roster
-                </span>
-              </div>
-              <ChevronRight
-                className="h-4 w-4 text-[var(--outline)]"
-                aria-hidden="true"
-              />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowBulkImport(true)}
-              className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-subtle)] text-[var(--ink)]"
-                >
-                  <Upload className="h-4 w-4" />
-                </span>
-                <span className="text-[15px] font-medium text-[var(--ink)]">
-                  Bulk Import Students
-                </span>
-              </div>
-              <ChevronRight
-                className="h-4 w-4 text-[var(--outline)]"
-                aria-hidden="true"
-              />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openRenameSection(activeSection.name)}
-              className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-subtle)] text-[var(--ink)]"
-                >
-                  <Pencil className="h-4 w-4" />
-                </span>
-                <span className="text-[15px] font-medium text-[var(--ink)]">
-                  Rename Section
-                </span>
-              </div>
-              <ChevronRight
-                className="h-4 w-4 text-[var(--outline)]"
-                aria-hidden="true"
-              />
-            </button>
+            {activeSection && (
+              <button
+                type="button"
+                onClick={handleStartOpenSession}
+                className="ios-btn-primary w-full text-sm"
+              >
+                <Play className="h-4 w-4" aria-hidden="true" />
+                Open New Class Session
+              </button>
+            )}
           </div>
         </section>
       )}
@@ -850,7 +739,7 @@ export function SectionsView({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="tabular text-sm font-semibold text-[var(--ink)]">
-                          {session.date} · {start12h}
+                          {formatDateDisplay(session.date)} · {start12h}
                         </span>
                         <span
                           className={
@@ -907,34 +796,35 @@ export function SectionsView({
             </span>
           </div>
 
+          <div className="mb-2.5 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={openAddStudent}
+              className="ios-btn-primary px-2.5 text-xs"
+            >
+              <UserPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Add Student to Roster</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowImportStudents(true)}
+              className="ios-btn-secondary px-2.5 text-xs"
+            >
+              <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Import Students</span>
+            </button>
+          </div>
+
           <div className="ios-card overflow-hidden">
             {activeStudents.length === 0 ? (
-              <div className="p-6 text-center space-y-2.5">
+              <div className="p-6 text-center space-y-1.5">
                 <p className="text-sm font-semibold text-[var(--ink)]">
                   No active Students in {activeSection.name} yet
                 </p>
                 <p className="text-xs text-[var(--ink-muted)]">
-                  Add a Student or bulk import your roster to assign unique Scan
-                  Codes automatically.
+                  Add a Student or import your roster above to assign unique
+                  Scan Codes automatically.
                 </p>
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={openAddStudent}
-                    className="ios-btn-primary px-4 text-xs"
-                  >
-                    <UserPlus className="h-4 w-4" aria-hidden="true" />
-                    Add Student
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowBulkImport(true)}
-                    className="ios-btn-secondary px-4 text-xs"
-                  >
-                    <Upload className="h-4 w-4" aria-hidden="true" />
-                    Bulk Import
-                  </button>
-                </div>
               </div>
             ) : (
               <ul className="divide-y divide-[var(--border)]">
@@ -951,11 +841,6 @@ export function SectionsView({
                         <span className="scan-code rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[var(--ink)]">
                           {student.scanCode}
                         </span>
-                        {student.studentId && (
-                          <span className="tabular text-xs text-[var(--ink-muted)]">
-                            ID {student.studentId}
-                          </span>
-                        )}
                       </div>
                     </div>
                     <button
@@ -1016,11 +901,12 @@ export function SectionsView({
       )}
 
       <BulkImportDialog
-        open={showBulkImport}
+        open={showImportStudents}
         section={activeSection}
         existingStudents={students}
         service={service}
-        onClose={() => setShowBulkImport(false)}
+        onClose={() => setShowImportStudents(false)}
+        onToast={onToast}
       />
 
       {/* New Section Sheet */}
@@ -1234,7 +1120,24 @@ export function SectionsView({
             </div>
           )}
 
-          <form onSubmit={handleAddStudent} className="space-y-4">
+          {addStudentNotice && (
+            <div
+              role="status"
+              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--attendance)]/35 bg-[var(--attendance-soft)] px-3 py-2 text-xs font-medium text-[var(--attendance-strong)]"
+            >
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--attendance)]"
+                aria-hidden="true"
+              />
+              <span>{addStudentNotice}</span>
+            </div>
+          )}
+
+          <form
+            ref={addStudentFormRef}
+            onSubmit={handleAddStudentSubmit}
+            className="space-y-4"
+          >
             <div className="ios-card p-3.5 space-y-3">
               <div className="grid grid-cols-2 gap-2">
                 <label className="min-w-0 text-xs font-medium text-[var(--ink)]">
@@ -1261,21 +1164,33 @@ export function SectionsView({
                   />
                 </label>
               </div>
-              <label className="block text-xs font-medium text-[var(--ink)]">
-                Student ID / LRN (optional)
-                <input
-                  type="text"
-                  value={newStudentId}
-                  onChange={(e) => setNewStudentId(e.target.value)}
-                  placeholder="Blank by default"
-                  className="ios-input mt-1 text-sm"
-                />
-              </label>
             </div>
 
-            <button type="submit" className="ios-btn-primary w-full">
-              Save Student
-            </button>
+            <div className="space-y-2">
+              <button
+                type="submit"
+                disabled={addingStudent}
+                className="ios-btn-primary w-full"
+              >
+                Save &amp; Add Next
+              </button>
+              <button
+                type="button"
+                disabled={addingStudent}
+                onClick={() => {
+                  if (
+                    addStudentFormRef.current &&
+                    !addStudentFormRef.current.reportValidity()
+                  ) {
+                    return;
+                  }
+                  void submitAddStudent('close');
+                }}
+                className="ios-btn-secondary w-full"
+              >
+                Save
+              </button>
+            </div>
           </form>
         </div>
       </dialog>
@@ -1400,16 +1315,6 @@ export function SectionsView({
                   />
                 </label>
               </div>
-              <label className="block text-xs font-medium text-[var(--ink)]">
-                Student ID / LRN (optional)
-                <input
-                  type="text"
-                  value={editStudentId}
-                  onChange={(e) => setEditStudentId(e.target.value)}
-                  placeholder="Blank"
-                  className="ios-input mt-1 text-sm"
-                />
-              </label>
               <button type="submit" className="ios-btn-primary w-full text-sm">
                 Save Student Details
               </button>
@@ -1596,7 +1501,7 @@ export function SectionsView({
                     {activeSection?.name}
                   </span>
                 </div>
-                <label className="flex items-center justify-between gap-3 px-3.5 py-1.5">
+                <label className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
                   <span className="shrink-0 text-sm font-medium text-[var(--ink)]">
                     Date
                   </span>
@@ -1605,10 +1510,10 @@ export function SectionsView({
                     required
                     value={sessionDate}
                     onChange={(e) => setSessionDate(e.target.value)}
-                    className="tabular min-w-0 rounded-lg bg-[var(--surface-low)] px-2.5 text-right text-sm font-medium text-[var(--ink)] border border-[var(--border)]"
+                    className="ios-input tabular w-auto min-w-0 max-w-full text-right text-sm font-medium"
                   />
                 </label>
-                <label className="flex items-center justify-between gap-3 px-3.5 py-1.5">
+                <label className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
                   <span className="shrink-0 text-sm font-medium text-[var(--ink)]">
                     Scheduled Start
                   </span>
@@ -1617,10 +1522,10 @@ export function SectionsView({
                     required
                     value={sessionStartTime}
                     onChange={(e) => setSessionStartTime(e.target.value)}
-                    className="tabular min-w-0 rounded-lg bg-[var(--surface-low)] px-2.5 text-right text-sm font-medium text-[var(--ink)] border border-[var(--border)]"
+                    className="ios-input tabular w-auto min-w-0 max-w-full text-right text-sm font-medium"
                   />
                 </label>
-                <label className="flex items-center justify-between gap-3 px-3.5 py-1.5">
+                <label className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
                   <span className="shrink-0 text-sm font-medium text-[var(--ink)]">
                     Period / Label
                   </span>
@@ -1629,7 +1534,7 @@ export function SectionsView({
                     value={sessionLabel}
                     onChange={(e) => setSessionLabel(e.target.value)}
                     placeholder="e.g., Period 2"
-                    className="min-w-0 w-40 max-w-full rounded-lg bg-[var(--surface-low)] px-2.5 text-right text-sm text-[var(--ink)] border border-[var(--border)]"
+                    className="ios-input w-40 min-w-0 max-w-full text-right text-sm"
                   />
                 </label>
               </div>
@@ -1665,10 +1570,10 @@ export function SectionsView({
                 <label className="flex items-center justify-between gap-3 px-3.5 py-2">
                   <div className="min-w-0">
                     <span className="block text-sm font-medium text-[var(--ink)]">
-                      Overdue Threshold
+                      Time Limit
                     </span>
                     <span className="block text-xs text-[var(--ink-muted)]">
-                      Flag Active Hall Pass as Overdue
+                      Flag Active Hall Pass as Over Time
                     </span>
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
@@ -1677,10 +1582,8 @@ export function SectionsView({
                       min={0}
                       step={1}
                       required
-                      value={sessionOverdueThreshold}
-                      onChange={(e) =>
-                        setSessionOverdueThreshold(e.target.value)
-                      }
+                      value={sessionTimeLimit}
+                      onChange={(e) => setSessionTimeLimit(e.target.value)}
                       className="tabular w-16 rounded-lg border border-[var(--border)] bg-[var(--surface-low)] px-2 text-right text-sm font-semibold text-[var(--ink)]"
                     />
                     <span className="text-xs font-medium text-[var(--ink-muted)]">

@@ -15,6 +15,7 @@ interface BulkImportDialogProps {
   service: CheckRService;
   onClose: () => void;
   onImported?: (created: Student[]) => void;
+  onToast?: (message: string) => void;
 }
 
 export function BulkImportDialog({
@@ -24,6 +25,7 @@ export function BulkImportDialog({
   service,
   onClose,
   onImported,
+  onToast,
 }: BulkImportDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -69,10 +71,7 @@ export function BulkImportDialog({
   function updateRow(
     rowId: string,
     patch: Partial<
-      Pick<
-        BulkRosterPreviewRow,
-        'lastName' | 'firstName' | 'studentId' | 'selected'
-      >
+      Pick<BulkRosterPreviewRow, 'lastName' | 'firstName' | 'selected'>
     >,
   ) {
     setErrorMessage(null);
@@ -120,6 +119,11 @@ export function BulkImportDialog({
         selectedRows,
       );
       onImported?.(created);
+      onToast?.(
+        `Imported ${created.length} ${
+          created.length === 1 ? 'Student' : 'Students'
+        }.`,
+      );
       onClose();
     } catch (err) {
       setErrorMessage(
@@ -159,7 +163,7 @@ export function BulkImportDialog({
                 id={titleId}
                 className="font-display text-lg font-bold text-[var(--ink)]"
               >
-                Bulk Import Students
+                Import Students
               </h1>
               <p className="truncate text-xs text-[var(--ink-muted)]">
                 Target Section: {section.name}
@@ -168,7 +172,7 @@ export function BulkImportDialog({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close Bulk Import"
+              aria-label="Close Import Students"
               className="inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -213,16 +217,13 @@ export function BulkImportDialog({
               rows={4}
               value={rawText}
               onChange={(e) => handleTextChange(e.target.value)}
-              placeholder={
-                'Dela Cruz, Juan\nMaria Santos\nReyes, Paolo, LRN-2026-003'
-              }
+              placeholder={'Dela Cruz, Juan\nMaria Santos\nReyes, Paolo'}
               className="w-full rounded-[8px] border border-[var(--border)] bg-[var(--surface-low)] px-3 py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-muted)] focus:border-[var(--primary)] focus:bg-[var(--surface)]"
             />
             <p className="text-[11px] text-[var(--ink-muted)]">
               Supports <span className="font-semibold">Last, First</span>,{' '}
-              <span className="font-semibold">First Last</span>, or CSV/TSV with
-              optional Student ID / LRN. Blank lines and header rows are
-              skipped.
+              <span className="font-semibold">First Last</span>, or CSV/TSV.
+              Blank lines and header rows are skipped.
             </p>
           </div>
 
@@ -258,9 +259,7 @@ export function BulkImportDialog({
                   <thead className="sr-only">
                     <tr>
                       <th scope="col">Include</th>
-                      <th scope="col">
-                        Last name, First name, and Student ID
-                      </th>
+                      <th scope="col">Last name and First name</th>
                     </tr>
                   </thead>
                   <tbody className="ios-list block">
@@ -321,18 +320,6 @@ export function BulkImportDialog({
                               className="ios-input min-w-0 text-sm"
                             />
                           </div>
-                          <input
-                            type="text"
-                            value={row.studentId ?? ''}
-                            onChange={(e) =>
-                              updateRow(row.rowId, {
-                                studentId: e.target.value,
-                              })
-                            }
-                            aria-label={`Row ${index + 1} Student ID`}
-                            placeholder="Student ID / LRN (optional)"
-                            className="ios-input min-w-0 text-xs"
-                          />
                         </td>
                       </tr>
                     ))}

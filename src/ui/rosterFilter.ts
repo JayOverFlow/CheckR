@@ -4,7 +4,7 @@ import type { SessionRosterEntry } from '../service/sessions.ts';
 export type RosterStatusFilter = 'All' | 'Unmarked' | AttendanceStatus;
 
 export function matchesStudentQuery(
-  student: Pick<Student, 'lastName' | 'firstName' | 'scanCode' | 'studentId'>,
+  student: Pick<Student, 'lastName' | 'firstName' | 'scanCode'>,
   query: string,
 ): boolean {
   const normalizedQuery = query.trim().toLowerCase();
@@ -16,7 +16,6 @@ export function matchesStudentQuery(
     `${student.lastName}, ${student.firstName}`,
     `${student.firstName} ${student.lastName}`,
     student.scanCode,
-    student.studentId ?? '',
   ]
     .join(' ')
     .toLowerCase();

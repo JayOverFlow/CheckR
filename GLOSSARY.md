@@ -11,11 +11,11 @@ A class group of **Students** that meets together (for example, "Grade 10 - Riza
 _Avoid_: Class, cohort, group
 
 **Student**:
-An individual enrolled in one **Section** at a time, identified by full name, an optional Student ID / LRN, and a unique **Scan Code**, and marked active or inactive.
+An individual enrolled in one **Section** at a time, identified by full name and a unique **Scan Code**, and marked active or inactive.
 _Avoid_: Learner, pupil, member
 
 **Scan Code**:
-A short, unique, opaque code assigned to a **Student** for QR scanning and anonymized exports, containing no personal information; can be regenerated to invalidate a lost card without affecting past records.
+A short, unique, opaque code assigned to a **Student** for QR scanning, containing no personal information; can be regenerated to invalidate a lost card without affecting past records.
 _Avoid_: QR token, badge code, student code
 
 **Class Session**:
@@ -54,6 +54,10 @@ _Avoid_: Category, destination, activity type
 The lifecycle state of a **Hall Pass**: Active (currently out of the room), Returned (back in the room with an exact return time logged), or Unreturned (the **Class Session** closed without the **Student** returning).
 _Avoid_: Pass state, trip status
 
-**Overdue**:
-The derived condition of a **Hall Pass** whose elapsed duration has exceeded the configured time threshold.
-_Avoid_: Violation, expired pass
+**Time Limit**:
+The configurable maximum duration in minutes for an Active **Hall Pass** before it is flagged as **Over Time**.
+_Avoid_: Overdue threshold, pass timeout, max limit
+
+**Over Time**:
+The derived condition of a **Hall Pass** whose elapsed duration has exceeded the configured **Time Limit**.
+_Avoid_: Overdue, late, violation, expired pass

@@ -40,6 +40,7 @@ import {
 } from '../service/sessions.ts';
 import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import {
+  formatDateDisplay,
   formatElapsed,
   formatTime12h,
   parseLocalDateTime,
@@ -63,6 +64,7 @@ interface ScannerViewProps {
   onOpenRoster: () => void;
   onOpenPasses: () => void;
   onOpenSections: () => void;
+  onToast?: (message: string) => void;
 }
 
 interface ScanBannerState {
@@ -102,6 +104,7 @@ export function ScannerView({
   onOpenRoster,
   onOpenPasses,
   onOpenSections,
+  onToast,
 }: ScannerViewProps) {
   const [attendanceOverride, setAttendanceOverride] =
     useState<AttendanceOverride>(null);
@@ -151,15 +154,15 @@ export function ScannerView({
   );
 
   const activePassCount = activePasses.length;
-  const overdueThresholdMinutes = classSession?.overdueThresholdMinutes ?? 10;
-  const overdueCount = useMemo(
+  const passTimeLimitMinutes = classSession?.passTimeLimitMinutes ?? 10;
+  const overTimeCount = useMemo(
     () =>
       activePasses.filter(
         (p) =>
-          evaluateHallPassTiming(p.hallPass, overdueThresholdMinutes, nowTick)
-            .isOverdue,
+          evaluateHallPassTiming(p.hallPass, passTimeLimitMinutes, nowTick)
+            .isOverTime,
       ).length,
-    [activePasses, nowTick, overdueThresholdMinutes],
+    [activePasses, nowTick, passTimeLimitMinutes],
   );
 
   const tallies = useMemo(() => {
@@ -177,7 +180,7 @@ export function ScannerView({
     return classifyArrivalStatus(classSession, new Date(nowTick));
   }, [classSession, nowTick]);
 
-  // Refresh every 1s while Active Hall Passes exist (live Overdue check), otherwise 15s for Late grace cutoff.
+  // Refresh every 1s while Active Hall Passes exist (live Over Time check), otherwise 15s for Late grace cutoff.
   useEffect(() => {
     const intervalMs = activePassCount > 0 ? 1_000 : 15_000;
     const id = window.setInterval(() => setNowTick(Date.now()), intervalMs);
@@ -244,6 +247,9 @@ export function ScannerView({
             undoToken: result.undoToken,
           });
         } else {
+          onToast?.(
+            `Returned Hall Pass for ${result.student.lastName}, ${result.student.firstName}.`,
+          );
           setBanner({
             id,
             tone: 'green',
@@ -385,6 +391,9 @@ export function ScannerView({
     const nextCamera: PreferredCamera =
       settings.preferredCamera === 'environment' ? 'user' : 'environment';
     await service.updateSettings({ preferredCamera: nextCamera });
+    onToast?.(
+      `Switched camera to ${nextCamera === 'environment' ? 'Back' : 'Front'}.`,
+    );
     const controller = controllerRef.current;
     if (controller) {
       setCameraError(null);
@@ -399,6 +408,7 @@ export function ScannerView({
       unlockScanAudio();
     }
     await service.updateSettings({ soundMuted: nextMuted });
+    onToast?.(nextMuted ? 'Scan audio muted.' : 'Scan audio unmuted.');
   }
 
   async function handleUndo() {
@@ -407,6 +417,7 @@ export function ScannerView({
     setBanner(null);
     setBannerFocusHeld(false);
     await service.undoScanAction(token);
+    onToast?.('Undid last scan action.');
   }
 
   function handleManualRecorded(student: Student, record: AttendanceRecord) {
@@ -443,6 +454,9 @@ export function ScannerView({
         entryMethod: passPrompt.entryMethod,
       });
       setPassPrompt(null);
+      onToast?.(
+        `Started Hall Pass for ${res.student.lastName}, ${res.student.firstName} (${res.hallPass.reason}).`,
+      );
       if (res.autoAttendanceRecord) {
         playScanTone('warning', settings.soundMuted);
         setBanner({
@@ -478,6 +492,9 @@ export function ScannerView({
       const res = await service.confirmEarlyHallPassReturn({ hallPassId });
       playScanTone('logged', settings.soundMuted);
       setBannerFocusHeld(false);
+      onToast?.(
+        `Returned Hall Pass for ${res.student.lastName}, ${res.student.firstName}.`,
+      );
       setBanner({
         id: Date.now() + Math.random(),
         tone: 'green',
@@ -547,9 +564,9 @@ export function ScannerView({
             Class Session is Closed
           </h1>
           <p className="text-sm text-[var(--ink-muted)]">
-            {activeSection.name} · {classSession.date} ({start12h}) is Closed.
-            Open a new Class Session to scan QR cards, or review and edit
-            records in Roster.
+            {activeSection.name} · {formatDateDisplay(classSession.date)} (
+            {start12h}) is Closed. Open a new Class Session to scan QR cards, or
+            review and edit records in Roster.
           </p>
           <div className="flex flex-wrap gap-2">
             <button
@@ -610,13 +627,13 @@ export function ScannerView({
             onClick={onOpenPasses}
             className="hud-pill shrink-0"
             aria-label={`Active Hall Passes: ${activePassCount}${
-              overdueCount > 0 ? `, ${overdueCount} Overdue` : ''
+              overTimeCount > 0 ? `, ${overTimeCount} Over Time` : ''
             }`}
           >
             <span
               aria-hidden="true"
               className={`inline-block h-2 w-2 rounded-full ${
-                overdueCount > 0
+                overTimeCount > 0
                   ? 'bg-red-400'
                   : activePassCount > 0
                     ? 'bg-amber-400'
@@ -625,7 +642,7 @@ export function ScannerView({
             />
             <span className="tabular">
               {activePassCount} Active
-              {overdueCount > 0 ? ` · ${overdueCount} Overdue` : ''}
+              {overTimeCount > 0 ? ` · ${overTimeCount} Over Time` : ''}
             </span>
           </button>
         </div>
@@ -889,13 +906,13 @@ export function ScannerView({
             </span>
             <span
               className={`tabular shrink-0 rounded-full px-2 py-0.5 font-bold ${
-                overdueCount > 0
+                overTimeCount > 0
                   ? 'bg-[var(--alert-soft)] text-[var(--alert)]'
                   : 'bg-[var(--hallpass-soft)] text-[var(--hallpass-ink)]'
               }`}
             >
-              {overdueCount > 0
-                ? `${overdueCount} Overdue`
+              {overTimeCount > 0
+                ? `${overTimeCount} Over Time`
                 : `${activePassCount} Active`}
             </span>
           </button>
@@ -956,6 +973,7 @@ export function ScannerView({
         onRecorded={handleManualRecorded}
         onStartHallPass={handleStartManualHallPass}
         onHallPassReturned={handleManualHallPassReturned}
+        onToast={onToast}
       />
 
       <PassReasonDialog
