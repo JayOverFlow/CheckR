@@ -11,11 +11,9 @@ import {
   Lock,
   MessageSquarePlus,
   Pencil,
-  ScanLine,
   Search,
   X,
 } from 'lucide-react';
-import { unlockScanAudio } from '../adapters/audio.ts';
 import type {
   AttendanceStatus,
   ClassSession,
@@ -32,7 +30,6 @@ import {
   parseLocalDateTime,
 } from '../utils/time.ts';
 import { HallPassEditDialog } from './HallPassEditDialog.tsx';
-import { ManualAttendanceDialog } from './ManualAttendanceDialog.tsx';
 import {
   ATTENDANCE_STATUSES,
   STATUS_ACTIVE_BUTTON_CLASSES,
@@ -50,7 +47,6 @@ interface SessionRosterViewProps {
   activeSection: Section | null;
   classSessionId: string | null;
   onSelectSession: (classSessionId: string) => void;
-  onOpenScanner: () => void;
   onOpenSections: () => void;
 }
 
@@ -68,10 +64,8 @@ export function SessionRosterView({
   activeSection,
   classSessionId,
   onSelectSession,
-  onOpenScanner,
   onOpenSections,
 }: SessionRosterViewProps) {
-  const [manualOpen, setManualOpen] = useState(false);
   const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
   const [openPassesForClose, setOpenPassesForClose] = useState<HallPassView[]>(
     [],
@@ -461,33 +455,6 @@ export function SessionRosterView({
           )}
         </div>
 
-        {/* Quick Actions Row */}
-        <div className="flex items-center gap-2">
-          {activeSession.status === 'Open' && (
-            <button
-              type="button"
-              onClick={() => {
-                unlockScanAudio();
-                onOpenScanner();
-              }}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-[8px] bg-[var(--attendance)] px-4 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)]"
-            >
-              <ScanLine className="h-4 w-4" aria-hidden="true" />
-              Scan Attendance
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setManualOpen(true)}
-            className={`ios-btn-secondary px-4 text-sm ${
-              activeSession.status === 'Closed' ? 'flex-1' : ''
-            }`}
-          >
-            <Search className="h-4 w-4" aria-hidden="true" />
-            Manual
-          </button>
-        </div>
-
         {activeSession.status === 'Closed' && (
           <p className="ios-card flex items-center gap-2 px-3.5 py-2.5 text-xs text-[var(--ink-muted)]">
             <CheckCircle2
@@ -870,14 +837,6 @@ export function SessionRosterView({
           </ul>
         </section>
       )}
-
-      <ManualAttendanceDialog
-        open={manualOpen}
-        onClose={() => setManualOpen(false)}
-        service={service}
-        classSession={activeSession}
-        roster={roster}
-      />
 
       <HallPassEditDialog
         passView={editingPass}

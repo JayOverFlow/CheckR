@@ -462,11 +462,6 @@ export function App() {
                 activeSection={activeSection}
                 classSessionId={activeClassSessionId}
                 onSelectSession={setActiveClassSessionId}
-                onOpenScanner={() => {
-                  unlockScanAudio();
-                  setScanMode('attendance');
-                  handleNavigate('sessionScanner');
-                }}
                 onOpenSections={() => handleNavigate('sections')}
               />
             )}
@@ -476,12 +471,6 @@ export function App() {
                 activeSection={activeSection}
                 classSessionId={activeClassSessionId}
                 onSelectSession={setActiveClassSessionId}
-                onOpenScanner={() => {
-                  unlockScanAudio();
-                  setScanMode('hallPass');
-                  handleNavigate('sessionScanner');
-                }}
-                onOpenRoster={() => handleNavigate('sessionRoster')}
                 onOpenSections={() => handleNavigate('sections')}
               />
             )}

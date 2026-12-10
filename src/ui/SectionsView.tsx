@@ -6,7 +6,6 @@ import {
   CalendarClock,
   CheckCircle2,
   ChevronDown,
-  ChevronRight,
   ClipboardList,
   Pencil,
   Play,
@@ -50,12 +49,6 @@ interface SectionsViewProps {
   onPrintReplacementCard?: (sectionId: string, studentId: string) => void;
 }
 
-interface SectionSummaryMeta {
-  activeStudentCount: number;
-  hasOpenSession: boolean;
-  lastSessionDate: string | null;
-}
-
 export function SectionsView({
   service,
   sections,
@@ -95,6 +88,8 @@ export function SectionsView({
   const [newLastName, setNewLastName] = useState('');
   const [newFirstName, setNewFirstName] = useState('');
   const [addStudentError, setAddStudentError] = useState<string | null>(null);
+  const [addStudentNotice, setAddStudentNotice] = useState<string | null>(null);
+  const [addingStudent, setAddingStudent] = useState(false);
 
   // Import Students dialog state
   const [showImportStudents, setShowImportStudents] = useState(false);
@@ -119,6 +114,7 @@ export function SectionsView({
   const renameSectionDialogRef = useRef<HTMLDialogElement | null>(null);
   const renameSectionInputRef = useRef<HTMLInputElement | null>(null);
   const addStudentDialogRef = useRef<HTMLDialogElement | null>(null);
+  const addStudentFormRef = useRef<HTMLFormElement | null>(null);
   const addStudentLastNameRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const sessionDialogRef = useRef<HTMLDialogElement | null>(null);
@@ -204,27 +200,6 @@ export function SectionsView({
         : Promise.resolve([] as ClassSession[]),
     [service, activeSectionId],
     [] as ClassSession[],
-  );
-
-  const sectionIdsKey = sections.map((s) => s.id).join(',');
-  const sectionSummaries = useLiveQuery(
-    async () => {
-      const entries: Record<string, SectionSummaryMeta> = {};
-      for (const section of sections) {
-        const [secStudents, secSessions] = await Promise.all([
-          service.listSectionStudents(section.id),
-          service.listClassSessions(section.id),
-        ]);
-        entries[section.id] = {
-          activeStudentCount: secStudents.filter((st) => st.active).length,
-          hasOpenSession: secSessions.some((cs) => cs.status === 'Open'),
-          lastSessionDate: secSessions[0]?.date ?? null,
-        };
-      }
-      return entries;
-    },
-    [service, sectionIdsKey],
-    {} as Record<string, SectionSummaryMeta>,
   );
 
   const openSession =
@@ -344,6 +319,8 @@ export function SectionsView({
     setNewLastName('');
     setNewFirstName('');
     setAddStudentError(null);
+    setAddStudentNotice(null);
+    setAddingStudent(false);
   }
 
   function closeAddStudent() {
@@ -355,21 +332,36 @@ export function SectionsView({
     setShowAddStudent(true);
   }
 
-  async function handleAddStudent(e: FormEvent) {
-    e.preventDefault();
-    if (!activeSection) return;
+  async function submitAddStudent(mode: 'addNext' | 'close') {
+    if (!activeSection || addingStudent) return;
     setAddStudentError(null);
     setErrorBanner(null);
+    setAddingStudent(true);
     try {
-      await service.createStudent({
+      const created = await service.createStudent({
         sectionId: activeSection.id,
         lastName: newLastName,
         firstName: newFirstName,
       });
-      closeAddStudent();
+      if (mode === 'addNext') {
+        setNewLastName('');
+        setNewFirstName('');
+        setAddStudentNotice(`Added ${created.lastName}, ${created.firstName}.`);
+        requestAnimationFrame(() => addStudentLastNameRef.current?.focus());
+      } else {
+        closeAddStudent();
+      }
     } catch (err) {
+      setAddStudentNotice(null);
       setAddStudentError(getErrorMessage(err));
+    } finally {
+      setAddingStudent(false);
     }
+  }
+
+  function handleAddStudentSubmit(e: FormEvent) {
+    e.preventDefault();
+    void submitAddStudent('addNext');
   }
 
   function closeEditStudent() {
@@ -521,7 +513,7 @@ export function SectionsView({
 
       {/* Empty State when no Sections exist */}
       {sections.length === 0 && (
-        <div className="ios-card p-6 text-center space-y-3">
+        <div className="ios-card p-6 text-center space-y-2">
           <h2 className="font-display text-lg font-bold text-[var(--ink)]">
             Create your first Section
           </h2>
@@ -529,14 +521,6 @@ export function SectionsView({
             Add a Section (for example, Grade 10 - Rizal) to enroll Students,
             print QR cards, and open Class Sessions.
           </p>
-          <button
-            type="button"
-            onClick={openNewSection}
-            className="ios-btn-primary w-full"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            New Section
-          </button>
         </div>
       )}
 
@@ -647,159 +631,48 @@ export function SectionsView({
         </section>
       )}
 
-      {/* Your Sections Inset List */}
+      {/* Your Sections Switcher & Open New Class Session */}
       {sections.length > 0 && (
         <section aria-labelledby="your-sections-heading">
           <h2 id="your-sections-heading" className="ios-section-label">
             Your Sections
           </h2>
-          <div className="ios-list">
-            {sections.map((section) => {
-              const selected = section.id === activeSection?.id;
-              const meta = sectionSummaries[section.id];
-              return (
+          <div className="ios-card p-3.5 space-y-3">
+            <div className="flex items-center gap-2">
+              <select
+                aria-label="Active Section"
+                value={activeSection?.id ?? ''}
+                onChange={(e) => onSelectSection(e.target.value)}
+                className="ios-input min-w-0 flex-1 text-sm font-semibold"
+              >
+                {sections.map((section) => (
+                  <option key={section.id} value={section.id}>
+                    {section.name}
+                  </option>
+                ))}
+              </select>
+              {activeSection && (
                 <button
-                  key={section.id}
                   type="button"
-                  onClick={() => onSelectSection(section.id)}
-                  aria-pressed={selected}
-                  className={`flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors ${
-                    selected
-                      ? 'bg-[var(--surface-low)]'
-                      : 'bg-[var(--surface)] hover:bg-[var(--surface-low)]'
-                  }`}
+                  onClick={() => openRenameSection(activeSection.name)}
+                  aria-label="Rename Section"
+                  className="ios-btn-secondary h-11 w-11 shrink-0 px-0"
                 >
-                  <div className="min-w-0">
-                    <p className="truncate text-[15px] font-semibold text-[var(--ink)]">
-                      {section.name}
-                    </p>
-                    <p className="tabular mt-0.5 text-xs text-[var(--ink-muted)]">
-                      {meta
-                        ? `${meta.activeStudentCount} active ${
-                            meta.activeStudentCount === 1
-                              ? 'Student'
-                              : 'Students'
-                          }`
-                        : 'Loading…'}
-                      {meta?.hasOpenSession
-                        ? ' · Class Session Open'
-                        : meta?.lastSessionDate
-                          ? ` · Last Class Session ${formatDateDisplay(meta.lastSessionDate)}`
-                          : ''}
-                    </p>
-                  </div>
-                  {selected ? (
-                    <CheckCircle2
-                      className="h-5 w-5 shrink-0 text-[var(--primary)]"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <ChevronRight
-                      className="h-4 w-4 shrink-0 text-[var(--outline)]"
-                      aria-hidden="true"
-                    />
-                  )}
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
                 </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
+              )}
+            </div>
 
-      {/* Section Setup Inset Action List */}
-      {activeSection && (
-        <section aria-labelledby="section-setup-heading">
-          <h2 id="section-setup-heading" className="ios-section-label">
-            Section Setup · {activeSection.name}
-          </h2>
-          <div className="ios-list">
-            <button
-              type="button"
-              onClick={handleStartOpenSession}
-              className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--attendance-soft)] text-[var(--attendance)]"
-                >
-                  <Play className="h-4 w-4" />
-                </span>
-                <span className="text-[15px] font-medium text-[var(--ink)]">
-                  Open New Class Session
-                </span>
-              </div>
-              <ChevronRight
-                className="h-4 w-4 text-[var(--outline)]"
-                aria-hidden="true"
-              />
-            </button>
-
-            <button
-              type="button"
-              onClick={openAddStudent}
-              className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-subtle)] text-[var(--ink)]"
-                >
-                  <UserPlus className="h-4 w-4" />
-                </span>
-                <span className="text-[15px] font-medium text-[var(--ink)]">
-                  Add Student to Roster
-                </span>
-              </div>
-              <ChevronRight
-                className="h-4 w-4 text-[var(--outline)]"
-                aria-hidden="true"
-              />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowImportStudents(true)}
-              className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-subtle)] text-[var(--ink)]"
-                >
-                  <Upload className="h-4 w-4" />
-                </span>
-                <span className="text-[15px] font-medium text-[var(--ink)]">
-                  Import Students
-                </span>
-              </div>
-              <ChevronRight
-                className="h-4 w-4 text-[var(--outline)]"
-                aria-hidden="true"
-              />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openRenameSection(activeSection.name)}
-              className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
-            >
-              <div className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-subtle)] text-[var(--ink)]"
-                >
-                  <Pencil className="h-4 w-4" />
-                </span>
-                <span className="text-[15px] font-medium text-[var(--ink)]">
-                  Rename Section
-                </span>
-              </div>
-              <ChevronRight
-                className="h-4 w-4 text-[var(--outline)]"
-                aria-hidden="true"
-              />
-            </button>
+            {activeSection && (
+              <button
+                type="button"
+                onClick={handleStartOpenSession}
+                className="ios-btn-primary w-full text-sm"
+              >
+                <Play className="h-4 w-4" aria-hidden="true" />
+                Open New Class Session
+              </button>
+            )}
           </div>
         </section>
       )}
@@ -902,34 +775,35 @@ export function SectionsView({
             </span>
           </div>
 
+          <div className="mb-2.5 grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={openAddStudent}
+              className="ios-btn-primary px-2.5 text-xs"
+            >
+              <UserPlus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Add Student to Roster</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowImportStudents(true)}
+              className="ios-btn-secondary px-2.5 text-xs"
+            >
+              <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Import Students</span>
+            </button>
+          </div>
+
           <div className="ios-card overflow-hidden">
             {activeStudents.length === 0 ? (
-              <div className="p-6 text-center space-y-2.5">
+              <div className="p-6 text-center space-y-1.5">
                 <p className="text-sm font-semibold text-[var(--ink)]">
                   No active Students in {activeSection.name} yet
                 </p>
                 <p className="text-xs text-[var(--ink-muted)]">
-                  Add a Student or import your roster to assign unique Scan
-                  Codes automatically.
+                  Add a Student or import your roster above to assign unique
+                  Scan Codes automatically.
                 </p>
-                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={openAddStudent}
-                    className="ios-btn-primary px-4 text-xs"
-                  >
-                    <UserPlus className="h-4 w-4" aria-hidden="true" />
-                    Add Student
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowImportStudents(true)}
-                    className="ios-btn-secondary px-4 text-xs"
-                  >
-                    <Upload className="h-4 w-4" aria-hidden="true" />
-                    Import Students
-                  </button>
-                </div>
               </div>
             ) : (
               <ul className="divide-y divide-[var(--border)]">
@@ -1224,7 +1098,24 @@ export function SectionsView({
             </div>
           )}
 
-          <form onSubmit={handleAddStudent} className="space-y-4">
+          {addStudentNotice && (
+            <div
+              role="status"
+              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--attendance)]/35 bg-[var(--attendance-soft)] px-3 py-2 text-xs font-medium text-[var(--attendance-strong)]"
+            >
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--attendance)]"
+                aria-hidden="true"
+              />
+              <span>{addStudentNotice}</span>
+            </div>
+          )}
+
+          <form
+            ref={addStudentFormRef}
+            onSubmit={handleAddStudentSubmit}
+            className="space-y-4"
+          >
             <div className="ios-card p-3.5 space-y-3">
               <div className="grid grid-cols-2 gap-2">
                 <label className="min-w-0 text-xs font-medium text-[var(--ink)]">
@@ -1253,9 +1144,31 @@ export function SectionsView({
               </div>
             </div>
 
-            <button type="submit" className="ios-btn-primary w-full">
-              Save Student
-            </button>
+            <div className="space-y-2">
+              <button
+                type="submit"
+                disabled={addingStudent}
+                className="ios-btn-primary w-full"
+              >
+                Save &amp; Add Next
+              </button>
+              <button
+                type="button"
+                disabled={addingStudent}
+                onClick={() => {
+                  if (
+                    addStudentFormRef.current &&
+                    !addStudentFormRef.current.reportValidity()
+                  ) {
+                    return;
+                  }
+                  void submitAddStudent('close');
+                }}
+                className="ios-btn-secondary w-full"
+              >
+                Save
+              </button>
+            </div>
           </form>
         </div>
       </dialog>
