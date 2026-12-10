@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatDateDisplay,
   formatDateIso,
   formatElapsed,
   formatTime12h,
@@ -28,5 +29,17 @@ describe('time formatting utilities', () => {
     expect(formatElapsed(-5)).toBe('00:00');
     expect(formatElapsed(65)).toBe('01:05');
     expect(formatElapsed(3661)).toBe('1:01:01');
+  });
+
+  it('formats YYYY-MM-DD strings as Month D, YYYY without UTC timezone shift', () => {
+    expect(formatDateDisplay('2026-12-10')).toBe('December 10, 2026');
+    expect(formatDateDisplay('2026-01-05')).toBe('January 5, 2026');
+    expect(formatDateDisplay('2024-02-29')).toBe('February 29, 2024');
+    expect(formatDateDisplay(' 2026-07-04 ')).toBe('July 4, 2026');
+
+    expect(formatDateDisplay('')).toBe('');
+    expect(formatDateDisplay('not-a-date')).toBe('not-a-date');
+    expect(formatDateDisplay('2026-02-30')).toBe('2026-02-30');
+    expect(formatDateDisplay('2026-13-01')).toBe('2026-13-01');
   });
 });

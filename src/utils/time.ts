@@ -22,6 +22,21 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0');
 }
 
+export const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+] as const;
+
 /** Format a timestamp in local 12-hour standard time with AM/PM for in-app UI. */
 export function formatTime12h(
   input: Date | string | number,
@@ -49,6 +64,32 @@ export function formatTime24h(input: Date | string | number): string {
 export function formatDateIso(input: Date | string | number = new Date()): string {
   const date = toDate(input);
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+}
+
+/**
+ * Format a YYYY-MM-DD string as "Month D, YYYY" deterministically without UTC shift.
+ * Falls back to the original string if the input is not a valid calendar YYYY-MM-DD date.
+ */
+export function formatDateDisplay(dateIso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateIso.trim());
+  if (!match) {
+    return dateIso;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12) {
+    return dateIso;
+  }
+  const check = new Date(year, month - 1, day);
+  if (
+    check.getFullYear() !== year ||
+    check.getMonth() !== month - 1 ||
+    check.getDate() !== day
+  ) {
+    return dateIso;
+  }
+  return `${MONTH_NAMES[month - 1]} ${day}, ${year}`;
 }
 
 /** Parse a local YYYY-MM-DD date and HH:mm (or HH:mm:ss) time into a local Date. */

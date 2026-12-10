@@ -28,6 +28,7 @@ import {
   type StudentAnalyticsSummary,
 } from '../service/index.ts';
 import {
+  formatDateDisplay,
   formatDateIso,
   formatTime12h,
   parseLocalDateTime,
@@ -665,7 +666,8 @@ export function AnalyticsView({
                     );
                     return (
                       <option key={item.session.id} value={item.session.id}>
-                        Single Class Session: {item.session.date} · {start12h}
+                        Single Class Session:{' '}
+                        {formatDateDisplay(item.session.date)} · {start12h}
                         {item.session.label ? ` (${item.session.label})` : ''}
                       </option>
                     );
@@ -789,7 +791,7 @@ export function AnalyticsView({
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="tabular text-sm font-semibold text-[var(--ink)]">
-                          {session.date} · {start12h}
+                          {formatDateDisplay(session.date)} · {start12h}
                         </span>
                         {session.label && (
                           <span className="text-xs font-medium text-[var(--ink-muted)]">
@@ -1016,7 +1018,8 @@ export function AnalyticsView({
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <p className="tabular text-xs font-semibold text-[var(--ink)]">
-                            {detail.session.date} · {start12h}
+                            {formatDateDisplay(detail.session.date)} ·{' '}
+                            {start12h}
                             {detail.session.label
                               ? ` (${detail.session.label})`
                               : ''}
