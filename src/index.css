@@ -818,38 +818,26 @@ dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
   margin-top: auto;
   width: 100%;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 1.5mm;
   font-size: 6.2pt;
   line-height: 1.1;
 }
 
-.qr-card-meta {
-  display: flex;
-  align-items: baseline;
+.qr-card-section {
   min-width: 0;
+  flex: 1;
   color: #334155;
   font-weight: 600;
-}
-
-.qr-card-section {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.qr-card-code {
+.qr-card-logo {
+  width: 3mm;
+  height: 3mm;
   flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-weight: 700;
-  color: #000000;
-}
-
-.qr-card-brand {
-  flex-shrink: 0;
-  font-size: 5.8pt;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  color: #64748b;
+  display: block;
 }

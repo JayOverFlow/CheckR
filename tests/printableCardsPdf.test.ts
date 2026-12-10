@@ -98,11 +98,11 @@ describe('CheckR Printable Cards PDF Builder', () => {
     expect(strokeMatches).toContain('297.64 830.55 m 297.64 666.71 l S');
   });
 
-  it('renders 42mm vector QR modules matching uqr encode(), wraps names, truncates long sections, and WinAnsi-encodes accents', () => {
+  it('renders 42mm vector QR modules matching uqr encode(), wraps names, truncates long sections, omits Scan Code & CheckR text, and draws emerald logo', () => {
     const text = decodePdfAscii(
       renderPrintableCardsPdf([
         {
-          sectionName: 'Grade 10 - Jose Rizal Special Science Program',
+          sectionName: 'Grade 10 - Jose Rizal Special Science Program Honors',
           displayName: 'PEÑA-DELA CRUZ, Niño Francisco (Jr.)',
           scanCode: 'CHK:2A3B',
         },
@@ -145,20 +145,26 @@ describe('CheckR Printable Cards PDF Builder', () => {
     }
     expect(reconstructed).toEqual(expectedQr.data);
 
-    // WinAnsi octal escapes for Ñ (\321), ñ (\361), escaped parens, and truncated long Section
+    // WinAnsi octal escapes for Ñ (\321), ñ (\361), escaped parens, truncated long Section,
+    // no printed Scan Code or CheckR text, no unused Courier-Bold font, and emerald vector logo commands.
     expect(text).toContain('\\321');
     expect(text).toContain('\\361');
     expect(text).toContain('\\(Jr.\\)');
-    expect(text).toContain('CHK:2A3B');
-    expect(text).toContain('(CheckR) Tj');
+    expect(text).not.toContain('CHK:2A3B');
+    expect(text).not.toContain('(CheckR) Tj');
+    expect(text).not.toContain('/Courier-Bold');
+    expect(text).not.toContain('/F3');
+    expect(text).toContain('0.075 0.365 0.294 rg');
+    expect(text).toContain('0.655 0.953 0.816');
+    expect(text).toContain('1 1 1 RG');
     expect(text).toContain('...) Tj');
   });
 
-  it('adds ellipsis on line 2 when a Student name overflows 2 lines and measures accented glyphs accurately', () => {
+  it('adds ellipsis on line 2 when a Student name overflows 2 lines and gives Section full left footer budget', () => {
     const text = decodePdfAscii(
       renderPrintableCardsPdf([
         {
-          sectionName: 'ÑOÑO-ÁÉÍÓÚ',
+          sectionName: 'Grade 10 - ÑOÑO-ÁÉÍÓÚ',
           displayName:
             'DELA CRUZ-VILLANUEVA, Maria Concepcion Guadalupe Evangelista',
           scanCode: 'CHK:2A3B',
@@ -171,15 +177,12 @@ describe('CheckR Printable Cards PDF Builder', () => {
     expect(nameMatch).toHaveLength(2);
     expect(nameMatch[1]).toContain('...) Tj');
 
-    // 'ÑOÑO-ÁÉÍÓÚ' at 6.2pt Helvetica has exact base-glyph widths:
-    // N(722)+O(778)+N(722)+O(778)+-(333)+A(667)+E(667)+I(278)+O(778)+U(722) = 6445 -> 6.445 * 6.2 = 39.959pt
-    // Inner left = 6.5mm -> 18.425pt; code X = 18.425 + 39.959 = 58.38pt (vs flat 556 -> 52.90pt)
-    const codeMatch = text.match(
-      /\/F3 6\.20 Tf 1 0 0 1 ([\d.]+) [\d.]+ Tm \(\\267 CHK:2A3B|\/F3 6\.20 Tf 1 0 0 1 ([\d.]+) [\d.]+ Tm \( \\267 CHK:2A3B/,
+    // Section gets full left footer budget before the logo icon (~116pt vs ~62pt previously)
+    // so 'Grade 10 - ÑOÑO-ÁÉÍÓÚ' (~72.4pt) renders in full without truncation
+    expect(text).toContain('/F2 6.20 Tf');
+    expect(text).toContain(
+      '(Grade 10 - \\321O\\321O-\\301\\311\\315\\323\\332) Tj',
     );
-    expect(codeMatch).not.toBeNull();
-    const codeX = Number(codeMatch![1] ?? codeMatch![2]);
-    expect(codeX).toBeGreaterThan(58);
   });
 
   it('builds a clean slugified PDF filename for the Section', () => {
