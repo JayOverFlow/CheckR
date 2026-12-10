@@ -39,6 +39,7 @@ interface ManualAttendanceDialogProps {
     hallPass: HallPass,
     undoToken: string,
   ) => void;
+  onToast?: (message: string) => void;
 }
 
 export function ManualAttendanceDialog({
@@ -51,6 +52,7 @@ export function ManualAttendanceDialog({
   onRecorded,
   onStartHallPass,
   onHallPassReturned,
+  onToast,
 }: ManualAttendanceDialogProps) {
   const [query, setQuery] = useState('');
   const [noteInput, setNoteInput] = useState('');
@@ -134,6 +136,7 @@ export function ManualAttendanceDialog({
         setNoteInput('');
       }
       onRecorded?.(student, record);
+      onToast?.(`Marked ${student.lastName}, ${student.firstName} ${record.status}.`);
     } catch (err) {
       setErrorMessage(
         err instanceof Error
@@ -154,6 +157,9 @@ export function ManualAttendanceDialog({
         entryMethod: 'manual',
       });
       onHallPassReturned?.(result.student, result.hallPass, result.undoToken);
+      onToast?.(
+        `Returned Hall Pass for ${result.student.lastName}, ${result.student.firstName}.`,
+      );
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : 'Could not return Hall Pass.',

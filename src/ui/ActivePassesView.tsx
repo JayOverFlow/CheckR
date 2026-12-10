@@ -40,6 +40,7 @@ interface ActivePassesViewProps {
   classSessionId: string | null;
   onSelectSession: (classSessionId: string) => void;
   onOpenSections: () => void;
+  onToast?: (message: string) => void;
 }
 
 type PassesSegment = 'active' | 'log';
@@ -50,6 +51,7 @@ export function ActivePassesView({
   classSessionId,
   onSelectSession,
   onOpenSections,
+  onToast,
 }: ActivePassesViewProps) {
   const [segment, setSegment] = useState<PassesSegment>('active');
   const [manualOpen, setManualOpen] = useState(false);
@@ -200,10 +202,13 @@ export function ActivePassesView({
     setErrorBanner(null);
     setReturningId(hallPassId);
     try {
-      await service.markHallPassReturned({
+      const returned = await service.markHallPassReturned({
         hallPassId,
         entryMethod: 'manual',
       });
+      onToast?.(
+        `Returned Hall Pass for ${returned.student.lastName}, ${returned.student.firstName}.`,
+      );
     } catch (err) {
       setErrorBanner(
         err instanceof Error ? err.message : 'Could not return Hall Pass.',
@@ -229,7 +234,7 @@ export function ActivePassesView({
     setPassPromptError(null);
     setSubmittingPass(true);
     try {
-      await service.confirmHallPassDeparture({
+      const started = await service.confirmHallPassDeparture({
         classSessionId: activeSession.id,
         studentId: passPrompt.student.id,
         reason,
@@ -239,6 +244,9 @@ export function ActivePassesView({
       });
       setPassPrompt(null);
       setSegment('active');
+      onToast?.(
+        `Started Hall Pass for ${started.student.lastName}, ${started.student.firstName} (${started.hallPass.reason}).`,
+      );
     } catch (err) {
       setPassPromptError(
         err instanceof Error ? err.message : 'Could not start Hall Pass.',
@@ -563,6 +571,7 @@ export function ActivePassesView({
         roster={roster}
         mode="hallPass"
         onStartHallPass={handleStartManualPass}
+        onToast={onToast}
       />
 
       <PassReasonDialog
@@ -581,6 +590,7 @@ export function ActivePassesView({
         sessionDate={activeSession.date}
         service={service}
         onClose={() => setEditingPass(null)}
+        onToast={onToast}
       />
     </div>
   );

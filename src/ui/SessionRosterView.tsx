@@ -48,6 +48,7 @@ interface SessionRosterViewProps {
   classSessionId: string | null;
   onSelectSession: (classSessionId: string) => void;
   onOpenSections: () => void;
+  onToast?: (message: string) => void;
 }
 
 const FILTER_OPTIONS: readonly RosterStatusFilter[] = [
@@ -65,6 +66,7 @@ export function SessionRosterView({
   classSessionId,
   onSelectSession,
   onOpenSections,
+  onToast,
 }: SessionRosterViewProps) {
   const [confirmCloseOpen, setConfirmCloseOpen] = useState(false);
   const [openPassesForClose, setOpenPassesForClose] = useState<HallPassView[]>(
@@ -268,6 +270,12 @@ export function SessionRosterView({
         studentId,
         status,
       });
+      const student = roster.find((r) => r.student.id === studentId)?.student;
+      onToast?.(
+        student
+          ? `Marked ${student.lastName}, ${student.firstName} ${status}.`
+          : `Marked ${status}.`,
+      );
     } catch (err) {
       setErrorBanner(
         err instanceof Error
@@ -296,6 +304,12 @@ export function SessionRosterView({
       setEditingNoteStudentId(null);
       setNoteDraft('');
       noteFeedback.trigger(studentId);
+      const student = roster.find((r) => r.student.id === studentId)?.student;
+      onToast?.(
+        student
+          ? `Saved note for ${student.lastName}, ${student.firstName}.`
+          : 'Saved attendance note.',
+      );
     } catch (err) {
       setErrorBanner(
         err instanceof Error ? err.message : 'Could not update note.',
@@ -324,6 +338,7 @@ export function SessionRosterView({
       await service.closeClassSession(activeSession.id, { passResolutions });
       setConfirmCloseOpen(false);
       setOpenPassesForClose([]);
+      onToast?.('Class Session closed.');
     } catch (err) {
       setErrorBanner(
         err instanceof Error ? err.message : 'Could not close Class Session.',
@@ -843,6 +858,7 @@ export function SessionRosterView({
         sessionDate={activeSession.date}
         service={service}
         onClose={() => setEditingPass(null)}
+        onToast={onToast}
       />
 
       {/* Close Session Confirmation Dialog */}

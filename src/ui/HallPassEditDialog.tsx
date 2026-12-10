@@ -25,6 +25,7 @@ interface HallPassEditDialogProps {
   sessionDate: string;
   service: CheckRService;
   onClose: () => void;
+  onToast?: (message: string) => void;
 }
 
 export function HallPassEditDialog({
@@ -32,6 +33,7 @@ export function HallPassEditDialog({
   sessionDate,
   service,
   onClose,
+  onToast,
 }: HallPassEditDialogProps) {
   const [reason, setReason] = useState<PassReason>('Restroom');
   const [reasonNote, setReasonNote] = useState('');
@@ -84,6 +86,9 @@ export function HallPassEditDialog({
         timeOut: nextTimeOut,
         timeBack: status === 'Returned' || trimmedBack ? nextTimeBack : null,
       });
+      onToast?.(
+        `Updated Hall Pass for ${passView.student.lastName}, ${passView.student.firstName}.`,
+      );
       onClose();
     } catch (err) {
       setErrorMessage(
@@ -100,6 +105,9 @@ export function HallPassEditDialog({
     setSaving(true);
     try {
       await service.deleteHallPass(passView.hallPass.id);
+      onToast?.(
+        `Deleted Hall Pass for ${passView.student.lastName}, ${passView.student.firstName}.`,
+      );
       onClose();
     } catch (err) {
       setErrorMessage(

@@ -9,6 +9,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertTriangle,
   BarChart3,
+  CheckCircle2,
   ClipboardList,
   Download,
   Footprints,
@@ -19,20 +20,33 @@ import {
   X,
 } from 'lucide-react';
 import { shareOrDownloadFile } from '../adapters/exportFile.ts';
-import { unlockScanAudio } from '../adapters/audio.ts';
+import { playScanTone, unlockScanAudio } from '../adapters/audio.ts';
 import {
   isStandalonePwa,
   requestPersistentStorage,
 } from '../adapters/storage.ts';
-import type { ClassSession, Section } from '../db/types.ts';
+import {
+  DEFAULT_APP_SETTINGS,
+  type ClassSession,
+  type Section,
+} from '../db/types.ts';
 import {
   checkRService,
   type HallPassView,
   type ScanMode,
 } from '../service/index.ts';
 import { evaluateHallPassTiming } from '../utils/hallPass.ts';
+import { formatElapsed } from '../utils/time.ts';
 import { ActivePassesView } from './ActivePassesView.tsx';
 import { AnalyticsView } from './AnalyticsView.tsx';
+import {
+  createOverTimeAlertState,
+  dismissOverTimePasses,
+  evaluateOverTimeAlerts,
+  triggerOverTimeBrowserNotification,
+  useAppToast,
+  type OverTimeAlertState,
+} from './appFeedback.ts';
 import {
   type AppView,
   canNavigateBack,
@@ -71,6 +85,10 @@ export function App() {
   const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
   const [showInstallWarning, setShowInstallWarning] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const { toast, showToast } = useAppToast();
+  const [overTimeState, setOverTimeState] = useState<OverTimeAlertState>(() =>
+    createOverTimeAlertState(null),
+  );
   const mainRef = useRef<HTMLElement | null>(null);
   const swipeRef = useRef<{
     pointerId: number;
@@ -111,6 +129,12 @@ export function App() {
     { shouldRemind: false, daysSinceBackup: null },
   );
 
+  const settings = useLiveQuery(
+    () => checkRService.getSettings(),
+    [],
+    DEFAULT_APP_SETTINGS,
+  );
+
   useEffect(() => {
     void requestPersistentStorage();
     setShowInstallWarning(!isStandalonePwa());
@@ -147,7 +171,8 @@ export function App() {
 
   const activePassCount = activePasses.length;
   const passTimeLimitMinutes =
-    activeClassSession?.passTimeLimitMinutes ?? 10;
+    activeClassSession?.passTimeLimitMinutes ??
+    settings.defaultPassTimeLimitMinutes;
 
   useEffect(() => {
     if (activePassCount === 0) return;
@@ -155,6 +180,45 @@ export function App() {
     const id = window.setInterval(() => setNowTick(Date.now()), 1_000);
     return () => window.clearInterval(id);
   }, [activePassCount]);
+
+  const overTimeEvaluation = useMemo(
+    () =>
+      evaluateOverTimeAlerts(overTimeState, {
+        activeClassSessionId,
+        passes: activePasses,
+        passTimeLimitMinutes,
+        nowMs: nowTick,
+      }),
+    [
+      overTimeState,
+      activeClassSessionId,
+      activePasses,
+      passTimeLimitMinutes,
+      nowTick,
+    ],
+  );
+
+  useEffect(() => {
+    if (overTimeEvaluation.state !== overTimeState) {
+      setOverTimeState(overTimeEvaluation.state);
+    }
+    if (overTimeEvaluation.newlyOverTimePasses.length > 0) {
+      playScanTone('warning', settings.soundMuted);
+      triggerOverTimeBrowserNotification(
+        overTimeEvaluation.newlyOverTimePasses,
+        passTimeLimitMinutes,
+        nowTick,
+      );
+    }
+  }, [
+    overTimeEvaluation,
+    overTimeState,
+    settings.soundMuted,
+    passTimeLimitMinutes,
+    nowTick,
+  ]);
+
+  const overTimeBannerPasses = overTimeEvaluation.bannerPasses;
 
   const hasOverTimePass = useMemo(
     () =>
@@ -198,8 +262,23 @@ export function App() {
   }
 
   async function handleQuickBackup() {
-    const { json, filename } = await checkRService.exportJsonBackup();
-    await shareOrDownloadFile(filename, json, 'application/json');
+    try {
+      const { json, filename } = await checkRService.exportJsonBackup();
+      const outcome = await shareOrDownloadFile(
+        filename,
+        json,
+        'application/json',
+      );
+      if (outcome !== 'cancelled') {
+        showToast(
+          outcome === 'shared'
+            ? 'JSON backup shared.'
+            : `Downloaded ${filename}.`,
+        );
+      }
+    } catch {
+      showToast('Could not export JSON backup.');
+    }
   }
 
   function handleMainPointerDown(e: ReactPointerEvent<HTMLElement>) {
@@ -275,7 +354,7 @@ export function App() {
   return (
     <div className="app-mount flex justify-center">
       <div
-        className={`app-shell flex w-full flex-col bg-[var(--paper)] sm:my-4 sm:rounded-[20px] sm:border sm:border-[var(--border)] overflow-hidden h-dvh sm:h-[calc(100dvh-2rem)] ${
+        className={`app-shell relative flex w-full flex-col bg-[var(--paper)] sm:my-4 sm:rounded-[20px] sm:border sm:border-[var(--border)] overflow-hidden h-dvh sm:h-[calc(100dvh-2rem)] ${
           activeView === 'printableCards' ? 'max-w-[840px]' : 'max-w-[480px]'
         }`}
       >
@@ -414,6 +493,84 @@ export function App() {
             </div>
           )}
 
+          {overTimeBannerPasses.length > 0 && (
+            <div
+              role="alert"
+              className={`ios-reveal shrink-0 flex items-center justify-between gap-2.5 rounded-[10px] border border-[var(--alert)]/40 bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D] ${
+                isLiveScannerLayout ? 'mx-3 my-2' : 'mx-4 mt-3'
+              }`}
+            >
+              <div className="flex min-w-0 items-start gap-2">
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <p className="font-semibold">
+                    {overTimeBannerPasses.length === 1
+                      ? 'Over Time Hall Pass'
+                      : `${overTimeBannerPasses.length} Over Time Hall Passes`}
+                  </p>
+                  <p className="tabular truncate text-[11px]">
+                    {overTimeBannerPasses.length === 1
+                      ? (() => {
+                          const item = overTimeBannerPasses[0];
+                          const { elapsedSeconds } = evaluateHallPassTiming(
+                            item.hallPass,
+                            passTimeLimitMinutes,
+                            nowTick,
+                          );
+                          return `${item.student.lastName}, ${item.student.firstName} · ${item.hallPass.reason} · ${formatElapsed(elapsedSeconds)}`;
+                        })()
+                      : (() => {
+                          const preview = overTimeBannerPasses
+                            .slice(0, 2)
+                            .map((item) => {
+                              const { elapsedSeconds } =
+                                evaluateHallPassTiming(
+                                  item.hallPass,
+                                  passTimeLimitMinutes,
+                                  nowTick,
+                                );
+                              return `${item.student.lastName}, ${item.student.firstName} (${formatElapsed(elapsedSeconds)})`;
+                            })
+                            .join(', ');
+                          return overTimeBannerPasses.length > 2
+                            ? `${preview} +${overTimeBannerPasses.length - 2} more`
+                            : preview;
+                        })()}
+                  </p>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                {activeView !== 'sessionPasses' && (
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate('sessionPasses')}
+                    className="inline-flex items-center justify-center rounded-lg bg-[var(--alert)] px-2.5 text-xs font-semibold text-white hover:opacity-90"
+                  >
+                    View Passes
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOverTimeState((prev) =>
+                      dismissOverTimePasses(
+                        prev,
+                        overTimeBannerPasses.map((p) => p.hallPass.id),
+                      ),
+                    )
+                  }
+                  aria-label="Dismiss Over Time alert"
+                  className="inline-flex items-center justify-center rounded-lg px-2 text-[#7F1D1D] hover:bg-black/5"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          )}
+
           <div
             key={activeView}
             className={`ios-tab-view ${
@@ -432,6 +589,7 @@ export function App() {
                 }
                 onOpenSessionRoster={handleOpenSessionRoster}
                 onPrintReplacementCard={handlePrintReplacementCard}
+                onToast={showToast}
               />
             )}
             {activeView === 'printableCards' && (
@@ -442,6 +600,7 @@ export function App() {
                 onSelectSection={setActiveSectionId}
                 preset={cardPrintPreset}
                 onConsumePreset={() => setCardPrintPreset(null)}
+                onToast={showToast}
               />
             )}
             {activeView === 'sessionScanner' && (
@@ -454,6 +613,7 @@ export function App() {
                 onOpenRoster={() => handleNavigate('sessionRoster')}
                 onOpenPasses={() => handleNavigate('sessionPasses')}
                 onOpenSections={() => handleNavigate('sections')}
+                onToast={showToast}
               />
             )}
             {activeView === 'sessionRoster' && (
@@ -463,6 +623,7 @@ export function App() {
                 classSessionId={activeClassSessionId}
                 onSelectSession={setActiveClassSessionId}
                 onOpenSections={() => handleNavigate('sections')}
+                onToast={showToast}
               />
             )}
             {activeView === 'sessionPasses' && (
@@ -472,6 +633,7 @@ export function App() {
                 classSessionId={activeClassSessionId}
                 onSelectSession={setActiveClassSessionId}
                 onOpenSections={() => handleNavigate('sections')}
+                onToast={showToast}
               />
             )}
             {activeView === 'analytics' && (
@@ -482,6 +644,7 @@ export function App() {
                 onSelectSection={setActiveSectionId}
                 onOpenSessionRoster={handleOpenSessionRoster}
                 onOpenSections={() => handleNavigate('sections')}
+                onToast={showToast}
               />
             )}
             {activeView === 'settings' && (
@@ -491,6 +654,7 @@ export function App() {
                 activeSectionId={activeSectionId}
                 onOpenPrintableCards={() => handleNavigate('printableCards')}
                 onOpenUserManual={() => handleNavigate('userManual')}
+                onToast={showToast}
               />
             )}
             {activeView === 'userManual' && (
@@ -498,6 +662,25 @@ export function App() {
             )}
           </div>
         </main>
+
+        {toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none absolute inset-x-4 bottom-[calc(68px+max(6px,env(safe-area-inset-bottom,0px)))] z-40 flex justify-center"
+          >
+            <div
+              key={toast.id}
+              className="ios-toast-pill inline-flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-[var(--primary)] px-3.5 py-2 text-[13px] font-medium text-white shadow-[0_8px_24px_rgba(17,17,17,0.22)]"
+            >
+              <CheckCircle2
+                className="h-4 w-4 shrink-0 text-emerald-400"
+                aria-hidden="true"
+              />
+              <span className="truncate">{toast.message}</span>
+            </div>
+          </div>
+        )}
 
         <nav
           aria-label="Primary"

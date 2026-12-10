@@ -27,6 +27,7 @@ interface PrintableCardsViewProps {
   onSelectSection: (sectionId: string) => void;
   preset?: CardPrintPreset | null;
   onConsumePreset?: () => void;
+  onToast?: (message: string) => void;
 }
 
 function chunkCards(cards: PrintableCard[], size: number): PrintableCard[][] {
@@ -44,6 +45,7 @@ export function PrintableCardsView({
   onSelectSection,
   preset,
   onConsumePreset,
+  onToast,
 }: PrintableCardsViewProps) {
   const [selectionMode, setSelectionMode] = useState<'all' | 'subset'>('all');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -148,6 +150,9 @@ export function PrintableCardsView({
           text: `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${filename} (${cards.length} ${cards.length === 1 ? 'card' : 'cards'}).`,
         });
         pdfFeedback.trigger('print-pdf');
+        onToast?.(
+          `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${filename}.`,
+        );
       }
     } catch (err) {
       setExportNotice({
