@@ -1,5 +1,10 @@
+import Dexie from 'dexie';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createCheckRDatabase, type CheckRDatabase } from '../src/db/database.ts';
+import {
+  CHECKR_SCHEMA_VERSION,
+  createCheckRDatabase,
+  type CheckRDatabase,
+} from '../src/db/database.ts';
 import { DEFAULT_APP_SETTINGS } from '../src/db/types.ts';
 import { createCheckRService } from '../src/service/index.ts';
 
@@ -503,6 +508,129 @@ describe('CheckR Settings & Backup Service', () => {
     expect(await service.getBackupReminderStatus()).toEqual({
       shouldRemind: false,
       daysSinceBackup: null,
+    });
+  });
+
+  it('migrates legacy v1 IndexedDB records to schema v2 and exports a valid v2 backup', async () => {
+    const dbName = `checkr-v1-migration-${crypto.randomUUID()}`;
+    const legacyDb = new Dexie(dbName);
+    legacyDb.version(1).stores({
+      sections: 'id, name',
+      students: 'id, sectionId, &scanCode, active, lastName',
+      classSessions: 'id, sectionId, date, status, [sectionId+date]',
+      attendanceRecords:
+        'id, &[classSessionId+studentId], classSessionId, studentId',
+      hallPasses: 'id, classSessionId, studentId, status, [classSessionId+status]',
+      settings: 'id',
+    });
+
+    const sectionId = crypto.randomUUID();
+    const studentId = crypto.randomUUID();
+    const sessionWithThresholdId = crypto.randomUUID();
+    const sessionWithoutLimitId = crypto.randomUUID();
+
+    await legacyDb.table('sections').add({
+      id: sectionId,
+      name: 'Grade 10 - Rizal',
+      createdAt: '2026-09-01T08:00:00.000Z',
+      updatedAt: '2026-09-01T08:00:00.000Z',
+    });
+    await legacyDb.table('students').add({
+      id: studentId,
+      sectionId,
+      lastName: 'Reyes',
+      firstName: 'Paolo',
+      studentId: '123456789012',
+      scanCode: 'CHK:TEST01',
+      retiredScanCodes: [],
+      active: true,
+      createdAt: '2026-09-01T08:00:00.000Z',
+      updatedAt: '2026-09-01T08:00:00.000Z',
+    });
+    await legacyDb.table('classSessions').bulkAdd([
+      {
+        id: sessionWithThresholdId,
+        sectionId,
+        date: '2026-09-01',
+        scheduledStartTime: '08:00',
+        lateGracePeriodMinutes: 5,
+        overdueThresholdMinutes: 15,
+        status: 'Open',
+        openedAt: '2026-09-01T08:00:00.000Z',
+      },
+      {
+        id: sessionWithoutLimitId,
+        sectionId,
+        date: '2026-09-02',
+        scheduledStartTime: '08:00',
+        lateGracePeriodMinutes: 5,
+        status: 'Closed',
+        openedAt: '2026-09-02T08:00:00.000Z',
+        closedAt: '2026-09-02T09:00:00.000Z',
+      },
+    ]);
+    await legacyDb.table('settings').put({
+      id: 'app',
+      defaultLateGracePeriodMinutes: 7,
+      defaultOverdueThresholdMinutes: 12,
+      soundMuted: true,
+      preferredCamera: 'user',
+      anonymizeExportDefault: true,
+    });
+    await legacyDb.close();
+
+    expect(CHECKR_SCHEMA_VERSION).toBe(2);
+
+    const migratedDb = createCheckRDatabase(dbName);
+    dbsToClose.push(migratedDb);
+    const service = createCheckRService(migratedDb);
+
+    await migratedDb.open();
+    expect(migratedDb.verno).toBe(2);
+
+    const migratedStudent = await migratedDb.students.get(studentId);
+    expect(migratedStudent).toBeDefined();
+    expect('studentId' in (migratedStudent as unknown as Record<string, unknown>)).toBe(
+      false,
+    );
+
+    const ses1 = await migratedDb.classSessions.get(sessionWithThresholdId);
+    expect(ses1?.passTimeLimitMinutes).toBe(15);
+    expect(
+      'overdueThresholdMinutes' in (ses1 as unknown as Record<string, unknown>),
+    ).toBe(false);
+
+    const ses2 = await migratedDb.classSessions.get(sessionWithoutLimitId);
+    expect(ses2?.passTimeLimitMinutes).toBe(
+      DEFAULT_APP_SETTINGS.defaultPassTimeLimitMinutes,
+    );
+
+    const migratedSettings = await migratedDb.settings.get('app');
+    expect(migratedSettings?.defaultPassTimeLimitMinutes).toBe(12);
+    expect(migratedSettings?.defaultLateGracePeriodMinutes).toBe(7);
+    expect(migratedSettings?.soundMuted).toBe(true);
+    expect(migratedSettings?.preferredCamera).toBe('user');
+    expect(
+      'defaultOverdueThresholdMinutes' in
+        (migratedSettings as unknown as Record<string, unknown>),
+    ).toBe(false);
+    expect(
+      'anonymizeExportDefault' in
+        (migratedSettings as unknown as Record<string, unknown>),
+    ).toBe(false);
+
+    const exported = await service.exportJsonBackup(
+      new Date('2026-09-10T10:30:00.000Z'),
+    );
+    expect(exported.envelope.schemaVersion).toBe(2);
+
+    const preview = service.validateAndPreviewBackup(exported.json);
+    expect(preview.counts).toEqual({
+      sections: 1,
+      students: 1,
+      classSessions: 2,
+      attendanceRecords: 0,
+      hallPasses: 0,
     });
   });
 });

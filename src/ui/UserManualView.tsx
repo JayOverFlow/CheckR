@@ -210,7 +210,7 @@ export function UserManualView({ onBack }: UserManualViewProps) {
           className="ios-btn-secondary -ml-1 px-3 text-xs"
         >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          Back to Settings
+          Back
         </button>
         <h1 className="ios-title">Teacher User Manual</h1>
       </div>

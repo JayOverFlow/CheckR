@@ -87,7 +87,7 @@ body {
   outline-offset: 2px;
 }
 
-.var-b-shell :focus-visible {
+.var-b-viewfinder :focus-visible {
   outline-color: rgba(255, 255, 255, 0.72);
 }
 

@@ -245,7 +245,7 @@ export function ActivePassesView({
       setPassPrompt(null);
       setSegment('active');
       onToast?.(
-        `Started Hall Pass for ${started.student.lastName}, ${started.student.firstName} (${started.hallPass.reason}).`,
+        `Issued Hall Pass for ${started.student.lastName}, ${started.student.firstName} (${started.hallPass.reason}).`,
       );
     } catch (err) {
       setPassPromptError(

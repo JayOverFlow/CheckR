@@ -10,7 +10,27 @@ import {
   type Student,
 } from './types.ts';
 
-export const CHECKR_SCHEMA_VERSION = 1;
+export const CHECKR_SCHEMA_VERSION = 2;
+
+const CHECKR_STORES = {
+  sections: 'id, name',
+  students: 'id, sectionId, &scanCode, active, lastName',
+  classSessions: 'id, sectionId, date, status, [sectionId+date]',
+  attendanceRecords:
+    'id, &[classSessionId+studentId], classSessionId, studentId',
+  hallPasses: 'id, classSessionId, studentId, status, [classSessionId+status]',
+  settings: 'id',
+};
+
+function resolveMigratedMinutes(primary: unknown, legacy: unknown): number {
+  if (typeof primary === 'number' && Number.isFinite(primary) && primary >= 0) {
+    return primary;
+  }
+  if (typeof legacy === 'number' && Number.isFinite(legacy) && legacy >= 0) {
+    return legacy;
+  }
+  return DEFAULT_APP_SETTINGS.defaultPassTimeLimitMinutes;
+}
 
 export class CheckRDatabase extends Dexie {
   sections!: Table<Section, string>;
@@ -22,15 +42,48 @@ export class CheckRDatabase extends Dexie {
 
   constructor(name = 'checkr-db') {
     super(name);
-    this.version(CHECKR_SCHEMA_VERSION).stores({
-      sections: 'id, name',
-      students: 'id, sectionId, &scanCode, active, lastName',
-      classSessions: 'id, sectionId, date, status, [sectionId+date]',
-      attendanceRecords:
-        'id, &[classSessionId+studentId], classSessionId, studentId',
-      hallPasses: 'id, classSessionId, studentId, status, [classSessionId+status]',
-      settings: 'id',
-    });
+    this.version(1).stores(CHECKR_STORES);
+    this.version(CHECKR_SCHEMA_VERSION)
+      .stores(CHECKR_STORES)
+      .upgrade(async (tx) => {
+        await tx
+          .table('students')
+          .toCollection()
+          .modify((student: Record<string, unknown>) => {
+            if ('studentId' in student) {
+              delete student.studentId;
+            }
+          });
+
+        await tx
+          .table('classSessions')
+          .toCollection()
+          .modify((session: Record<string, unknown>) => {
+            session.passTimeLimitMinutes = resolveMigratedMinutes(
+              session.passTimeLimitMinutes,
+              session.overdueThresholdMinutes,
+            );
+            if ('overdueThresholdMinutes' in session) {
+              delete session.overdueThresholdMinutes;
+            }
+          });
+
+        await tx
+          .table('settings')
+          .toCollection()
+          .modify((settings: Record<string, unknown>) => {
+            settings.defaultPassTimeLimitMinutes = resolveMigratedMinutes(
+              settings.defaultPassTimeLimitMinutes,
+              settings.defaultOverdueThresholdMinutes,
+            );
+            if ('defaultOverdueThresholdMinutes' in settings) {
+              delete settings.defaultOverdueThresholdMinutes;
+            }
+            if ('anonymizeExportDefault' in settings) {
+              delete settings.anonymizeExportDefault;
+            }
+          });
+      });
   }
 }
 
