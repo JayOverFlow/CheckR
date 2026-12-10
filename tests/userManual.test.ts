@@ -204,6 +204,37 @@ describe('CheckR Offline Teacher User Manual Parser', () => {
     expect(extracted).not.toContain('Developer Quick Setup');
     expect(extracted).not.toContain('pnpm install');
 
+    // Shipped UI vocabulary & workflows
+    for (const term of [
+      'Sections · Roster · Scanner · Passes · Settings',
+      'Open New Class Session',
+      'Save & Add Next',
+      'Import Students',
+      'Time Limit',
+      'Over Time',
+      'View Passes',
+      'Tools & Guide',
+      'Printable QR Cards',
+      'Teacher User Manual',
+      'Month DD, YYYY',
+      'YYYY-MM-DD',
+    ]) {
+      expect(extracted).toContain(term);
+    }
+
+    // Legacy terms removed in v2 redesign
+    for (const legacy of [
+      'Overdue',
+      'Bulk',
+      'Student ID',
+      'LRN',
+      'Anonymize export',
+      'open **More**',
+      'Open **More**',
+    ]) {
+      expect(readmeRaw).not.toContain(legacy);
+    }
+
     const blocks = parseTeacherUserManual(readmeRaw);
     const h3Headings = blocks
       .filter((b): b is Extract<typeof b, { type: 'heading' }> => b.type === 'heading' && b.level === 3)
@@ -212,6 +243,32 @@ describe('CheckR Offline Teacher User Manual Parser', () => {
     expect(blocks.some((b) => b.type === 'callout' && b.kind === 'IMPORTANT')).toBe(true);
     expect(blocks.some((b) => b.type === 'callout' && b.kind === 'WARNING')).toBe(true);
     expect(blocks.some((b) => b.type === 'callout' && b.kind === 'TIP')).toBe(true);
-    expect(blocks.some((b) => b.type === 'table')).toBe(true);
+
+    const tables = blocks.filter((b): b is Extract<typeof b, { type: 'table' }> => b.type === 'table');
+    expect(tables.length).toBeGreaterThan(0);
+    for (const table of tables) {
+      expect(table.headers.length).toBeGreaterThan(0);
+      for (const row of table.rows) {
+        expect(row).toHaveLength(table.headers.length);
+      }
+    }
+
+    // Ensure no broken inline markdown tokens or unparsed markdown links/callouts
+    const allTokenLists = blocks.flatMap((block) => {
+      if (block.type === 'paragraph' || block.type === 'callout') return [block.tokens];
+      if (block.type === 'list') return block.items;
+      if (block.type === 'table') return [...block.headers, ...block.rows.flat()];
+      return [];
+    });
+    for (const tokens of allTokenLists) {
+      expect(tokens.length).toBeGreaterThan(0);
+      for (const token of tokens) {
+        if (token.type === 'text') {
+          expect(token.text).not.toContain('**');
+          expect(token.text).not.toContain('[!');
+          expect(token.text).not.toContain('](');
+        }
+      }
+    }
   });
 });

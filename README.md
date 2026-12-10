@@ -1,18 +1,18 @@
 <div align="center">
   <img src="public/icons/icon-192.png" alt="CheckR icon" width="72" height="72" />
   <h1>CheckR</h1>
-  <p>Offline iPhone classroom attendance and hall pass tracker for a single teacher.</p>
+  <p>Offline iPhone classroom attendance and Hall Pass tracker for a single teacher.</p>
 </div>
 
-CheckR runs on your iPhone with no internet connection, user accounts, or cloud servers. You print QR **Scan Code** cards for each **Section**, scan **Students** at the door with your phone camera, track **Hall Passes** with live **Overdue** timers, and export spreadsheets for Microsoft Excel whenever you need them.
+CheckR runs on your iPhone with no internet connection, user accounts, or cloud servers. Navigate across five tabs (`Sections · Roster · Scanner · Passes · Settings`), open **Analytics** from the top-right corner, or swipe right from the left edge of the screen to go back.
 
-Every **Section**, **Student**, **Attendance Record**, and **Hall Pass** stays on your device unless you export a backup or CSV report.
+You can set up **Sections** and rosters, print A4 QR **Scan Code** cards, scan **Students** at the door with your phone camera, monitor **Hall Passes** against a **Time Limit** with live app-wide **Over Time** alerts, and export Excel-ready CSV reports. Every **Section**, **Student**, **Class Session**, **Attendance Record**, and **Hall Pass** stays on your device unless you export a CSV report or a schema v2 JSON backup.
 
 ## Teacher User Manual
 
 ### 1. Install CheckR on your iPhone
 
-Open CheckR from your iPhone Home Screen rather than a regular Safari tab. iOS protects offline storage and camera access for Home Screen apps, and CheckR displays an **Add CheckR to Home Screen** reminder banner whenever you open it in a normal browser tab.
+Open CheckR from your iPhone Home Screen. Regular Safari tabs can drop camera permissions or clear offline data, so CheckR shows an **Add CheckR to Home Screen** reminder whenever you open it in a browser tab.
 
 1. Open CheckR in Safari on your iPhone.
 2. Tap **Share** at the bottom of Safari.
@@ -22,54 +22,63 @@ Open CheckR from your iPhone Home Screen rather than a regular Safari tab. iOS p
 > [!IMPORTANT]
 > Save a weekly backup file. Because CheckR stores everything on your phone and never uploads data to a server, clearing Safari website data or losing your phone erases your records unless you have a backup.
 
-#### Back up and move data between a laptop and an iPhone
+#### Move around CheckR
 
-CheckR shows a reminder banner if 7 days pass with new records that have not been backed up. You can also export or restore a backup at any time:
+The bottom bar holds five tabs in order: `Sections · Roster · Scanner · Passes · Settings`. Tap the **Section** name in the top-left header to jump back to **Sections**, or tap the **Analytics** chart button in the top-right corner. On secondary screens, swipe right from the left edge of the screen to go back, and look for the short confirmation pill at the bottom after saving, editing, transferring, backing up, or exporting.
 
-1. Tap **Settings** in the top-right corner (or open **More** and tap **Settings & Backups**).
-2. Under **Storage & Backup**, tap **Request Persistent Storage** if the status badge says **Best-Effort** instead of **Persistent**.
+#### Back up and configure Settings
+
+Open the **Settings** tab to adjust **Class Session Defaults** (**Late Grace Period**, **Time Limit**, **Scan Audio Tone**, and **Preferred Camera**), open **Tools & Guide** (**Printable QR Cards** and this offline **Teacher User Manual**), manage backups, or delete data under **Delete Data**.
+
+CheckR also shows a banner if 7 days pass with new records that have not been backed up (**Back Up Now** or **Remind Later**). You can export or restore a schema v2 JSON backup at any time:
+
+1. Open the **Settings** tab at the bottom right.
+2. Under **Storage & Backup**, tap **Request Persistent Storage** if the **On-Device Storage** badge says **Best-Effort** instead of **Persistent**.
 3. Tap **Export Full Backup (JSON)** and save the `.json` file to iCloud Drive, Files, AirDrop, or your laptop.
-4. To restore on the same iPhone or transfer data from a laptop to your iPhone, open **Settings**, tap **Restore from JSON Backup**, select the `.json` file, and check the preview counts before confirming.
+4. To restore on the same iPhone or move data from a laptop to your iPhone, tap **Restore from JSON Backup**, select the `.json` file, and review the counts before tapping **Replace & Restore**.
 
 > [!WARNING]
-> Restoring a JSON backup replaces all **Sections**, **Students**, **Class Sessions**, and settings currently on that device. Many teachers enter rosters and print cards on a laptop first, export a JSON backup, and restore it onto their iPhone before school starts.
+> Restoring a JSON backup replaces all **Sections**, **Students**, **Class Sessions**, **Attendance Records**, **Hall Passes**, and settings currently on that device. Many teachers enter rosters and print cards on a laptop first, export a JSON backup, and restore it onto their iPhone before school starts.
 
 ### 2. Set up Sections and Students
 
-Open the **Sections** tab at the bottom of the screen to set up your **Sections** and rosters.
+Open the **Sections** tab at the bottom left to set up your **Sections** and rosters.
 
-1. Tap **New Section** and enter a name such as `Grade 10 - Rizal`.
-2. Tap the **Section** under **Your Sections** to select it, then use **Section Setup** to add **Students**.
+1. Tap **New Section** in the top-right corner and enter a name such as `Grade 10 - Rizal`.
+2. Under **Your Sections**, use the **Section** dropdown switcher to pick a **Section**.
+3. Tap the pencil button beside the **Section** dropdown to rename it, or tap **Open New Class Session** directly underneath when you are ready to take attendance.
 
-To add one **Student** at a time, tap **Add Student to Roster** and enter their Last name, First name, and an optional Student ID / LRN. To add a full roster at once, tap **Bulk Import Students**, paste lines (`Last, First`, `First Last`, or spreadsheet rows with optional IDs) or tap **Choose CSV / TSV** to load a file, review duplicates or edit rows in the preview, and import the checked rows.
+To add one **Student** at a time under **Section Roster**, tap **Add Student to Roster** and enter their **Last name** and **First name**. Tap **Save & Add Next** to keep adding **Students** in a row, or tap **Save** to close the sheet.
 
-CheckR automatically gives each **Student** a short, unique **Scan Code** with no personal information in it.
+To add a full roster at once, tap **Import Students**, paste lines (`Last, First` or `First Last`) or tap **Choose CSV / TSV** to load a spreadsheet file, check or edit names in the preview, and tap **Import ... Students**. CheckR assigns each **Student** a short, unique **Scan Code** with no personal information.
 
-Tap **Edit** next to any **Student** in **Section Roster** to update their details, mark them **Inactive** for future **Class Sessions**, or **Transfer** them to another **Section** while keeping their past records. If a **Student** loses their card, tap **Regenerate Scan Code** inside that same sheet. Regenerating retires the old **Scan Code** right away so the lost card stops scanning, while keeping all past **Attendance Records** and **Hall Passes**.
+Tap **Edit** next to any **Student** in **Section Roster** to update their name, tap **Print Replacement Card**, **Mark Inactive for future Class Sessions** (or **Mark Active**), or **Transfer Student** to another **Section** while keeping past records. If a **Student** loses their card, tap **Regenerate Scan Code** in that sheet. Regenerating retires the old **Scan Code** immediately so the lost card stops scanning, while keeping all past **Attendance Records** and **Hall Passes**.
 
 ### 3. Print A4 QR Scan Code cards
 
-1. Open **More** and tap **Printable QR Cards**.
+1. Open the **Settings** tab and under **Tools & Guide** tap **Printable QR Cards** (or tap **Print Replacement Card** inside a **Student**'s editor).
 2. Choose the **Section** you want to print.
-3. Keep **All Active** selected to print the full roster, or switch to **Select Subset** to search and check specific **Students**. (If you just regenerated a lost card, tap **Print Replacement Card** in the **Student** editor to jump straight here with that **Student** selected.)
+3. Keep **All Active** selected to print the full roster, or switch to **Select Subset** to search and check specific **Students**.
 4. Tap **Print PDF (...)** to save or share an A4 portrait PDF with 20 cards per page (4 columns by 5 rows), 4 mm margins, and dashed cutting guides.
 
+Each card shows the QR code, the **Student**'s name, the **Section** name, and the CheckR icon without printed **Scan Code** text. If you regenerate a **Student**'s **Scan Code**, the old card stops scanning right away and the newly printed card scans normally.
+
 > [!TIP]
-> Print the PDF at **100% / Actual Size** and turn off "Fit to Page" so each QR square prints at roughly 42 mm wide. Cut along the dashed lines, and laminate the cards or put them in ID sleeves if **Students** will reuse them all term.
+> Print the PDF at **100% / Actual Size** and turn off "Fit to Page" so each QR square measures about 42 mm wide. Cut along the dashed lines, and laminate the cards or place them in ID sleeves if **Students** will reuse them all term.
 
 ### 4. Run a Class Session and scan attendance
 
 Before scanning at the door, open a **Class Session** for the active **Section**:
 
-1. On the **Sections** tab, tap **Open New Class Session**.
-2. Check the **Date**, **Scheduled Start** time, and optional **Period / Label** (for example, `Period 2`).
-3. Confirm the **Late Grace Period** (default `5` minutes) and **Overdue Threshold** (default `10` minutes), then tap **Open Class Session**.
+1. On the **Sections** tab, tap **Open New Class Session** directly under the **Section** dropdown.
+2. Check the **Date** (shown inside the app in `Month DD, YYYY` format, such as `December 10, 2026`), **Scheduled Start** time, and optional **Period / Label** (for example, `Period 2`).
+3. Confirm the **Late Grace Period** (default `5` minutes) and **Time Limit** (default `10` minutes), then tap **Open Class Session**.
 
 CheckR opens the **Scanner** tab in **Attendance** mode. Hold a **Student**'s QR card about 20 cm (8 inches) from the camera. Scans within the **Late Grace Period** record `Present`; scans after it record `Late`.
 
-Above the bottom buttons, you can switch between **Auto**, **Force Present**, and **Force Late** if you want every scan in line to receive a specific **Attendance Status**. Tap **Undo** on the confirmation banner within 5 seconds to reverse an accidental scan, tap **Flip** to switch cameras, or tap **Audio** / **Muted** to toggle scan tones. If a **Student** does not have their card, tap **Manual Lookup** (or tap **Manual** on the **Roster** tab) to search by name, **Scan Code**, or ID and tap `Present`, `Late`, `Absent`, or `Excused` with an optional note.
+Above the bottom action row, switch between **Auto**, **Force Present**, and **Force Late** if you want every scan in line to receive a specific **Attendance Status**. Tap **Undo** on the confirmation banner within 5 seconds to reverse an accidental scan, tap **Flip** to switch cameras, or tap **Audio** / **Muted** to toggle scan tones. If a **Student** forgot their card, tap **Manual Lookup** to search by name or **Scan Code** and mark `Present`, `Late`, `Absent`, or `Excused` with an optional note.
 
-On the **Roster** tab, you can filter **Students** by `All`, `Unmarked`, `Present`, `Late`, `Absent`, or `Excused`, and tap any row to change their **Attendance Status** or add a note.
+On the **Roster** tab, filter **Students** by `All`, `Unmarked`, `Present`, `Late`, `Absent`, or `Excused`, search by name or **Scan Code**, or switch **Class Sessions** for that **Section**. Tap any **Student** row to expand the quick-edit tray, change their **Attendance Status**, or add or edit an attendance note.
 
 When the **Class Session** ends, open the **Roster** tab and tap **Close Session**. CheckR marks any active **Student** who is still **Unmarked** as `Absent` using the close time. You can still edit **Attendance Records** and **Hall Passes** on the **Roster** or **Passes** tab after a **Class Session** is closed.
 
@@ -78,31 +87,29 @@ When the **Class Session** ends, open the **Roster** tab and tap **Close Session
 You can log **Hall Passes** during any Open **Class Session** without leaving the **Scanner** tab.
 
 1. On the **Scanner** tab, switch the mode toggle from **Attendance** to **Hall Pass**.
-2. Scan a **Student**'s QR card (or tap **Issue Hall Pass** on the **Passes** tab or inside **Manual Lookup**) to start a pass. Pick a **Pass Reason** (`Restroom`, `Clinic`, `Errand`, `Office/Guidance`, or `Other`) and add an optional note.
-3. When the **Student** comes back, scan their card again or tap **Mark Returned** on the **Passes** tab. Their **Hall Pass Status** changes from `Active` to `Returned` with the exact return time and duration.
+2. Scan a **Student**'s QR card (or tap **Issue Hall Pass** on the **Passes** tab or open **Manual Lookup**) and choose a **Pass Reason** (`Restroom`, `Clinic`, `Errand`, `Office/Guidance`, or `Other`) with an optional note.
+3. When the **Student** returns, scan their card again or tap **Mark Returned** on the **Passes** tab. Their **Hall Pass Status** changes from `Active` to `Returned` with the exact return time and duration.
 
-While issuing a **Hall Pass**, CheckR warns you if other **Students** are already out for `Restroom`. If the **Student** is still **Unmarked** or marked `Absent`, starting a **Hall Pass** also sets their **Attendance Status** to `Present` or `Late` based on the current time.
+CheckR warns you while issuing a **Hall Pass** if other **Students** are already out for `Restroom`. If the **Student** is still `Unmarked` or marked `Absent`, starting a **Hall Pass** also sets their **Attendance Status** to `Present` or `Late` based on the current time.
 
-If you scan the same card within 30 seconds of starting a pass, CheckR treats it as a possible double-scan and asks **Mark Returned?** or **Keep Active** before closing the pass.
+If you scan the same card within 30 seconds of starting a pass, CheckR treats it as a possible double-scan and asks **Mark Returned** or **Keep Active** before closing the pass.
 
-The **Passes** tab shows live timers for every `Active` **Hall Pass** and a **Log** view for completed passes. When an `Active` pass exceeds the **Overdue** threshold, its card turns red and the **Passes** tab shows an **Overdue** alert badge. If any **Hall Pass** is still `Active` when you tap **Close Session**, CheckR asks you to choose **Mark Returned Now** or **Leave Unreturned** for each one before closing.
+The **Passes** tab shows live timers under **Active** and completed passes under **Log**. When an `Active` pass goes past the **Class Session**'s **Time Limit**, its card turns red with an **Over Time** badge, the **Passes** tab badge turns red, and an app-wide **Over Time Hall Pass** alert banner appears at the top of the screen with a **View Passes** button (plus a warning chime when **Scan Audio Tone** is unmuted). If any **Hall Pass** is still `Active` when you tap **Close Session**, CheckR asks you to choose **Mark Returned Now** or **Leave Unreturned** for each one before closing.
 
 ### 6. Review Analytics and export CSV reports
 
-Tap **Analytics** in the top-right corner (or open **More** and tap **Analytics & CSV Exports**) to view trends and download spreadsheets.
+Tap the **Analytics** button in the top-right corner of the header to review trends and download spreadsheets.
 
-Switch between **This Week** (Monday to Friday), **This Month**, and **All Time**, and use the arrow buttons to step through earlier weeks or months. The screen shows Attendance Rate, Late Rate, Passes / Session, Avg Pass Time, **Attendance Status** counts, **Pass Reason** shares, **Class Session** history, and per-**Student** summaries. Tap any **Student** row to inspect their records across each **Class Session**.
+Switch between **This Week** (Monday to Friday), **This Month**, and **All Time**, and use the arrow buttons to step through earlier weeks or months. If you have multiple **Sections**, use the **Section** switcher at the top. The screen shows `Attendance Rate`, `Late Rate`, `Passes / Session`, `Avg Pass Time`, **Attendance Breakdown**, **Hall Passes & Pass Reasons**, **Class Session History**, and **Student Summaries**. Tap any **Student** row to inspect their records across each **Class Session** or open **Roster**.
 
-Under **CSV Reports**, choose an **Export scope** (the current window or a single **Class Session**) and download any of four Excel-ready reports:
+Under **CSV Reports**, choose an **Export scope** (the current window or a single **Class Session**) and download any of four Excel-ready CSV reports using `YYYY-MM-DD` dates and 24-hour `HH:mm:ss` timestamps:
 
 | Report | What it includes |
 | --- | --- |
 | **Attendance Grid** | `Present`, `Late`, `Absent`, and `Excused` matrix per **Student** and **Class Session** |
-| **Attendance Log** | One row per **Attendance Record** with 24-hour timestamps and notes |
+| **Attendance Log** | One row per **Attendance Record** with `YYYY-MM-DD` dates, 24-hour timestamps, and notes |
 | **Hall Pass Log** | Every **Hall Pass** with **Pass Reason**, time out, time back, duration, and **Hall Pass Status** |
 | **Session Summary** | Per-**Class Session** attendance counts and timing totals |
-
-Turn on **Anonymize export** before downloading if you need to share data without names or Student IDs. CheckR uses **Scan Codes** instead of personal names, omits Student ID / LRN values, and adds `_anon` to the filename.
 
 ## Developer Quick Setup
 
