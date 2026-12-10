@@ -4,7 +4,7 @@ CheckR is a single-teacher, local-only iPhone Home Screen PWA with no Mac hardwa
 
 ## Considered Options
 
-- **Preact or Vanilla TypeScript**: Dropped because React's ~45 KB gzipped footprint is negligible beside the locally precached ~1 MiB QR WASM binary, and React keeps mobile sheets, live **Overdue** **Hall Pass** timers, and printable views simpler.
+- **Preact or Vanilla TypeScript**: Dropped because React's ~45 KB gzipped footprint is negligible beside the locally precached ~1 MiB QR WASM binary, and React keeps mobile sheets, live **Over Time** **Hall Pass** timers, and printable views simpler.
 - **`nimiq/qr-scanner` (pure JS)**: Dropped because it has been frozen since November 2022, whereas `zxing-wasm/reader` (ZXing-C++ Wasm) handles poor classroom lighting and glare faster and more reliably.
 - **`idb` (thin IndexedDB wrapper)**: Dropped in favor of `Dexie.js` to avoid manual schema migration, cursor queries, and transaction boilerplate across six stores (`sections`, `students`, `classSessions`, `attendanceRecords`, `hallPasses`, `settings`).
 - **GitHub Pages (via GitHub Actions)**: Dropped because it forces `/CheckR/` subpath handling across Vite, the PWA manifest, and WASM paths, lacks automatic HTTPS PR preview URLs for testing on a real iPhone without a Mac, and prevents setting `Cache-Control: no-cache` on `/sw.js`.
