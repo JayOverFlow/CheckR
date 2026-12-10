@@ -30,6 +30,7 @@ import type {
 import { getErrorMessage } from '../utils/errors.ts';
 import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import {
+  formatDateDisplay,
   formatDateIso,
   formatTime12h,
   formatTime24h,
@@ -557,8 +558,8 @@ export function SectionsView({
                 <div className="min-w-0">
                   <p className="font-display truncate text-base font-bold text-[var(--ink)]">
                     {openSession.label
-                      ? `${openSession.label} — ${openSession.date}`
-                      : openSession.date}
+                      ? `${openSession.label} — ${formatDateDisplay(openSession.date)}`
+                      : formatDateDisplay(openSession.date)}
                   </p>
                   <p className="tabular mt-0.5 text-xs text-[var(--ink-muted)]">
                     Start{' '}
@@ -689,7 +690,7 @@ export function SectionsView({
                       {meta?.hasOpenSession
                         ? ' · Class Session Open'
                         : meta?.lastSessionDate
-                          ? ` · Last Class Session ${meta.lastSessionDate}`
+                          ? ` · Last Class Session ${formatDateDisplay(meta.lastSessionDate)}`
                           : ''}
                     </p>
                   </div>
@@ -850,7 +851,7 @@ export function SectionsView({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="tabular text-sm font-semibold text-[var(--ink)]">
-                          {session.date} · {start12h}
+                          {formatDateDisplay(session.date)} · {start12h}
                         </span>
                         <span
                           className={
@@ -1596,7 +1597,7 @@ export function SectionsView({
                     {activeSection?.name}
                   </span>
                 </div>
-                <label className="flex items-center justify-between gap-3 px-3.5 py-1.5">
+                <label className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
                   <span className="shrink-0 text-sm font-medium text-[var(--ink)]">
                     Date
                   </span>
@@ -1605,10 +1606,10 @@ export function SectionsView({
                     required
                     value={sessionDate}
                     onChange={(e) => setSessionDate(e.target.value)}
-                    className="tabular min-w-0 rounded-lg bg-[var(--surface-low)] px-2.5 text-right text-sm font-medium text-[var(--ink)] border border-[var(--border)]"
+                    className="ios-input tabular w-auto min-w-0 max-w-full text-right text-sm font-medium"
                   />
                 </label>
-                <label className="flex items-center justify-between gap-3 px-3.5 py-1.5">
+                <label className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
                   <span className="shrink-0 text-sm font-medium text-[var(--ink)]">
                     Scheduled Start
                   </span>
@@ -1617,10 +1618,10 @@ export function SectionsView({
                     required
                     value={sessionStartTime}
                     onChange={(e) => setSessionStartTime(e.target.value)}
-                    className="tabular min-w-0 rounded-lg bg-[var(--surface-low)] px-2.5 text-right text-sm font-medium text-[var(--ink)] border border-[var(--border)]"
+                    className="ios-input tabular w-auto min-w-0 max-w-full text-right text-sm font-medium"
                   />
                 </label>
-                <label className="flex items-center justify-between gap-3 px-3.5 py-1.5">
+                <label className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
                   <span className="shrink-0 text-sm font-medium text-[var(--ink)]">
                     Period / Label
                   </span>
@@ -1629,7 +1630,7 @@ export function SectionsView({
                     value={sessionLabel}
                     onChange={(e) => setSessionLabel(e.target.value)}
                     placeholder="e.g., Period 2"
-                    className="min-w-0 w-40 max-w-full rounded-lg bg-[var(--surface-low)] px-2.5 text-right text-sm text-[var(--ink)] border border-[var(--border)]"
+                    className="ios-input w-40 min-w-0 max-w-full text-right text-sm"
                   />
                 </label>
               </div>
