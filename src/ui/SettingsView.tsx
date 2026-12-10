@@ -79,8 +79,8 @@ export function SettingsView({
   const [graceInput, setGraceInput] = useState(
     String(DEFAULT_APP_SETTINGS.defaultLateGracePeriodMinutes),
   );
-  const [overdueInput, setOverdueInput] = useState(
-    String(DEFAULT_APP_SETTINGS.defaultOverdueThresholdMinutes),
+  const [timeLimitInput, setTimeLimitInput] = useState(
+    String(DEFAULT_APP_SETTINGS.defaultPassTimeLimitMinutes),
   );
   const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(
     null,
@@ -115,10 +115,10 @@ export function SettingsView({
 
   useEffect(() => {
     setGraceInput(String(settings.defaultLateGracePeriodMinutes));
-    setOverdueInput(String(settings.defaultOverdueThresholdMinutes));
+    setTimeLimitInput(String(settings.defaultPassTimeLimitMinutes));
   }, [
     settings.defaultLateGracePeriodMinutes,
-    settings.defaultOverdueThresholdMinutes,
+    settings.defaultPassTimeLimitMinutes,
   ]);
 
   useEffect(() => {
@@ -163,16 +163,16 @@ export function SettingsView({
     setStatusNotice(null);
     feedback.clear('save-defaults');
     const grace = Number(graceInput);
-    const overdue = Number(overdueInput);
+    const timeLimit = Number(timeLimitInput);
     if (
       !Number.isFinite(grace) ||
       grace < 0 ||
-      !Number.isFinite(overdue) ||
-      overdue < 0
+      !Number.isFinite(timeLimit) ||
+      timeLimit < 0
     ) {
       setStatusNotice({
         tone: 'error',
-        text: 'Late Grace Period and Overdue threshold must be 0 or more minutes.',
+        text: 'Late Grace Period and Time Limit must be 0 or more minutes.',
       });
       return;
     }
@@ -180,7 +180,7 @@ export function SettingsView({
     try {
       await service.updateSettings({
         defaultLateGracePeriodMinutes: grace,
-        defaultOverdueThresholdMinutes: overdue,
+        defaultPassTimeLimitMinutes: timeLimit,
       });
       setStatusNotice({ tone: 'success', text: 'Default thresholds saved.' });
       feedback.trigger('save-defaults');
@@ -218,20 +218,6 @@ export function SettingsView({
       setStatusNotice({
         tone: 'error',
         text: getErrorMessage(error, 'Could not update preferred camera.'),
-      });
-    }
-  }
-
-  async function handleToggleAnonymize() {
-    setStatusNotice(null);
-    try {
-      await service.updateSettings({
-        anonymizeExportDefault: !settings.anonymizeExportDefault,
-      });
-    } catch (error) {
-      setStatusNotice({
-        tone: 'error',
-        text: getErrorMessage(error, 'Could not update export preference.'),
       });
     }
   }
@@ -447,10 +433,10 @@ export function SettingsView({
             <label className="flex items-center justify-between gap-3 px-3.5 py-2">
               <div className="min-w-0">
                 <span className="block text-[15px] font-medium text-[var(--ink)]">
-                  Overdue Threshold
+                  Time Limit
                 </span>
                 <span className="block text-xs text-[var(--ink-muted)]">
-                  Flag Active Hall Pass as Overdue
+                  Flag Active Hall Pass as Over Time
                 </span>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
@@ -460,8 +446,8 @@ export function SettingsView({
                   max={120}
                   step={1}
                   required
-                  value={overdueInput}
-                  onChange={(e) => setOverdueInput(e.target.value)}
+                  value={timeLimitInput}
+                  onChange={(e) => setTimeLimitInput(e.target.value)}
                   className="tabular w-16 rounded-lg border border-[var(--border)] bg-[var(--surface-low)] px-2 text-right text-sm font-semibold text-[var(--ink)]"
                 />
                 <span className="text-xs font-medium text-[var(--ink-muted)]">
@@ -548,33 +534,6 @@ export function SettingsView({
             <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-[var(--ink-muted)]">
               {settings.preferredCamera === 'environment' ? 'Rear' : 'Front'}
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={settings.anonymizeExportDefault}
-            onClick={handleToggleAnonymize}
-            className="flex w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left"
-          >
-            <div className="min-w-0">
-              <p className="text-[15px] font-medium text-[var(--ink)]">
-                Anonymize export by default
-              </p>
-              <p className="text-xs text-[var(--ink-muted)]">
-                Use Scan Codes and omit Student ID / LRN in CSV exports
-              </p>
-            </div>
-            <span
-              aria-hidden="true"
-              className={
-                settings.anonymizeExportDefault
-                  ? 'inline-flex h-7 w-12 shrink-0 items-center justify-end rounded-full bg-[var(--primary)] p-0.5 transition-colors'
-                  : 'inline-flex h-7 w-12 shrink-0 items-center justify-start rounded-full bg-[var(--border-strong)] p-0.5 transition-colors'
-              }
-            >
-              <span className="h-6 w-6 rounded-full bg-white shadow-xs" />
             </span>
           </button>
         </div>

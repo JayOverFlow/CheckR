@@ -134,26 +134,26 @@ export function ActivePassesView({
     [roster],
   );
 
-  const overdueThresholdMinutes = activeSession?.overdueThresholdMinutes ?? 10;
+  const passTimeLimitMinutes = activeSession?.passTimeLimitMinutes ?? 10;
 
   const liveActivePasses = useMemo(() => {
     return activePasses.map((entry) => {
       const timing = evaluateHallPassTiming(
         entry.hallPass,
-        overdueThresholdMinutes,
+        passTimeLimitMinutes,
         nowTick,
       );
       return {
         ...entry,
         elapsedMs: timing.elapsedMs,
         elapsedSeconds: timing.elapsedSeconds,
-        isOverdue: timing.isOverdue,
+        isOverTime: timing.isOverTime,
       };
     });
-  }, [activePasses, nowTick, overdueThresholdMinutes]);
+  }, [activePasses, nowTick, passTimeLimitMinutes]);
 
-  const overdueCount = useMemo(
-    () => liveActivePasses.filter((p) => p.isOverdue).length,
+  const overTimeCount = useMemo(
+    () => liveActivePasses.filter((p) => p.isOverTime).length,
     [liveActivePasses],
   );
 
@@ -283,8 +283,8 @@ export function ActivePassesView({
             </div>
             <p className="tabular mt-0.5 text-xs text-[var(--ink-muted)]">
               {activeSession.label ? `${activeSession.label} · ` : ''}
-              {formatDateDisplay(activeSession.date)} · Overdue &gt;{' '}
-              {activeSession.overdueThresholdMinutes}m
+              {formatDateDisplay(activeSession.date)} · Time Limit &gt;{' '}
+              {activeSession.passTimeLimitMinutes}m
             </p>
           </div>
 
@@ -384,16 +384,16 @@ export function ActivePassesView({
           </div>
         )}
 
-        {/* Overdue Alert Strip */}
-        {overdueCount > 0 && (
+        {/* Over Time Alert Strip */}
+        {overTimeCount > 0 && (
           <div
             role="status"
             className="ios-reveal flex items-center justify-between gap-2 rounded-[10px] border border-[var(--alert)]/40 bg-[var(--alert-soft)] px-3.5 py-2 text-xs font-semibold text-[var(--alert)]"
           >
             <span className="tabular">
-              {overdueCount} Overdue Hall{' '}
-              {overdueCount === 1 ? 'Pass' : 'Passes'} (&gt;{' '}
-              {activeSession.overdueThresholdMinutes}m)
+              {overTimeCount} Over Time Hall{' '}
+              {overTimeCount === 1 ? 'Pass' : 'Passes'} (&gt;{' '}
+              {activeSession.passTimeLimitMinutes}m)
             </span>
             {segment !== 'active' && (
               <button
@@ -448,13 +448,13 @@ export function ActivePassesView({
           ) : (
             <ul className="space-y-2.5">
               {liveActivePasses.map((entry) => {
-                const { hallPass, student, elapsedSeconds, isOverdue } = entry;
+                const { hallPass, student, elapsedSeconds, isOverTime } = entry;
                 const isReturning = returningId === hallPass.id;
                 return (
                   <li
                     key={hallPass.id}
                     className={`rounded-[10px] p-3.5 space-y-3 bg-[var(--surface)] ${
-                      isOverdue
+                      isOverTime
                         ? 'border-2 border-[var(--alert)]'
                         : 'border border-[var(--border)]'
                     }`}
@@ -465,9 +465,9 @@ export function ActivePassesView({
                           <p className="truncate text-[15px] font-semibold text-[var(--ink)]">
                             {student.lastName}, {student.firstName}
                           </p>
-                          {isOverdue && (
+                          {isOverTime && (
                             <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-white">
-                              Overdue
+                              Over Time
                             </span>
                           )}
                         </div>
@@ -485,7 +485,7 @@ export function ActivePassesView({
                       <div className="shrink-0 text-right">
                         <p
                           className={`scan-code text-base font-bold leading-tight ${
-                            isOverdue
+                            isOverTime
                               ? 'text-[var(--alert)]'
                               : 'text-[var(--ink)]'
                           }`}
@@ -540,7 +540,7 @@ export function ActivePassesView({
           ) : (
             <ul className="ios-list">
               {completedPasses.map((entry) => {
-                const { hallPass, student, elapsedSeconds, isOverdue } = entry;
+                const { hallPass, student, elapsedSeconds, isOverTime } = entry;
                 return (
                   <li
                     key={hallPass.id}
@@ -560,9 +560,9 @@ export function ActivePassesView({
                         >
                           {hallPass.status}
                         </span>
-                        {isOverdue && (
+                        {isOverTime && (
                           <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-white">
-                            Overdue
+                            Over Time
                           </span>
                         )}
                       </div>

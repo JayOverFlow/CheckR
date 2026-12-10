@@ -49,8 +49,8 @@ describe('CheckR Class Session & Manual Attendance Service', () => {
     expect(s1.lateGracePeriodMinutes).toBe(
       DEFAULT_APP_SETTINGS.defaultLateGracePeriodMinutes,
     );
-    expect(s1.overdueThresholdMinutes).toBe(
-      DEFAULT_APP_SETTINGS.defaultOverdueThresholdMinutes,
+    expect(s1.passTimeLimitMinutes).toBe(
+      DEFAULT_APP_SETTINGS.defaultPassTimeLimitMinutes,
     );
     expect(s1.status).toBe('Open');
     expect(s1.openedAt).toBe(openedInstant.toISOString());
@@ -60,7 +60,7 @@ describe('CheckR Class Session & Manual Attendance Service', () => {
     await db.settings.put({
       ...DEFAULT_APP_SETTINGS,
       defaultLateGracePeriodMinutes: 8,
-      defaultOverdueThresholdMinutes: 15,
+      defaultPassTimeLimitMinutes: 15,
     });
 
     const laterInstant = new Date(2026, 8, 2, 13, 1, 0);
@@ -74,7 +74,7 @@ describe('CheckR Class Session & Manual Attendance Service', () => {
     });
 
     expect(s2.lateGracePeriodMinutes).toBe(8);
-    expect(s2.overdueThresholdMinutes).toBe(15);
+    expect(s2.passTimeLimitMinutes).toBe(15);
     expect(s2.label).toBeUndefined();
     expect(s2.openedAt).toBe(laterInstant.toISOString());
 
@@ -84,10 +84,10 @@ describe('CheckR Class Session & Manual Attendance Service', () => {
       date: '2026-09-03',
       scheduledStartTime: '09:00',
       lateGracePeriodMinutes: 2,
-      overdueThresholdMinutes: 12,
+      passTimeLimitMinutes: 12,
     });
     expect(s3.lateGracePeriodMinutes).toBe(2);
-    expect(s3.overdueThresholdMinutes).toBe(12);
+    expect(s3.passTimeLimitMinutes).toBe(12);
 
     const fetched = await service.getClassSession(s1.id);
     expect(fetched).toEqual(s1);

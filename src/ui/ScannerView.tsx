@@ -152,15 +152,15 @@ export function ScannerView({
   );
 
   const activePassCount = activePasses.length;
-  const overdueThresholdMinutes = classSession?.overdueThresholdMinutes ?? 10;
-  const overdueCount = useMemo(
+  const passTimeLimitMinutes = classSession?.passTimeLimitMinutes ?? 10;
+  const overTimeCount = useMemo(
     () =>
       activePasses.filter(
         (p) =>
-          evaluateHallPassTiming(p.hallPass, overdueThresholdMinutes, nowTick)
-            .isOverdue,
+          evaluateHallPassTiming(p.hallPass, passTimeLimitMinutes, nowTick)
+            .isOverTime,
       ).length,
-    [activePasses, nowTick, overdueThresholdMinutes],
+    [activePasses, nowTick, passTimeLimitMinutes],
   );
 
   const tallies = useMemo(() => {
@@ -178,7 +178,7 @@ export function ScannerView({
     return classifyArrivalStatus(classSession, new Date(nowTick));
   }, [classSession, nowTick]);
 
-  // Refresh every 1s while Active Hall Passes exist (live Overdue check), otherwise 15s for Late grace cutoff.
+  // Refresh every 1s while Active Hall Passes exist (live Over Time check), otherwise 15s for Late grace cutoff.
   useEffect(() => {
     const intervalMs = activePassCount > 0 ? 1_000 : 15_000;
     const id = window.setInterval(() => setNowTick(Date.now()), intervalMs);
@@ -611,13 +611,13 @@ export function ScannerView({
             onClick={onOpenPasses}
             className="hud-pill shrink-0"
             aria-label={`Active Hall Passes: ${activePassCount}${
-              overdueCount > 0 ? `, ${overdueCount} Overdue` : ''
+              overTimeCount > 0 ? `, ${overTimeCount} Over Time` : ''
             }`}
           >
             <span
               aria-hidden="true"
               className={`inline-block h-2 w-2 rounded-full ${
-                overdueCount > 0
+                overTimeCount > 0
                   ? 'bg-red-400'
                   : activePassCount > 0
                     ? 'bg-amber-400'
@@ -626,7 +626,7 @@ export function ScannerView({
             />
             <span className="tabular">
               {activePassCount} Active
-              {overdueCount > 0 ? ` · ${overdueCount} Overdue` : ''}
+              {overTimeCount > 0 ? ` · ${overTimeCount} Over Time` : ''}
             </span>
           </button>
         </div>
@@ -890,13 +890,13 @@ export function ScannerView({
             </span>
             <span
               className={`tabular shrink-0 rounded-full px-2 py-0.5 font-bold ${
-                overdueCount > 0
+                overTimeCount > 0
                   ? 'bg-[var(--alert-soft)] text-[var(--alert)]'
                   : 'bg-[var(--hallpass-soft)] text-[var(--hallpass-ink)]'
               }`}
             >
-              {overdueCount > 0
-                ? `${overdueCount} Overdue`
+              {overTimeCount > 0
+                ? `${overTimeCount} Over Time`
                 : `${activePassCount} Active`}
             </span>
           </button>

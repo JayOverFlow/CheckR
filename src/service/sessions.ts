@@ -30,7 +30,7 @@ export interface HallPassView {
   student: Student;
   elapsedMs: number;
   elapsedSeconds: number;
-  isOverdue: boolean;
+  isOverTime: boolean;
 }
 
 export interface UpdateHallPassInput {
@@ -63,7 +63,7 @@ export interface OpenClassSessionInput {
   scheduledStartTime: string;
   label?: string;
   lateGracePeriodMinutes?: number;
-  overdueThresholdMinutes?: number;
+  passTimeLimitMinutes?: number;
   now?: Date | string;
 }
 
@@ -103,7 +103,7 @@ function toHallPassView(
 ): HallPassView {
   const timing = evaluateHallPassTiming(
     hallPass,
-    session.overdueThresholdMinutes,
+    session.passTimeLimitMinutes,
     nowMs,
   );
 
@@ -112,7 +112,7 @@ function toHallPassView(
     student,
     elapsedMs: timing.elapsedMs,
     elapsedSeconds: timing.elapsedSeconds,
-    isOverdue: timing.isOverdue,
+    isOverTime: timing.isOverTime,
   };
 }
 
@@ -164,9 +164,9 @@ export function createSessionsService(db: CheckRDatabase) {
             input.lateGracePeriodMinutes ?? settings.defaultLateGracePeriodMinutes,
             'Late Grace Period',
           );
-          const overdueThresholdMinutes = validateNonNegativeMinutes(
-            input.overdueThresholdMinutes ?? settings.defaultOverdueThresholdMinutes,
-            'Overdue threshold',
+          const passTimeLimitMinutes = validateNonNegativeMinutes(
+            input.passTimeLimitMinutes ?? settings.defaultPassTimeLimitMinutes,
+            'Time limit',
           );
 
           const session: ClassSession = {
@@ -176,7 +176,7 @@ export function createSessionsService(db: CheckRDatabase) {
             scheduledStartTime,
             ...(label !== undefined ? { label } : {}),
             lateGracePeriodMinutes,
-            overdueThresholdMinutes,
+            passTimeLimitMinutes,
             status: 'Open',
             openedAt,
           };

@@ -52,7 +52,7 @@ describe('CheckR Hall Pass Service', () => {
       date: '2026-09-01',
       scheduledStartTime: '08:00',
       lateGracePeriodMinutes: 5,
-      overdueThresholdMinutes: 10,
+      passTimeLimitMinutes: 10,
     });
 
     // Mark Ben Absent and Cara Present before Hall Pass scans
@@ -480,7 +480,7 @@ describe('CheckR Hall Pass Service', () => {
     expect(activeAfterUndo[0].hallPass.returnEntryMethod).toBeUndefined();
   });
 
-  it('evaluates derived Overdue threshold (> overdueThresholdMinutes) for both Active and Returned Hall Passes', async () => {
+  it('evaluates derived Over Time limit (> passTimeLimitMinutes) for both Active and Returned Hall Passes', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const { service } = makeTestService();
     const section = await service.createSection('Grade 10 - Rizal');
@@ -500,7 +500,7 @@ describe('CheckR Hall Pass Service', () => {
       sectionId: section.id,
       date: '2026-09-01',
       scheduledStartTime: '08:00',
-      overdueThresholdMinutes: 10,
+      passTimeLimitMinutes: 10,
     });
 
     const outAt = new Date(2026, 8, 1, 8, 5, 0);
@@ -519,7 +519,7 @@ describe('CheckR Hall Pass Service', () => {
       entryMethod: 'qr',
     });
 
-    // At exactly 10m 00s (08:15:00.000) -> NOT Overdue
+    // At exactly 10m 00s (08:15:00.000) -> NOT Over Time
     const exactBoundary = new Date(2026, 8, 1, 8, 15, 0, 0);
     const atBoundary = await service.listActiveHallPasses(
       session.id,
@@ -527,17 +527,17 @@ describe('CheckR Hall Pass Service', () => {
     );
     expect(atBoundary).toHaveLength(2);
     expect(atBoundary[0].elapsedSeconds).toBe(600);
-    expect(atBoundary[0].isOverdue).toBe(false);
+    expect(atBoundary[0].isOverTime).toBe(false);
 
-    // At 10m 00.001s -> Overdue!
+    // At 10m 00.001s -> Over Time!
     const pastBoundary = new Date(2026, 8, 1, 8, 15, 0, 1);
     const pastList = await service.listActiveHallPasses(
       session.id,
       pastBoundary,
     );
-    expect(pastList[0].isOverdue).toBe(true);
+    expect(pastList[0].isOverTime).toBe(true);
 
-    // Ben returns within threshold (8m); Ana returns past threshold (11m) -> Returned preserves derived isOverdue
+    // Ben returns within limit (8m); Ana returns past limit (11m) -> Returned preserves derived isOverTime
     await service.markHallPassReturned({
       hallPassId: ben.id ? pastList.find((p) => p.student.id === ben.id)!.hallPass.id : '',
       now: new Date(2026, 8, 1, 8, 13, 0),
@@ -551,9 +551,9 @@ describe('CheckR Hall Pass Service', () => {
     const anaView = all.find((p) => p.student.id === ana.id)!;
     const benView = all.find((p) => p.student.id === ben.id)!;
     expect(anaView.elapsedSeconds).toBe(660);
-    expect(anaView.isOverdue).toBe(true);
+    expect(anaView.isOverTime).toBe(true);
     expect(benView.elapsedSeconds).toBe(480);
-    expect(benView.isOverdue).toBe(false);
+    expect(benView.isOverTime).toBe(false);
   });
 
   it('resolves open Hall Passes on Class Session close per pass (returnNow vs unreturned without fabricating timestamps)', async () => {
@@ -643,7 +643,7 @@ describe('CheckR Hall Pass Service', () => {
       sectionId: section.id,
       date: '2026-09-01',
       scheduledStartTime: '08:00',
-      overdueThresholdMinutes: 10,
+      passTimeLimitMinutes: 10,
     });
 
     const p1 = await service.confirmHallPassDeparture({
@@ -699,6 +699,6 @@ describe('CheckR Hall Pass Service', () => {
     const remaining = await service.listSessionHallPasses(session.id);
     expect(remaining.map((p) => p.hallPass.id)).toEqual([p1.hallPass.id]);
     expect(remaining[0].elapsedSeconds).toBe(720); // 12 min
-    expect(remaining[0].isOverdue).toBe(true);
+    expect(remaining[0].isOverTime).toBe(true);
   });
 });

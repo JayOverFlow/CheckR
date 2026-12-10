@@ -158,7 +158,7 @@ export function SessionRosterView({
     return () => window.clearInterval(id);
   }, [hasActivePass]);
 
-  const overdueThresholdMinutes = activeSession?.overdueThresholdMinutes ?? 10;
+  const passTimeLimitMinutes = activeSession?.passTimeLimitMinutes ?? 10;
 
   const activePassByStudentId = useMemo(() => {
     const map = new Map<string, HallPassView>();
@@ -166,19 +166,19 @@ export function SessionRosterView({
       if (entry.hallPass.status === 'Active') {
         const timing = evaluateHallPassTiming(
           entry.hallPass,
-          overdueThresholdMinutes,
+          passTimeLimitMinutes,
           nowTick,
         );
         map.set(entry.student.id, {
           ...entry,
           elapsedMs: timing.elapsedMs,
           elapsedSeconds: timing.elapsedSeconds,
-          isOverdue: timing.isOverdue,
+          isOverTime: timing.isOverTime,
         });
       }
     }
     return map;
-  }, [sessionPasses, overdueThresholdMinutes, nowTick]);
+  }, [sessionPasses, passTimeLimitMinutes, nowTick]);
 
   const tallies = useMemo(() => {
     const counts = {
@@ -532,10 +532,10 @@ export function SessionRosterView({
               />
               <input
                 type="search"
-                aria-label="Search Student, Scan Code, or LRN"
+                aria-label="Search Student or Scan Code"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search Student, Scan Code, or LRN"
+                placeholder="Search Student or Scan Code"
                 className="ios-input bg-[var(--surface)] pl-9 pr-9 text-sm"
               />
               {searchQuery && (
@@ -645,11 +645,6 @@ export function SessionRosterView({
                         <span className="scan-code text-[var(--ink-muted)]">
                           {student.scanCode}
                         </span>
-                        {student.studentId && (
-                          <span className="tabular">
-                            LRN {student.studentId}
-                          </span>
-                        )}
                         {attendanceRecord && (
                           <span className="tabular">
                             {formatTime12h(attendanceRecord.recordedAt, true)}
@@ -666,7 +661,7 @@ export function SessionRosterView({
                           {activePass && (
                             <span
                               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                                activePass.isOverdue
+                                activePass.isOverTime
                                   ? 'bg-[var(--alert-soft)] text-[var(--alert)]'
                                   : 'bg-[var(--hallpass-soft)] text-[var(--hallpass-ink)]'
                               }`}
@@ -676,7 +671,7 @@ export function SessionRosterView({
                                 aria-hidden="true"
                               />
                               On {activePass.hallPass.reason} Hall Pass
-                              {activePass.isOverdue ? ' · Overdue' : ''}
+                              {activePass.isOverTime ? ' · Over Time' : ''}
                             </span>
                           )}
                           {attendanceRecord?.note && (
@@ -822,7 +817,7 @@ export function SessionRosterView({
           </div>
           <ul className="ios-list">
             {sessionPasses.map((entry) => {
-              const { hallPass, student, elapsedSeconds, isOverdue } = entry;
+              const { hallPass, student, elapsedSeconds, isOverTime } = entry;
               return (
                 <li
                   key={hallPass.id}
@@ -844,9 +839,9 @@ export function SessionRosterView({
                       >
                         {hallPass.status}
                       </span>
-                      {isOverdue && (
+                      {isOverTime && (
                         <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-white">
-                          Overdue
+                          Over Time
                         </span>
                       )}
                     </div>

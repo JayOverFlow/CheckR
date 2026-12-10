@@ -286,16 +286,16 @@ describe('CheckR Analytics & CSV Service', () => {
     });
     await service.setStudentActive(inactiveWithoutRecords.id, false);
 
-    // Week 1 session (Mon 2026-09-07, overdueThreshold = 10 min)
+    // Week 1 session (Mon 2026-09-07, passTimeLimit = 10 min)
     const session = await service.openClassSession({
       sectionId: section.id,
       date: '2026-09-07',
       scheduledStartTime: '08:00',
-      overdueThresholdMinutes: 10,
+      passTimeLimitMinutes: 10,
       now: new Date(2026, 8, 7, 7, 55, 0),
     });
 
-    // Pass 1: Ana Restroom, 4 min (Returned, not overdue)
+    // Pass 1: Ana Restroom, 4 min (Returned, not Over Time)
     await service.confirmHallPassDeparture({
       classSessionId: session.id,
       studentId: activeStudent.id,
@@ -310,7 +310,7 @@ describe('CheckR Analytics & CSV Service', () => {
       now: new Date(2026, 8, 7, 8, 9, 0),
     });
 
-    // Pass 2: Ben Clinic, 14 min (Returned, overdue > 10m)
+    // Pass 2: Ben Clinic, 14 min (Returned, Over Time > 10m)
     const benPass = await service.confirmHallPassDeparture({
       classSessionId: session.id,
       studentId: inactiveWithRecords.id,
@@ -324,7 +324,7 @@ describe('CheckR Analytics & CSV Service', () => {
       entryMethod: 'manual',
     });
 
-    // Pass 3: Ana Errand, still Active -> check at 08:40 (15m elapsed -> overdue)
+    // Pass 3: Ana Errand, still Active -> check at 08:40 (15m elapsed -> Over Time)
     await service.confirmHallPassDeparture({
       classSessionId: session.id,
       studentId: activeStudent.id,
@@ -348,7 +348,7 @@ describe('CheckR Analytics & CSV Service', () => {
       returnedCount: 2,
       activeCount: 1,
       unreturnedCount: 0,
-      overdueCount: 2,
+      overTimeCount: 2,
       averageDurationMinutes: 9,
       reasonBreakdown: {
         Restroom: 1,
@@ -375,7 +375,7 @@ describe('CheckR Analytics & CSV Service', () => {
       period: { kind: 'week', referenceDate: '2026-09-07' },
     });
     expect(closedAnalytics.hallPasses.unreturnedCount).toBe(1);
-    expect(closedAnalytics.hallPasses.overdueCount).toBe(1);
+    expect(closedAnalytics.hallPasses.overTimeCount).toBe(1);
     expect(closedAnalytics.hallPasses.averageDurationMinutes).toBe(9);
 
     // Next week (no records for Ben): inactive Ben is NOT retained in a window where he has 0 records
@@ -397,19 +397,16 @@ describe('CheckR Analytics & CSV Service', () => {
       sectionId: section.id,
       lastName: '=CMD("calc")',
       firstName: 'Ana, Jr.',
-      studentId: '+12345',
     });
     const s2 = await service.createStudent({
       sectionId: section.id,
       lastName: '@SUM(A1)',
       firstName: 'Ben "B"',
-      studentId: '-999',
     });
     await service.createStudent({
       sectionId: section.id,
       lastName: 'Zebra',
       firstName: 'Cal',
-      studentId: 'LRN-3',
     });
 
     const session1 = await service.openClassSession({
@@ -468,7 +465,6 @@ describe('CheckR Analytics & CSV Service', () => {
     const gridRows = parseCsv(grid.csv);
     expect(gridRows[0]).toEqual([
       'Student',
-      'Student ID / LRN',
       '2026-09-07 08:00 (Period 1, AM)',
       '2026-09-08 13:00 (Afternoon)',
       'Present',
@@ -479,10 +475,9 @@ describe('CheckR Analytics & CSV Service', () => {
       'Hall Passes',
     ]);
     // Verify formula neutralization and RFC 4180 quoting on student cells
-    const s1GridRow = gridRows.find((r) => r[1] === "'+12345")!;
+    const s1GridRow = gridRows.find((r) => r[0] === '\'=CMD("calc"), Ana, Jr.')!;
     expect(s1GridRow).toEqual([
       '\'=CMD("calc"), Ana, Jr.',
-      "'+12345",
       'P',
       'P',
       '2',
@@ -492,10 +487,9 @@ describe('CheckR Analytics & CSV Service', () => {
       '100.0%',
       '0',
     ]);
-    const s2GridRow = gridRows.find((r) => r[1] === "'-999")!;
+    const s2GridRow = gridRows.find((r) => r[0] === "'@SUM(A1), Ben \"B\"")!;
     expect(s2GridRow).toEqual([
       "'@SUM(A1), Ben \"B\"",
-      "'-999",
       'L',
       '',
       '0',
@@ -505,10 +499,10 @@ describe('CheckR Analytics & CSV Service', () => {
       '100.0%',
       '0',
     ]);
-    const s3GridRow = gridRows.find((r) => r[1] === 'LRN-3')!;
+    const s3GridRow = gridRows.find((r) => r[0] === 'Zebra, Cal')!;
     expect(s3GridRow[0]).toBe('Zebra, Cal');
-    expect(s3GridRow[2]).toBe('A');
-    expect(s3GridRow[3]).toBe('');
+    expect(s3GridRow[1]).toBe('A');
+    expect(s3GridRow[2]).toBe('');
 
     const log = await service.exportAnalyticsCsv({
       sectionId: section.id,
@@ -525,7 +519,6 @@ describe('CheckR Analytics & CSV Service', () => {
       'Date',
       'Session Label',
       'Student',
-      'Student ID / LRN',
       'Attendance Status',
       'Recorded Time',
       'Minutes from Scheduled Start',
@@ -537,7 +530,6 @@ describe('CheckR Analytics & CSV Service', () => {
       '2026-09-07',
       'Period 1, AM',
       '\'=CMD("calc"), Ana, Jr.',
-      "'+12345",
       'Present',
       '07:58:15',
       '-1.8',
@@ -549,7 +541,6 @@ describe('CheckR Analytics & CSV Service', () => {
       '2026-09-07',
       'Period 1, AM',
       "'@SUM(A1), Ben \"B\"",
-      "'-999",
       'Late',
       '08:10:30',
       '10.5',
@@ -561,7 +552,6 @@ describe('CheckR Analytics & CSV Service', () => {
       '2026-09-08',
       'Afternoon',
       '\'=CMD("calc"), Ana, Jr.',
-      "'+12345",
       'Present',
       '13:02:04',
       '2.1',
@@ -582,12 +572,12 @@ describe('CheckR Analytics & CSV Service', () => {
       period: { kind: 'week', referenceDate: '2026-09-07' },
     });
     const tabLogRows = parseCsv(tabLog.csv);
-    const notes = tabLogRows.slice(1).map((r) => r[8]);
+    const notes = tabLogRows.slice(1).map((r) => r[7]);
     expect(notes).toContain("'\tTabInject");
     expect(notes).toContain("'\rCrInject");
   });
 
-  it('exports Hall Pass Log and Session Summary CSVs, supports single-session scope, and anonymizes all 4 CSVs honoring anonymizeExportDefault', async () => {
+  it('exports Hall Pass Log and Session Summary CSVs and supports single-session and month scope', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const { service } = makeTestService();
 
@@ -596,19 +586,16 @@ describe('CheckR Analytics & CSV Service', () => {
       sectionId: section.id,
       lastName: 'Reyes',
       firstName: 'Ana',
-      studentId: 'LRN-101',
     });
     const ben = await service.createStudent({
       sectionId: section.id,
       lastName: 'Cruz',
       firstName: 'Ben',
-      studentId: 'LRN-102',
     });
     const cara = await service.createStudent({
       sectionId: section.id,
       lastName: 'Santos',
       firstName: 'Cara',
-      studentId: 'LRN-103',
     });
 
     const session = await service.openClassSession({
@@ -617,7 +604,7 @@ describe('CheckR Analytics & CSV Service', () => {
       scheduledStartTime: '08:00',
       label: 'Morning',
       lateGracePeriodMinutes: 5,
-      overdueThresholdMinutes: 10,
+      passTimeLimitMinutes: 10,
       now: new Date(2026, 8, 10, 7, 50, 0),
     });
 
@@ -642,7 +629,7 @@ describe('CheckR Analytics & CSV Service', () => {
       now: new Date(2026, 8, 10, 8, 7, 0),
     });
 
-    // Hall Pass 1: Ana Restroom 12m (Returned, Overdue = Yes)
+    // Hall Pass 1: Ana Restroom 12m (Returned, Over Time = Yes)
     await service.confirmHallPassDeparture({
       classSessionId: session.id,
       studentId: ana.id,
@@ -671,7 +658,7 @@ describe('CheckR Analytics & CSV Service', () => {
       now: new Date(2026, 8, 10, 8, 45, 0),
     });
 
-    // 1. Hall Pass Log (non-anonymized, single-session scope)
+    // 1. Hall Pass Log (single-session scope)
     const hpLog = await service.exportAnalyticsCsv({
       sectionId: section.id,
       report: 'hall_pass_log',
@@ -686,13 +673,12 @@ describe('CheckR Analytics & CSV Service', () => {
       'Date',
       'Session Label',
       'Student',
-      'Student ID / LRN',
       'Time Out',
       'Time Back',
       'Duration (min)',
       'Pass Reason',
       'Reason Note',
-      'Overdue',
+      'Over Time',
       'Hall Pass Status',
       'Entry Method',
     ]);
@@ -700,7 +686,6 @@ describe('CheckR Analytics & CSV Service', () => {
       '2026-09-10',
       'Morning',
       'Reyes, Ana',
-      'LRN-101',
       '08:15:00',
       '08:27:00',
       '12',
@@ -714,7 +699,6 @@ describe('CheckR Analytics & CSV Service', () => {
       '2026-09-10',
       'Morning',
       'Cruz, Ben',
-      'LRN-102',
       '08:30:00',
       '',
       '',
@@ -749,7 +733,7 @@ describe('CheckR Analytics & CSV Service', () => {
       'Unmarked',
       'Attendance %',
       'Total Hall Passes',
-      'Overdue Passes',
+      'Over Time Passes',
       'Unreturned Passes',
       'First Scan Time',
       'Last Present Scan Time',
@@ -781,37 +765,8 @@ describe('CheckR Analytics & CSV Service', () => {
       '3',
       '0',
     ]);
-
-    // 3. Anonymize export via settings.anonymizeExportDefault = true
-    await service.updateSettings({ anonymizeExportDefault: true });
-
-    for (const report of [
-      'attendance_grid',
-      'attendance_log',
-      'hall_pass_log',
-      'session_summary',
-    ] as const) {
-      const exported = await service.exportAnalyticsCsv({
-        sectionId: section.id,
-        report,
-        period: { kind: 'all' },
-      });
-      expect(exported.anonymized).toBe(true);
-      expect(exported.filename).toBe(
-        `checkr_grade-10-rizal_${report}_all-time_anon.csv`,
-      );
-      expect(exported.csv).not.toContain('Reyes, Ana');
-      expect(exported.csv).not.toContain('Cruz, Ben');
-      expect(exported.csv).not.toContain('Santos, Cara');
-      expect(exported.csv).not.toContain('Student ID / LRN');
-      expect(exported.csv).not.toContain('LRN-101');
-      expect(exported.csv).not.toContain('LRN-102');
-      expect(exported.csv).not.toContain('LRN-103');
-      if (report !== 'session_summary') {
-        expect(exported.csv).toContain(ana.scanCode);
-        expect(exported.csv).toContain(ben.scanCode);
-      }
-    }
+    expect('anonymized' in hpLog).toBe(false);
+    expect('anonymized' in summary).toBe(false);
   });
 });
 
