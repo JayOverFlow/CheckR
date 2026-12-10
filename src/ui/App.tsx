@@ -41,6 +41,7 @@ import { ScannerView } from './ScannerView.tsx';
 import { SectionsView } from './SectionsView.tsx';
 import { SessionRosterView } from './SessionRosterView.tsx';
 import { SettingsView } from './SettingsView.tsx';
+import { UserManualView } from './UserManualView.tsx';
 import { useModalDialog } from './useModalDialog.ts';
 
 export type AppView =
@@ -50,12 +51,14 @@ export type AppView =
   | 'sessionRoster'
   | 'sessionPasses'
   | 'analytics'
-  | 'settings';
+  | 'settings'
+  | 'userManual';
 
 const MORE_VIEWS: readonly AppView[] = [
   'printableCards',
   'analytics',
   'settings',
+  'userManual',
 ];
 
 export function App() {
@@ -433,7 +436,12 @@ export function App() {
               service={checkRService}
               sections={sections}
               activeSectionId={activeSectionId}
+              onOpenPrintableCards={() => setActiveView('printableCards')}
+              onOpenUserManual={() => setActiveView('userManual')}
             />
+          )}
+          {activeView === 'userManual' && (
+            <UserManualView onBack={() => setActiveView('settings')} />
           )}
         </main>
 

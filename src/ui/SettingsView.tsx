@@ -9,11 +9,13 @@ import {
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
+  BookOpen,
   Camera,
   Check,
   CheckCircle2,
   ChevronRight,
   Download,
+  QrCode,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -49,6 +51,8 @@ interface SettingsViewProps {
   service: CheckRService;
   sections: Section[];
   activeSectionId: string | null;
+  onOpenPrintableCards: () => void;
+  onOpenUserManual: () => void;
 }
 
 type WipeAction =
@@ -69,6 +73,8 @@ export function SettingsView({
   service,
   sections,
   activeSectionId,
+  onOpenPrintableCards,
+  onOpenUserManual,
 }: SettingsViewProps) {
   const settings = useLiveQuery(
     () => service.getSettings(),
@@ -355,12 +361,7 @@ export function SettingsView({
 
   return (
     <div className="space-y-5 p-4 pb-6">
-      <div>
-        <h1 className="ios-title">Settings</h1>
-        <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-          On-device pilot preferences, storage, and JSON backups
-        </p>
-      </div>
+      <h1 className="ios-title">Settings</h1>
 
       {statusNotice && (
         <div
@@ -491,14 +492,9 @@ export function SettingsView({
                   aria-hidden="true"
                 />
               )}
-              <div className="min-w-0">
-                <p className="text-[15px] font-medium text-[var(--ink)]">
-                  Scan Audio Tone
-                </p>
-                <p className="text-xs text-[var(--ink-muted)]">
-                  Chime on logged QR scans, alert on errors
-                </p>
-              </div>
+              <p className="min-w-0 text-[15px] font-medium text-[var(--ink)]">
+                Scan Audio Tone
+              </p>
             </div>
             <span
               aria-hidden="true"
@@ -522,14 +518,9 @@ export function SettingsView({
                 className="h-4 w-4 shrink-0 text-[var(--ink)]"
                 aria-hidden="true"
               />
-              <div className="min-w-0">
-                <p className="text-[15px] font-medium text-[var(--ink)]">
-                  Preferred Camera
-                </p>
-                <p className="text-xs text-[var(--ink-muted)]">
-                  Tap to switch between Rear and Front camera
-                </p>
-              </div>
+              <p className="min-w-0 text-[15px] font-medium text-[var(--ink)]">
+                Preferred Camera
+              </p>
             </div>
             <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-[var(--ink-muted)]">
               {settings.preferredCamera === 'environment' ? 'Rear' : 'Front'}
@@ -539,7 +530,70 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* 2. Storage & JSON Backup */}
+      {/* 2. Tools & Guide */}
+      <section aria-labelledby="tools-guide-heading">
+        <h2 id="tools-guide-heading" className="ios-section-label">
+          Tools &amp; Guide
+        </h2>
+
+        <div className="ios-list">
+          <button
+            type="button"
+            onClick={onOpenPrintableCards}
+            className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-subtle)] text-[var(--ink)]"
+              >
+                <QrCode className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold text-[var(--ink)]">
+                  Printable QR Cards
+                </p>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  A4 portrait sheets (4 × 5 cards) for active Students
+                </p>
+              </div>
+            </div>
+            <ChevronRight
+              className="h-4 w-4 shrink-0 text-[var(--outline)]"
+              aria-hidden="true"
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenUserManual}
+            className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)]"
+          >
+            <div className="flex min-w-0 items-center gap-3">
+              <span
+                aria-hidden="true"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--attendance-soft)] text-[var(--attendance-strong)]"
+              >
+                <BookOpen className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[15px] font-semibold text-[var(--ink)]">
+                  Teacher User Manual
+                </p>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Offline classroom guide for scanning, passes, and backups
+                </p>
+              </div>
+            </div>
+            <ChevronRight
+              className="h-4 w-4 shrink-0 text-[var(--outline)]"
+              aria-hidden="true"
+            />
+          </button>
+        </div>
+      </section>
+
+      {/* 3. Storage & JSON Backup */}
       <section aria-labelledby="storage-backup-heading">
         <h2 id="storage-backup-heading" className="ios-section-label">
           Storage &amp; Backup

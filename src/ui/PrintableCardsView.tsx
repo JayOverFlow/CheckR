@@ -10,6 +10,7 @@ import {
   CARDS_PER_PAGE,
   renderPrintableCardsPdf,
 } from '../service/printableCardsPdf.ts';
+import { CheckRCardLogo } from './CheckRCardLogo.tsx';
 import { matchesStudentQuery } from './rosterFilter.ts';
 import { useTransientFeedback } from './useTransientFeedback.ts';
 
@@ -449,16 +450,10 @@ export function PrintableCardsView({
                     />
                     <p className="qr-card-name">{card.displayName}</p>
                     <div className="qr-card-footer">
-                      <span className="qr-card-meta">
-                        <span className="qr-card-section">
-                          {card.sectionName}
-                        </span>
-                        <span className="qr-card-code">
-                          {' '}
-                          · {card.scanCode}
-                        </span>
+                      <span className="qr-card-section">
+                        {card.sectionName}
                       </span>
-                      <span className="qr-card-brand">CheckR</span>
+                      <CheckRCardLogo />
                     </div>
                   </article>
                 ))}
