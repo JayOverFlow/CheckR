@@ -47,6 +47,7 @@ interface SectionsViewProps {
   onOpenSessionScanner: (classSessionId: string) => void;
   onOpenSessionRoster: (classSessionId: string) => void;
   onPrintReplacementCard?: (sectionId: string, studentId: string) => void;
+  onToast?: (message: string) => void;
 }
 
 export function SectionsView({
@@ -58,6 +59,7 @@ export function SectionsView({
   onOpenSessionScanner,
   onOpenSessionRoster,
   onPrintReplacementCard,
+  onToast,
 }: SectionsViewProps) {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
@@ -282,6 +284,7 @@ export function SectionsView({
       const created = await service.createSection(newSectionName);
       closeNewSection();
       onSelectSection(created.id);
+      onToast?.(`Created Section "${created.name}".`);
     } catch (err) {
       setNewSectionError(getErrorMessage(err));
     }
@@ -308,8 +311,9 @@ export function SectionsView({
     setRenameSectionError(null);
     setErrorBanner(null);
     try {
-      await service.renameSection(activeSection.id, renameValue);
+      const updated = await service.renameSection(activeSection.id, renameValue);
       closeRenameSection();
+      onToast?.(`Renamed Section to "${updated.name}".`);
     } catch (err) {
       setRenameSectionError(getErrorMessage(err));
     }
@@ -343,6 +347,7 @@ export function SectionsView({
         lastName: newLastName,
         firstName: newFirstName,
       });
+      onToast?.(`Added ${created.lastName}, ${created.firstName}.`);
       if (mode === 'addNext') {
         setNewLastName('');
         setNewFirstName('');
@@ -389,11 +394,12 @@ export function SectionsView({
     if (!editingStudent) return;
     setSheetError(null);
     try {
-      await service.updateStudent(editingStudent.id, {
+      const updated = await service.updateStudent(editingStudent.id, {
         lastName: editLastName,
         firstName: editFirstName,
       });
       closeEditStudent();
+      onToast?.(`Updated ${updated.lastName}, ${updated.firstName}.`);
     } catch (err) {
       setSheetError(getErrorMessage(err));
     }
@@ -407,6 +413,11 @@ export function SectionsView({
         !student.active,
       );
       setEditingStudent(updated);
+      onToast?.(
+        `Marked ${updated.lastName}, ${updated.firstName} ${
+          updated.active ? 'Active' : 'Inactive'
+        }.`,
+      );
     } catch (err) {
       setSheetError(getErrorMessage(err));
     }
@@ -416,8 +427,14 @@ export function SectionsView({
     if (!editingStudent || !transferTargetId) return;
     setSheetError(null);
     try {
+      const targetSection = sections.find((s) => s.id === transferTargetId);
       await service.transferStudent(editingStudent.id, transferTargetId);
       closeEditStudent();
+      onToast?.(
+        targetSection
+          ? `Transferred ${editingStudent.lastName}, ${editingStudent.firstName} to ${targetSection.name}.`
+          : `Transferred ${editingStudent.lastName}, ${editingStudent.firstName}.`,
+      );
     } catch (err) {
       setSheetError(getErrorMessage(err));
     }
@@ -433,6 +450,9 @@ export function SectionsView({
       setEditingStudent(updated);
       setConfirmRegenerate(false);
       setRegeneratedCodes({ oldCode, newCode: updated.scanCode });
+      onToast?.(
+        `Regenerated Scan Code for ${updated.lastName}, ${updated.firstName}.`,
+      );
     } catch (err) {
       setSheetError(getErrorMessage(err));
     } finally {
@@ -467,6 +487,7 @@ export function SectionsView({
         passTimeLimitMinutes: Number(sessionTimeLimit),
       });
       setShowOpenSession(false);
+      onToast?.(`Opened Class Session for ${activeSection.name}.`);
       onOpenSessionScanner(created.id);
     } catch (err) {
       setErrorBanner(getErrorMessage(err));
@@ -885,6 +906,7 @@ export function SectionsView({
         existingStudents={students}
         service={service}
         onClose={() => setShowImportStudents(false)}
+        onToast={onToast}
       />
 
       {/* New Section Sheet */}

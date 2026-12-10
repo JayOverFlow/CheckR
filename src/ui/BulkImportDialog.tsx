@@ -15,6 +15,7 @@ interface BulkImportDialogProps {
   service: CheckRService;
   onClose: () => void;
   onImported?: (created: Student[]) => void;
+  onToast?: (message: string) => void;
 }
 
 export function BulkImportDialog({
@@ -24,6 +25,7 @@ export function BulkImportDialog({
   service,
   onClose,
   onImported,
+  onToast,
 }: BulkImportDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -117,6 +119,11 @@ export function BulkImportDialog({
         selectedRows,
       );
       onImported?.(created);
+      onToast?.(
+        `Imported ${created.length} ${
+          created.length === 1 ? 'Student' : 'Students'
+        }.`,
+      );
       onClose();
     } catch (err) {
       setErrorMessage(

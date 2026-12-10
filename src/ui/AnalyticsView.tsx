@@ -44,6 +44,7 @@ interface AnalyticsViewProps {
   onSelectSection: (sectionId: string) => void;
   onOpenSessionRoster: (classSessionId: string) => void;
   onOpenSections: () => void;
+  onToast?: (message: string) => void;
 }
 
 type PeriodKind = 'week' | 'month' | 'all';
@@ -92,6 +93,7 @@ export function AnalyticsView({
   onSelectSection,
   onOpenSessionRoster,
   onOpenSections,
+  onToast,
 }: AnalyticsViewProps) {
   const [periodKind, setPeriodKind] = useState<PeriodKind>('week');
   const [weekRefDate, setWeekRefDate] = useState<string>(() =>
@@ -249,6 +251,9 @@ export function AnalyticsView({
           text: `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${result.filename} (${result.rowCount} ${result.rowCount === 1 ? 'row' : 'rows'}).`,
         });
         exportFeedback.trigger(report);
+        onToast?.(
+          `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${result.filename}.`,
+        );
       }
     } catch (err) {
       setExportNotice({

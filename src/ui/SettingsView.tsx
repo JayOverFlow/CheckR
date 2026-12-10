@@ -53,6 +53,7 @@ interface SettingsViewProps {
   activeSectionId: string | null;
   onOpenPrintableCards: () => void;
   onOpenUserManual: () => void;
+  onToast?: (message: string) => void;
 }
 
 type WipeAction =
@@ -75,6 +76,7 @@ export function SettingsView({
   activeSectionId,
   onOpenPrintableCards,
   onOpenUserManual,
+  onToast,
 }: SettingsViewProps) {
   const settings = useLiveQuery(
     () => service.getSettings(),
@@ -190,6 +192,7 @@ export function SettingsView({
       });
       setStatusNotice({ tone: 'success', text: 'Default thresholds saved.' });
       feedback.trigger('save-defaults');
+      onToast?.('Default thresholds saved.');
     } catch (error) {
       setStatusNotice({
         tone: 'error',
@@ -206,6 +209,7 @@ export function SettingsView({
     }
     try {
       await service.updateSettings({ soundMuted: nextMuted });
+      onToast?.(nextMuted ? 'Scan audio muted.' : 'Scan audio unmuted.');
     } catch (error) {
       setStatusNotice({
         tone: 'error',
@@ -220,6 +224,11 @@ export function SettingsView({
       settings.preferredCamera === 'environment' ? 'user' : 'environment';
     try {
       await service.updateSettings({ preferredCamera: nextCamera });
+      onToast?.(
+        `Preferred camera set to ${
+          nextCamera === 'environment' ? 'Back' : 'Front'
+        }.`,
+      );
     } catch (error) {
       setStatusNotice({
         tone: 'error',
@@ -239,6 +248,9 @@ export function SettingsView({
         ? 'Persistent storage enabled.'
         : 'Browser kept storage as best-effort. Keep using CheckR from your Home Screen and export weekly JSON backups.',
     });
+    if (granted) {
+      onToast?.('Persistent storage enabled.');
+    }
   }
 
   async function handleExportBackup(
@@ -265,6 +277,11 @@ export function SettingsView({
       });
       if (outcome !== 'cancelled') {
         feedback.trigger(feedbackKey);
+        onToast?.(
+          outcome === 'shared'
+            ? 'JSON backup shared.'
+            : `Downloaded ${filename}.`,
+        );
       }
       return true;
     } catch (error) {
@@ -310,6 +327,9 @@ export function SettingsView({
         tone: 'success',
         text: `Restored ${result.counts.sections} Section(s), ${result.counts.students} Student(s), and ${result.counts.classSessions} Class Session(s).`,
       });
+      onToast?.(
+        `Restored ${result.counts.sections} Section(s) and ${result.counts.students} Student(s).`,
+      );
     } catch (error) {
       setRestorePreview(null);
       setStatusNotice({
@@ -336,12 +356,14 @@ export function SettingsView({
           tone: 'success',
           text: `Deleted Section "${name}" and all of its records.`,
         });
+        onToast?.(`Deleted Section "${name}".`);
       } else {
         await service.clearAllAppData();
         setStatusNotice({
           tone: 'success',
           text: 'All CheckR data was cleared and settings reset.',
         });
+        onToast?.('All CheckR data cleared.');
       }
       setWipeModal(null);
     } catch (error) {

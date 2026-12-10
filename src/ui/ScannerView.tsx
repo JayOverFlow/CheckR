@@ -64,6 +64,7 @@ interface ScannerViewProps {
   onOpenRoster: () => void;
   onOpenPasses: () => void;
   onOpenSections: () => void;
+  onToast?: (message: string) => void;
 }
 
 interface ScanBannerState {
@@ -103,6 +104,7 @@ export function ScannerView({
   onOpenRoster,
   onOpenPasses,
   onOpenSections,
+  onToast,
 }: ScannerViewProps) {
   const [attendanceOverride, setAttendanceOverride] =
     useState<AttendanceOverride>(null);
@@ -386,6 +388,9 @@ export function ScannerView({
     const nextCamera: PreferredCamera =
       settings.preferredCamera === 'environment' ? 'user' : 'environment';
     await service.updateSettings({ preferredCamera: nextCamera });
+    onToast?.(
+      `Switched camera to ${nextCamera === 'environment' ? 'Back' : 'Front'}.`,
+    );
     const controller = controllerRef.current;
     if (controller) {
       setCameraError(null);
@@ -400,6 +405,7 @@ export function ScannerView({
       unlockScanAudio();
     }
     await service.updateSettings({ soundMuted: nextMuted });
+    onToast?.(nextMuted ? 'Scan audio muted.' : 'Scan audio unmuted.');
   }
 
   async function handleUndo() {
@@ -408,6 +414,7 @@ export function ScannerView({
     setBanner(null);
     setBannerFocusHeld(false);
     await service.undoScanAction(token);
+    onToast?.('Undid last scan action.');
   }
 
   function handleManualRecorded(student: Student, record: AttendanceRecord) {
@@ -444,6 +451,9 @@ export function ScannerView({
         entryMethod: passPrompt.entryMethod,
       });
       setPassPrompt(null);
+      onToast?.(
+        `Started Hall Pass for ${res.student.lastName}, ${res.student.firstName} (${res.hallPass.reason}).`,
+      );
       if (res.autoAttendanceRecord) {
         playScanTone('warning', settings.soundMuted);
         setBanner({
@@ -479,6 +489,9 @@ export function ScannerView({
       const res = await service.confirmEarlyHallPassReturn({ hallPassId });
       playScanTone('logged', settings.soundMuted);
       setBannerFocusHeld(false);
+      onToast?.(
+        `Returned Hall Pass for ${res.student.lastName}, ${res.student.firstName}.`,
+      );
       setBanner({
         id: Date.now() + Math.random(),
         tone: 'green',
@@ -957,6 +970,7 @@ export function ScannerView({
         onRecorded={handleManualRecorded}
         onStartHallPass={handleStartManualHallPass}
         onHallPassReturned={handleManualHallPassReturned}
+        onToast={onToast}
       />
 
       <PassReasonDialog
