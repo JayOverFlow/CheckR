@@ -52,10 +52,10 @@ export function HallPassEditDialog({
     setReason(passView.hallPass.reason);
     setReasonNote(passView.hallPass.reasonNote ?? '');
     setStatus(passView.hallPass.status);
-    setTimeOutStr(formatTime24h(passView.hallPass.timeOut));
+    setTimeOutStr(formatTime24h(passView.hallPass.timeOut).slice(0, 5));
     setTimeBackStr(
       passView.hallPass.timeBack
-        ? formatTime24h(passView.hallPass.timeBack)
+        ? formatTime24h(passView.hallPass.timeBack).slice(0, 5)
         : '',
     );
     setConfirmDelete(false);
@@ -206,7 +206,7 @@ export function HallPassEditDialog({
                       onClick={() => {
                         setStatus(option);
                         if (option === 'Returned' && !timeBackStr) {
-                          setTimeBackStr(formatTime24h(new Date()));
+                          setTimeBackStr(formatTime24h(new Date()).slice(0, 5));
                         } else if (option !== 'Returned') {
                           setTimeBackStr('');
                         }
@@ -220,16 +220,15 @@ export function HallPassEditDialog({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-2.5">
               <label className="block min-w-0 space-y-1 text-xs font-semibold text-[var(--ink)]">
                 <span>Time Out</span>
                 <input
                   type="time"
-                  step="1"
                   required
                   value={timeOutStr}
                   onChange={(e) => setTimeOutStr(e.target.value)}
-                  className="ios-input tabular min-w-0 px-2.5 text-sm font-medium"
+                  className="ios-input tabular min-w-0 max-w-full px-2.5 text-sm font-medium"
                 />
               </label>
 
@@ -237,7 +236,6 @@ export function HallPassEditDialog({
                 <span>Time Back</span>
                 <input
                   type="time"
-                  step="1"
                   value={timeBackStr}
                   onChange={(e) => {
                     setTimeBackStr(e.target.value);
@@ -245,7 +243,7 @@ export function HallPassEditDialog({
                       setStatus('Returned');
                     }
                   }}
-                  className="ios-input tabular min-w-0 px-2.5 text-sm font-medium"
+                  className="ios-input tabular min-w-0 max-w-full px-2.5 text-sm font-medium"
                 />
               </label>
             </div>

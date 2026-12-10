@@ -40,6 +40,7 @@ import {
 } from '../service/sessions.ts';
 import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import {
+  formatDateDisplay,
   formatElapsed,
   formatTime12h,
   parseLocalDateTime,
@@ -547,9 +548,9 @@ export function ScannerView({
             Class Session is Closed
           </h1>
           <p className="text-sm text-[var(--ink-muted)]">
-            {activeSection.name} · {classSession.date} ({start12h}) is Closed.
-            Open a new Class Session to scan QR cards, or review and edit
-            records in Roster.
+            {activeSection.name} · {formatDateDisplay(classSession.date)} (
+            {start12h}) is Closed. Open a new Class Session to scan QR cards, or
+            review and edit records in Roster.
           </p>
           <div className="flex flex-wrap gap-2">
             <button

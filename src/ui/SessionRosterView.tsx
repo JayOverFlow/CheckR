@@ -26,6 +26,7 @@ import type { CheckRService, HallPassView } from '../service/index.ts';
 import type { SessionRosterEntry } from '../service/sessions.ts';
 import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import {
+  formatDateDisplay,
   formatElapsed,
   formatTime12h,
   parseLocalDateTime,
@@ -361,8 +362,9 @@ export function SessionRosterView({
             </div>
             <p className="tabular mt-0.5 text-xs text-[var(--ink-muted)]">
               {activeSession.label ? `${activeSession.label} · ` : ''}
-              {activeSession.date} · Start {scheduledStartDisplay} ·{' '}
-              {activeSession.lateGracePeriodMinutes}m grace
+              {formatDateDisplay(activeSession.date)} · Start{' '}
+              {scheduledStartDisplay} · {activeSession.lateGracePeriodMinutes}m
+              grace
             </p>
             <p className="tabular text-[11px] text-[var(--outline)]">
               Opened {openedDisplay}
@@ -399,7 +401,7 @@ export function SessionRosterView({
                 );
                 return (
                   <option key={session.id} value={session.id}>
-                    {session.date} · {start12h}
+                    {formatDateDisplay(session.date)} · {start12h}
                     {session.label ? ` (${session.label})` : ''} —{' '}
                     {session.status}
                   </option>

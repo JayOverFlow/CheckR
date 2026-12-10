@@ -24,6 +24,7 @@ import type {
 } from '../service/index.ts';
 import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import {
+  formatDateDisplay,
   formatElapsed,
   formatTime12h,
   parseLocalDateTime,
@@ -282,7 +283,7 @@ export function ActivePassesView({
             </div>
             <p className="tabular mt-0.5 text-xs text-[var(--ink-muted)]">
               {activeSession.label ? `${activeSession.label} · ` : ''}
-              {activeSession.date} · Time Limit &gt;{' '}
+              {formatDateDisplay(activeSession.date)} · Time Limit &gt;{' '}
               {activeSession.passTimeLimitMinutes}m
             </p>
           </div>
@@ -324,7 +325,7 @@ export function ActivePassesView({
                 );
                 return (
                   <option key={session.id} value={session.id}>
-                    {session.date} · {start12h}
+                    {formatDateDisplay(session.date)} · {start12h}
                     {session.label ? ` (${session.label})` : ''} —{' '}
                     {session.status}
                   </option>

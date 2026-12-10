@@ -13,6 +13,7 @@ import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import {
   formatDateIso,
   formatTime24h,
+  MONTH_NAMES,
   parseLocalDateTime,
   toNowMs,
 } from '../utils/time.ts';
@@ -130,21 +131,6 @@ export interface CsvExportResult {
   mimeType: 'text/csv;charset=utf-8;';
   rowCount: number;
 }
-
-const MONTH_NAMES = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-] as const;
 
 const SHORT_MONTH_NAMES = [
   'Jan',

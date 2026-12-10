@@ -37,7 +37,11 @@ import {
 import type { BackupPreview } from '../service/backup.ts';
 import type { CheckRService } from '../service/index.ts';
 import { getErrorMessage } from '../utils/errors.ts';
-import { formatDateIso, formatTime12h } from '../utils/time.ts';
+import {
+  formatDateDisplay,
+  formatDateIso,
+  formatTime12h,
+} from '../utils/time.ts';
 import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
 import { useTransientFeedback } from './useTransientFeedback.ts';
 
@@ -52,7 +56,7 @@ type WipeAction =
   | { kind: 'all' };
 
 function formatTimestamp12h(isoString: string): string {
-  return `${formatDateIso(isoString)} at ${formatTime12h(isoString, true)}`;
+  return `${formatDateDisplay(formatDateIso(isoString))} at ${formatTime12h(isoString, true)}`;
 }
 
 function formatMegabytes(bytes?: number): string | null {
