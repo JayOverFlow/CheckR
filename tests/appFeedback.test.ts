@@ -7,6 +7,7 @@ import {
   DEFAULT_TOAST_DURATION_MS,
   dismissOverTimePasses,
   evaluateOverTimeAlerts,
+  formatOverTimeBannerText,
   triggerOverTimeBrowserNotification,
   type ToastMessage,
 } from '../src/ui/appFeedback.ts';
@@ -312,5 +313,36 @@ describe('Over Time alert tracker', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('formats Over Time banner text for empty, single, two, and three-plus passes', () => {
+    const p1 = makePassView('p1', ['Santos', 'Maria'], baseOut);
+    const p2 = makePassView(
+      'p2',
+      ['Reyes', 'Gabriel'],
+      new Date(baseOutMs - 90_000).toISOString(),
+    );
+    const p3 = makePassView('p3', ['Luna', 'Clara'], baseOut);
+    const nowMs = baseOutMs + 11 * 60_000;
+
+    expect(formatOverTimeBannerText([], 10, nowMs)).toEqual({
+      title: '',
+      detail: '',
+    });
+
+    expect(formatOverTimeBannerText([p1], 10, nowMs)).toEqual({
+      title: 'Over Time Hall Pass',
+      detail: 'Santos, Maria · Restroom · 11:00',
+    });
+
+    expect(formatOverTimeBannerText([p1, p2], 10, nowMs)).toEqual({
+      title: '2 Over Time Hall Passes',
+      detail: 'Santos, Maria (11:00), Reyes, Gabriel (12:30)',
+    });
+
+    expect(formatOverTimeBannerText([p1, p2, p3], 10, nowMs)).toEqual({
+      title: '3 Over Time Hall Passes',
+      detail: 'Santos, Maria (11:00), Reyes, Gabriel (12:30) +1 more',
+    });
   });
 });

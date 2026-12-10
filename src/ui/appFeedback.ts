@@ -180,6 +180,57 @@ export function dismissOverTimePasses(
   return changed ? { ...state, dismissedPassIds: nextDismissed } : state;
 }
 
+export interface OverTimeBannerText {
+  readonly title: string;
+  readonly detail: string;
+}
+
+function formatStudentName(item: HallPassView): string {
+  return `${item.student.lastName}, ${item.student.firstName}`;
+}
+
+function formatPassElapsed(
+  item: HallPassView,
+  passTimeLimitMinutes: number,
+  nowMs: number,
+): string {
+  const { elapsedSeconds } = evaluateHallPassTiming(
+    item.hallPass,
+    passTimeLimitMinutes,
+    nowMs,
+  );
+  return formatElapsed(elapsedSeconds);
+}
+
+export function formatOverTimeBannerText(
+  passes: readonly HallPassView[],
+  passTimeLimitMinutes: number,
+  nowMs: number,
+): OverTimeBannerText {
+  if (passes.length === 0) {
+    return { title: '', detail: '' };
+  }
+  if (passes.length === 1) {
+    const item = passes[0];
+    return {
+      title: 'Over Time Hall Pass',
+      detail: `${formatStudentName(item)} · ${item.hallPass.reason} · ${formatPassElapsed(item, passTimeLimitMinutes, nowMs)}`,
+    };
+  }
+  const preview = passes
+    .slice(0, 2)
+    .map(
+      (item) =>
+        `${formatStudentName(item)} (${formatPassElapsed(item, passTimeLimitMinutes, nowMs)})`,
+    )
+    .join(', ');
+  return {
+    title: `${passes.length} Over Time Hall Passes`,
+    detail:
+      passes.length > 2 ? `${preview} +${passes.length - 2} more` : preview,
+  };
+}
+
 export function triggerOverTimeBrowserNotification(
   newlyOverTimePasses: readonly HallPassView[],
   passTimeLimitMinutes: number,
@@ -196,17 +247,13 @@ export function triggerOverTimeBrowserNotification(
   try {
     const title =
       newlyOverTimePasses.length === 1
-        ? `Over Time Hall Pass: ${newlyOverTimePasses[0].student.lastName}, ${newlyOverTimePasses[0].student.firstName}`
+        ? `Over Time Hall Pass: ${formatStudentName(newlyOverTimePasses[0])}`
         : `${newlyOverTimePasses.length} Over Time Hall Passes`;
     const body = newlyOverTimePasses
-      .map((item) => {
-        const { elapsedSeconds } = evaluateHallPassTiming(
-          item.hallPass,
-          passTimeLimitMinutes,
-          nowMs,
-        );
-        return `${item.student.lastName}, ${item.student.firstName} (${item.hallPass.reason} · ${formatElapsed(elapsedSeconds)})`;
-      })
+      .map(
+        (item) =>
+          `${formatStudentName(item)} (${item.hallPass.reason} · ${formatPassElapsed(item, passTimeLimitMinutes, nowMs)})`,
+      )
       .join(', ');
     new Notification(title, {
       body,
@@ -220,7 +267,6 @@ export function triggerOverTimeBrowserNotification(
 export function useAppToast(durationMs = DEFAULT_TOAST_DURATION_MS): {
   toast: ToastMessage | null;
   showToast: (message: string) => void;
-  dismissToast: () => void;
 } {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const controllerRef = useRef<ToastController | null>(null);
@@ -239,9 +285,5 @@ export function useAppToast(durationMs = DEFAULT_TOAST_DURATION_MS): {
     controllerRef.current?.show(message);
   }, []);
 
-  const dismissToast = useCallback(() => {
-    controllerRef.current?.dismiss();
-  }, []);
-
-  return { toast, showToast, dismissToast };
+  return { toast, showToast };
 }

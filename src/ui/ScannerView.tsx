@@ -247,6 +247,9 @@ export function ScannerView({
             undoToken: result.undoToken,
           });
         } else {
+          onToast?.(
+            `Returned Hall Pass for ${result.student.lastName}, ${result.student.firstName}.`,
+          );
           setBanner({
             id,
             tone: 'green',

@@ -36,13 +36,13 @@ import {
   type ScanMode,
 } from '../service/index.ts';
 import { evaluateHallPassTiming } from '../utils/hallPass.ts';
-import { formatElapsed } from '../utils/time.ts';
 import { ActivePassesView } from './ActivePassesView.tsx';
 import { AnalyticsView } from './AnalyticsView.tsx';
 import {
   createOverTimeAlertState,
   dismissOverTimePasses,
   evaluateOverTimeAlerts,
+  formatOverTimeBannerText,
   triggerOverTimeBrowserNotification,
   useAppToast,
   type OverTimeAlertState,
@@ -219,6 +219,15 @@ export function App() {
   ]);
 
   const overTimeBannerPasses = overTimeEvaluation.bannerPasses;
+  const overTimeBannerText = useMemo(
+    () =>
+      formatOverTimeBannerText(
+        overTimeBannerPasses,
+        passTimeLimitMinutes,
+        nowTick,
+      ),
+    [overTimeBannerPasses, passTimeLimitMinutes, nowTick],
+  );
 
   const hasOverTimePass = useMemo(
     () =>
@@ -506,39 +515,9 @@ export function App() {
                   aria-hidden="true"
                 />
                 <div className="min-w-0">
-                  <p className="font-semibold">
-                    {overTimeBannerPasses.length === 1
-                      ? 'Over Time Hall Pass'
-                      : `${overTimeBannerPasses.length} Over Time Hall Passes`}
-                  </p>
+                  <p className="font-semibold">{overTimeBannerText.title}</p>
                   <p className="tabular truncate text-[11px]">
-                    {overTimeBannerPasses.length === 1
-                      ? (() => {
-                          const item = overTimeBannerPasses[0];
-                          const { elapsedSeconds } = evaluateHallPassTiming(
-                            item.hallPass,
-                            passTimeLimitMinutes,
-                            nowTick,
-                          );
-                          return `${item.student.lastName}, ${item.student.firstName} · ${item.hallPass.reason} · ${formatElapsed(elapsedSeconds)}`;
-                        })()
-                      : (() => {
-                          const preview = overTimeBannerPasses
-                            .slice(0, 2)
-                            .map((item) => {
-                              const { elapsedSeconds } =
-                                evaluateHallPassTiming(
-                                  item.hallPass,
-                                  passTimeLimitMinutes,
-                                  nowTick,
-                                );
-                              return `${item.student.lastName}, ${item.student.firstName} (${formatElapsed(elapsedSeconds)})`;
-                            })
-                            .join(', ');
-                          return overTimeBannerPasses.length > 2
-                            ? `${preview} +${overTimeBannerPasses.length - 2} more`
-                            : preview;
-                        })()}
+                    {overTimeBannerText.detail}
                   </p>
                 </div>
               </div>
