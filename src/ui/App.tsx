@@ -1,18 +1,19 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertTriangle,
   BarChart3,
-  Check,
-  ChevronRight,
   ClipboardList,
   Download,
   Footprints,
-  MoreHorizontal,
-  QrCode,
   ScanLine,
   Settings,
-  SlidersHorizontal,
   Smartphone,
   Users,
   X,
@@ -33,6 +34,17 @@ import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import { ActivePassesView } from './ActivePassesView.tsx';
 import { AnalyticsView } from './AnalyticsView.tsx';
 import {
+  type AppView,
+  canNavigateBack,
+  createNavigationState,
+  type EdgeSwipeState,
+  finishEdgeSwipe,
+  navigateBack,
+  navigateToView,
+  startEdgeSwipe,
+  updateEdgeSwipe,
+} from './appNavigation.ts';
+import {
   PrintableCardsView,
   type CardPrintPreset,
 } from './PrintableCardsView.tsx';
@@ -42,27 +54,13 @@ import { SectionsView } from './SectionsView.tsx';
 import { SessionRosterView } from './SessionRosterView.tsx';
 import { SettingsView } from './SettingsView.tsx';
 import { UserManualView } from './UserManualView.tsx';
-import { useModalDialog } from './useModalDialog.ts';
 
-export type AppView =
-  | 'sections'
-  | 'printableCards'
-  | 'sessionScanner'
-  | 'sessionRoster'
-  | 'sessionPasses'
-  | 'analytics'
-  | 'settings'
-  | 'userManual';
-
-const MORE_VIEWS: readonly AppView[] = [
-  'printableCards',
-  'analytics',
-  'settings',
-  'userManual',
-];
+export type { AppView };
 
 export function App() {
-  const [activeView, setActiveView] = useState<AppView>('sections');
+  const [navState, setNavState] = useState(() =>
+    createNavigationState('sections'),
+  );
   const [activeSectionId, setActiveSectionId] = useState<string | null>(null);
   const [activeClassSessionId, setActiveClassSessionId] = useState<
     string | null
@@ -72,12 +70,16 @@ export function App() {
     useState<CardPrintPreset | null>(null);
   const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
   const [showInstallWarning, setShowInstallWarning] = useState(false);
-  const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
-  const moreDialogRef = useRef<HTMLDialogElement | null>(null);
-  const moreTitleId = useId();
+  const mainRef = useRef<HTMLElement | null>(null);
+  const swipeRef = useRef<{
+    pointerId: number;
+    state: EdgeSwipeState;
+    leftEdgeOffset: number;
+  } | null>(null);
 
-  useModalDialog(moreDialogRef, moreSheetOpen, () => setMoreSheetOpen(false));
+  const activeView = navState.current;
+  const canGoBack = canNavigateBack(navState);
 
   const sections = useLiveQuery(
     () => checkRService.listSections(),
@@ -167,24 +169,32 @@ export function App() {
     [activePasses, passTimeLimitMinutes, nowTick],
   );
 
+  function handleNavigate(view: AppView) {
+    setNavState((prev) => navigateToView(prev, view));
+  }
+
+  function handleNavigateBack() {
+    setNavState((prev) => navigateBack(prev));
+  }
+
   function handleOpenSessionScanner(
     classSessionId: string,
     mode: ScanMode = 'attendance',
   ) {
     setActiveClassSessionId(classSessionId);
     setScanMode(mode);
-    setActiveView('sessionScanner');
+    handleNavigate('sessionScanner');
   }
 
   function handleOpenSessionRoster(classSessionId: string) {
     setActiveClassSessionId(classSessionId);
-    setActiveView('sessionRoster');
+    handleNavigate('sessionRoster');
   }
 
   function handlePrintReplacementCard(sectionId: string, studentId: string) {
     setActiveSectionId(sectionId);
     setCardPrintPreset({ sectionId, studentId, key: Date.now() });
-    setActiveView('printableCards');
+    handleNavigate('printableCards');
   }
 
   async function handleQuickBackup() {
@@ -192,14 +202,75 @@ export function App() {
     await shareOrDownloadFile(filename, json, 'application/json');
   }
 
-  function navigateFromMore(view: AppView) {
-    setMoreSheetOpen(false);
-    setActiveView(view);
+  function handleMainPointerDown(e: ReactPointerEvent<HTMLElement>) {
+    const leftEdgeOffset = mainRef.current?.getBoundingClientRect().left ?? 0;
+    const hasOpenModal =
+      typeof document !== 'undefined' &&
+      document.querySelector('dialog[open]') !== null;
+    const isPrimaryPointer =
+      e.isPrimary && (e.pointerType !== 'mouse' || e.button === 0);
+    const nextState = startEdgeSwipe({
+      clientX: e.clientX - leftEdgeOffset,
+      clientY: e.clientY,
+      timestampMs: e.timeStamp,
+      canGoBack,
+      hasOpenModal,
+      isPrimaryPointer,
+    });
+    if (!nextState) {
+      swipeRef.current = null;
+      return;
+    }
+    swipeRef.current = {
+      pointerId: e.pointerId,
+      state: nextState,
+      leftEdgeOffset,
+    };
+  }
+
+  function handleMainPointerMove(e: ReactPointerEvent<HTMLElement>) {
+    const active = swipeRef.current;
+    if (!active || active.pointerId !== e.pointerId) return;
+    const nextState = updateEdgeSwipe(active.state, {
+      clientX: e.clientX - active.leftEdgeOffset,
+      clientY: e.clientY,
+      timestampMs: e.timeStamp,
+    });
+    if (!nextState || nextState.phase === 'cancelled') {
+      swipeRef.current = null;
+      return;
+    }
+    if (active.state.phase !== 'dragging' && nextState.phase === 'dragging') {
+      try {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+      } catch {
+        // Ignore when pointer capture is unavailable (e.g. synthetic events).
+      }
+    }
+    active.state = nextState;
+  }
+
+  function handleMainPointerUp(e: ReactPointerEvent<HTMLElement>) {
+    const active = swipeRef.current;
+    if (!active || active.pointerId !== e.pointerId) return;
+    swipeRef.current = null;
+    const outcome = finishEdgeSwipe(active.state, {
+      clientX: e.clientX - active.leftEdgeOffset,
+      timestampMs: e.timeStamp,
+    });
+    if (outcome === 'back') {
+      handleNavigateBack();
+    }
+  }
+
+  function handleMainPointerCancel(e: ReactPointerEvent<HTMLElement>) {
+    if (swipeRef.current?.pointerId === e.pointerId) {
+      swipeRef.current = null;
+    }
   }
 
   const isLiveScannerLayout =
     activeView === 'sessionScanner' && activeClassSession?.status === 'Open';
-  const isMoreActive = MORE_VIEWS.includes(activeView);
 
   return (
     <div className="app-mount flex justify-center">
@@ -211,7 +282,7 @@ export function App() {
         <header className="ios-top-header sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--paper)]/95 px-4 pb-2 backdrop-blur-sm">
           <button
             type="button"
-            onClick={() => setActiveView('sections')}
+            onClick={() => handleNavigate('sections')}
             aria-label={
               activeSection
                 ? `Active Section ${activeSection.name}. Open Sections`
@@ -230,40 +301,27 @@ export function App() {
             </span>
           </button>
 
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setActiveView('analytics')}
-              aria-label="Analytics"
-              aria-current={activeView === 'analytics' ? 'page' : undefined}
-              className={`inline-flex h-11 w-11 items-center justify-center rounded-full border transition-colors ${
-                activeView === 'analytics'
-                  ? 'border-[var(--primary)] bg-[var(--primary)] text-white'
-                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-low)]'
-              }`}
-            >
-              <BarChart3 className="h-[18px] w-[18px]" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveView('settings')}
-              aria-label="Settings"
-              aria-current={activeView === 'settings' ? 'page' : undefined}
-              className={`inline-flex h-11 w-11 items-center justify-center rounded-full border transition-colors ${
-                activeView === 'settings'
-                  ? 'border-[var(--primary)] bg-[var(--primary)] text-white'
-                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-low)]'
-              }`}
-            >
-              <SlidersHorizontal
-                className="h-[18px] w-[18px]"
-                aria-hidden="true"
-              />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => handleNavigate('analytics')}
+            aria-label="Analytics"
+            aria-current={activeView === 'analytics' ? 'page' : undefined}
+            className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-colors ${
+              activeView === 'analytics'
+                ? 'border-[var(--primary)] bg-[var(--primary)] text-white'
+                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-low)]'
+            }`}
+          >
+            <BarChart3 className="h-[18px] w-[18px]" aria-hidden="true" />
+          </button>
         </header>
 
         <main
+          ref={mainRef}
+          onPointerDown={handleMainPointerDown}
+          onPointerMove={handleMainPointerMove}
+          onPointerUp={handleMainPointerUp}
+          onPointerCancel={handleMainPointerCancel}
           className={`app-main flex-1 min-h-0 flex flex-col ${
             isLiveScannerLayout ? 'overflow-hidden' : 'overflow-y-auto'
           }`}
@@ -356,191 +414,143 @@ export function App() {
             </div>
           )}
 
-          {activeView === 'sections' && (
-            <SectionsView
-              service={checkRService}
-              sections={sections}
-              activeSectionId={activeSectionId}
-              activeClassSessionId={activeClassSessionId}
-              onSelectSection={setActiveSectionId}
-              onOpenSessionScanner={(sessionId) =>
-                handleOpenSessionScanner(sessionId, 'attendance')
-              }
-              onOpenSessionRoster={handleOpenSessionRoster}
-              onPrintReplacementCard={handlePrintReplacementCard}
-            />
-          )}
-          {activeView === 'printableCards' && (
-            <PrintableCardsView
-              service={checkRService}
-              sections={sections}
-              activeSectionId={activeSectionId}
-              onSelectSection={setActiveSectionId}
-              preset={cardPrintPreset}
-              onConsumePreset={() => setCardPrintPreset(null)}
-            />
-          )}
-          {activeView === 'sessionScanner' && (
-            <ScannerView
-              service={checkRService}
-              activeSection={activeSection}
-              classSession={activeClassSession}
-              scanMode={scanMode}
-              onChangeScanMode={setScanMode}
-              onOpenRoster={() => setActiveView('sessionRoster')}
-              onOpenPasses={() => setActiveView('sessionPasses')}
-              onOpenSections={() => setActiveView('sections')}
-            />
-          )}
-          {activeView === 'sessionRoster' && (
-            <SessionRosterView
-              service={checkRService}
-              activeSection={activeSection}
-              classSessionId={activeClassSessionId}
-              onSelectSession={setActiveClassSessionId}
-              onOpenScanner={() => {
-                unlockScanAudio();
-                setScanMode('attendance');
-                setActiveView('sessionScanner');
-              }}
-              onOpenSections={() => setActiveView('sections')}
-            />
-          )}
-          {activeView === 'sessionPasses' && (
-            <ActivePassesView
-              service={checkRService}
-              activeSection={activeSection}
-              classSessionId={activeClassSessionId}
-              onSelectSession={setActiveClassSessionId}
-              onOpenScanner={() => {
-                unlockScanAudio();
-                setScanMode('hallPass');
-                setActiveView('sessionScanner');
-              }}
-              onOpenRoster={() => setActiveView('sessionRoster')}
-              onOpenSections={() => setActiveView('sections')}
-            />
-          )}
-          {activeView === 'analytics' && (
-            <AnalyticsView
-              service={checkRService}
-              sections={sections}
-              activeSectionId={activeSectionId}
-              onSelectSection={setActiveSectionId}
-              onOpenSessionRoster={handleOpenSessionRoster}
-              onOpenSections={() => setActiveView('sections')}
-            />
-          )}
-          {activeView === 'settings' && (
-            <SettingsView
-              service={checkRService}
-              sections={sections}
-              activeSectionId={activeSectionId}
-              onOpenPrintableCards={() => setActiveView('printableCards')}
-              onOpenUserManual={() => setActiveView('userManual')}
-            />
-          )}
-          {activeView === 'userManual' && (
-            <UserManualView onBack={() => setActiveView('settings')} />
-          )}
+          <div
+            key={activeView}
+            className={`ios-tab-view ${
+              isLiveScannerLayout ? 'flex flex-1 min-h-0 flex-col' : ''
+            }`}
+          >
+            {activeView === 'sections' && (
+              <SectionsView
+                service={checkRService}
+                sections={sections}
+                activeSectionId={activeSectionId}
+                activeClassSessionId={activeClassSessionId}
+                onSelectSection={setActiveSectionId}
+                onOpenSessionScanner={(sessionId) =>
+                  handleOpenSessionScanner(sessionId, 'attendance')
+                }
+                onOpenSessionRoster={handleOpenSessionRoster}
+                onPrintReplacementCard={handlePrintReplacementCard}
+              />
+            )}
+            {activeView === 'printableCards' && (
+              <PrintableCardsView
+                service={checkRService}
+                sections={sections}
+                activeSectionId={activeSectionId}
+                onSelectSection={setActiveSectionId}
+                preset={cardPrintPreset}
+                onConsumePreset={() => setCardPrintPreset(null)}
+              />
+            )}
+            {activeView === 'sessionScanner' && (
+              <ScannerView
+                service={checkRService}
+                activeSection={activeSection}
+                classSession={activeClassSession}
+                scanMode={scanMode}
+                onChangeScanMode={setScanMode}
+                onOpenRoster={() => handleNavigate('sessionRoster')}
+                onOpenPasses={() => handleNavigate('sessionPasses')}
+                onOpenSections={() => handleNavigate('sections')}
+              />
+            )}
+            {activeView === 'sessionRoster' && (
+              <SessionRosterView
+                service={checkRService}
+                activeSection={activeSection}
+                classSessionId={activeClassSessionId}
+                onSelectSession={setActiveClassSessionId}
+                onOpenScanner={() => {
+                  unlockScanAudio();
+                  setScanMode('attendance');
+                  handleNavigate('sessionScanner');
+                }}
+                onOpenSections={() => handleNavigate('sections')}
+              />
+            )}
+            {activeView === 'sessionPasses' && (
+              <ActivePassesView
+                service={checkRService}
+                activeSection={activeSection}
+                classSessionId={activeClassSessionId}
+                onSelectSession={setActiveClassSessionId}
+                onOpenScanner={() => {
+                  unlockScanAudio();
+                  setScanMode('hallPass');
+                  handleNavigate('sessionScanner');
+                }}
+                onOpenRoster={() => handleNavigate('sessionRoster')}
+                onOpenSections={() => handleNavigate('sections')}
+              />
+            )}
+            {activeView === 'analytics' && (
+              <AnalyticsView
+                service={checkRService}
+                sections={sections}
+                activeSectionId={activeSectionId}
+                onSelectSection={setActiveSectionId}
+                onOpenSessionRoster={handleOpenSessionRoster}
+                onOpenSections={() => handleNavigate('sections')}
+              />
+            )}
+            {activeView === 'settings' && (
+              <SettingsView
+                service={checkRService}
+                sections={sections}
+                activeSectionId={activeSectionId}
+                onOpenPrintableCards={() => handleNavigate('printableCards')}
+                onOpenUserManual={() => handleNavigate('userManual')}
+              />
+            )}
+            {activeView === 'userManual' && (
+              <UserManualView onBack={handleNavigateBack} />
+            )}
+          </div>
         </main>
 
         <nav
           aria-label="Primary"
-          className="ios-bottom-bar sticky bottom-0 z-30 grid grid-cols-5 border-t border-[var(--border)] bg-[var(--surface)]/95 px-1 pt-1.5 backdrop-blur-sm"
+          className="ios-bottom-bar sticky bottom-0 z-30 grid grid-cols-5 border-t border-[var(--border)] bg-[var(--surface)]/95 px-1 backdrop-blur-sm"
         >
           <BottomTabButton
             label="Sections"
             active={activeView === 'sections'}
-            onClick={() => setActiveView('sections')}
+            onClick={() => handleNavigate('sections')}
             icon={Users}
-          />
-          <BottomTabButton
-            label="Scanner"
-            active={activeView === 'sessionScanner'}
-            onClick={() => {
-              unlockScanAudio();
-              setActiveView('sessionScanner');
-            }}
-            icon={ScanLine}
           />
           <BottomTabButton
             label="Roster"
             active={activeView === 'sessionRoster'}
-            onClick={() => setActiveView('sessionRoster')}
+            onClick={() => handleNavigate('sessionRoster')}
             icon={ClipboardList}
+          />
+          <BottomTabButton
+            label="Scanner"
+            active={activeView === 'sessionScanner'}
+            prominent
+            onClick={() => {
+              unlockScanAudio();
+              handleNavigate('sessionScanner');
+            }}
+            icon={ScanLine}
           />
           <BottomTabButton
             label="Passes"
             active={activeView === 'sessionPasses'}
-            onClick={() => setActiveView('sessionPasses')}
+            onClick={() => handleNavigate('sessionPasses')}
             icon={Footprints}
             badgeCount={activePassCount}
             badgeAlert={hasOverTimePass}
           />
           <BottomTabButton
-            label="More"
-            active={isMoreActive}
-            isMenuTrigger
-            onClick={() => setMoreSheetOpen(true)}
-            icon={MoreHorizontal}
-            ariaExpanded={moreSheetOpen}
+            label="Settings"
+            active={activeView === 'settings'}
+            onClick={() => handleNavigate('settings')}
+            icon={Settings}
           />
         </nav>
-
-        <dialog
-          ref={moreDialogRef}
-          {...({ closedby: 'any' } as Record<string, string>)}
-          aria-labelledby={moreTitleId}
-          onCancel={(e) => {
-            e.preventDefault();
-            setMoreSheetOpen(false);
-          }}
-          onClose={() => setMoreSheetOpen(false)}
-          className="bottom-sheet"
-        >
-          <div className="sheet-grabber" aria-hidden="true" />
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h1
-              id={moreTitleId}
-              className="font-display text-lg font-bold text-[var(--ink)]"
-            >
-              More
-            </h1>
-            <button
-              type="button"
-              onClick={() => setMoreSheetOpen(false)}
-              aria-label="Close More menu"
-              className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--ink-muted)] border border-[var(--border)]"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="ios-list">
-            <MoreMenuItem
-              icon={QrCode}
-              title="Printable QR Cards"
-              subtitle="A4 portrait sheets (4 × 5 cards) for active Students"
-              active={activeView === 'printableCards'}
-              onClick={() => navigateFromMore('printableCards')}
-            />
-            <MoreMenuItem
-              icon={BarChart3}
-              title="Analytics & CSV Exports"
-              subtitle="Attendance rates, Hall Pass trends, and Excel-safe CSVs"
-              active={activeView === 'analytics'}
-              onClick={() => navigateFromMore('analytics')}
-            />
-            <MoreMenuItem
-              icon={Settings}
-              title="Settings & Backups"
-              subtitle="Grace defaults, audio/camera, storage, and JSON backup"
-              active={activeView === 'settings'}
-              onClick={() => navigateFromMore('settings')}
-            />
-          </div>
-        </dialog>
       </div>
     </div>
   );
@@ -551,10 +561,9 @@ interface BottomTabButtonProps {
   active: boolean;
   onClick: () => void;
   icon: typeof Users;
+  prominent?: boolean;
   badgeCount?: number;
   badgeAlert?: boolean;
-  ariaExpanded?: boolean;
-  isMenuTrigger?: boolean;
 }
 
 function BottomTabButton({
@@ -562,30 +571,50 @@ function BottomTabButton({
   active,
   onClick,
   icon: Icon,
+  prominent = false,
   badgeCount = 0,
   badgeAlert = false,
-  ariaExpanded,
-  isMenuTrigger = false,
 }: BottomTabButtonProps) {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-current={!isMenuTrigger && active ? 'page' : undefined}
-      aria-haspopup={isMenuTrigger ? 'dialog' : undefined}
-      aria-expanded={ariaExpanded}
-      className={`relative flex min-h-[50px] flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[11px] transition-colors ${
+      aria-current={active ? 'page' : undefined}
+      className={`relative flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-lg px-1 pb-1 text-[11px] transition-colors ${
+        prominent ? 'pt-1' : 'pt-1.5'
+      } ${
         active
           ? 'font-semibold text-[var(--primary)]'
-          : 'font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]'
+          : prominent
+            ? 'font-medium text-[var(--ink)] hover:text-[var(--primary)]'
+            : 'font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]'
       }`}
     >
-      <span className="relative inline-flex items-center justify-center">
-        <Icon
-          className="h-5 w-5"
-          strokeWidth={active ? 2.4 : 1.8}
+      {active && (
+        <span
           aria-hidden="true"
+          className="pointer-events-none absolute -top-px inset-x-2 h-[2px] rounded-full bg-[var(--primary)]"
         />
+      )}
+      <span className="relative inline-flex items-center justify-center">
+        {prominent ? (
+          <span
+            aria-hidden="true"
+            className={`inline-flex h-8 w-12 items-center justify-center rounded-full transition-all ${
+              active
+                ? 'bg-[var(--primary)] text-white shadow-[0_2px_8px_rgba(17,17,17,0.22)] ring-2 ring-[var(--primary)]/20 ring-offset-1 ring-offset-[var(--surface)]'
+                : 'bg-[var(--primary-strong)] text-white shadow-[0_1px_4px_rgba(17,17,17,0.16)]'
+            }`}
+          >
+            <Icon className="h-[18px] w-[18px]" strokeWidth={2.2} />
+          </span>
+        ) : (
+          <Icon
+            className="h-5 w-5"
+            strokeWidth={active ? 2.4 : 1.8}
+            aria-hidden="true"
+          />
+        )}
         {badgeCount > 0 && (
           <span
             className={`tabular absolute -top-1.5 -right-3.5 inline-flex h-[17px] min-w-[17px] items-center justify-center gap-0.5 rounded-full px-1 text-[10px] font-bold text-white ${
@@ -601,59 +630,6 @@ function BottomTabButton({
         )}
       </span>
       <span>{label}</span>
-    </button>
-  );
-}
-
-interface MoreMenuItemProps {
-  icon: typeof QrCode;
-  title: string;
-  subtitle: string;
-  active: boolean;
-  onClick: () => void;
-}
-
-function MoreMenuItem({
-  icon: Icon,
-  title,
-  subtitle,
-  active,
-  onClick,
-}: MoreMenuItemProps) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-current={active ? 'page' : undefined}
-      className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition-colors hover:bg-[var(--surface-low)]"
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        <span
-          aria-hidden="true"
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${
-            active
-              ? 'bg-[var(--primary)] text-white'
-              : 'bg-[var(--surface-subtle)] text-[var(--ink)]'
-          }`}
-        >
-          <Icon className="h-[18px] w-[18px]" />
-        </span>
-        <div className="min-w-0">
-          <p className="text-[15px] font-semibold text-[var(--ink)]">{title}</p>
-          <p className="truncate text-xs text-[var(--ink-muted)]">{subtitle}</p>
-        </div>
-      </div>
-      {active ? (
-        <Check
-          className="h-4 w-4 shrink-0 text-[var(--primary)]"
-          aria-hidden="true"
-        />
-      ) : (
-        <ChevronRight
-          className="h-4 w-4 shrink-0 text-[var(--outline)]"
-          aria-hidden="true"
-        />
-      )}
     </button>
   );
 }
