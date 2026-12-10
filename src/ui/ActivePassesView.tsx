@@ -2,15 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   AlertCircle,
-  ClipboardList,
   Clock,
   Lock,
   Pencil,
   Plus,
-  ScanLine,
   X,
 } from 'lucide-react';
-import { unlockScanAudio } from '../adapters/audio.ts';
 import type {
   ClassSession,
   PassReason,
@@ -42,8 +39,6 @@ interface ActivePassesViewProps {
   activeSection: Section | null;
   classSessionId: string | null;
   onSelectSession: (classSessionId: string) => void;
-  onOpenScanner: () => void;
-  onOpenRoster: () => void;
   onOpenSections: () => void;
 }
 
@@ -54,8 +49,6 @@ export function ActivePassesView({
   activeSection,
   classSessionId,
   onSelectSession,
-  onOpenScanner,
-  onOpenRoster,
   onOpenSections,
 }: ActivePassesViewProps) {
   const [segment, setSegment] = useState<PassesSegment>('active');
@@ -128,11 +121,6 @@ export function ActivePassesView({
     const id = window.setInterval(() => setNowTick(Date.now()), 1_000);
     return () => window.clearInterval(id);
   }, [activePasses.length]);
-
-  const unmarkedCount = useMemo(
-    () => roster.filter((entry) => entry.attendanceRecord === null).length,
-    [roster],
-  );
 
   const passTimeLimitMinutes = activeSession?.passTimeLimitMinutes ?? 10;
 
@@ -288,7 +276,7 @@ export function ActivePassesView({
             </p>
           </div>
 
-          {activeSession.status === 'Open' ? (
+          {activeSession.status === 'Open' && (
             <button
               type="button"
               onClick={() => setManualOpen(true)}
@@ -296,15 +284,6 @@ export function ActivePassesView({
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               Issue Hall Pass
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onOpenRoster}
-              className="ios-btn-secondary shrink-0 px-3 text-xs"
-            >
-              <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
-              Roster
             </button>
           )}
         </div>
@@ -358,31 +337,6 @@ export function ActivePassesView({
             Log ({completedPasses.length})
           </button>
         </div>
-
-        {/* Quick Scanner & Roster Actions */}
-        {activeSession.status === 'Open' && (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                unlockScanAudio();
-                onOpenScanner();
-              }}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-[8px] bg-[var(--hallpass)] px-4 text-sm font-semibold text-white hover:bg-[var(--hallpass-ink)]"
-            >
-              <ScanLine className="h-4 w-4" aria-hidden="true" />
-              Scan Hall Pass
-            </button>
-            <button
-              type="button"
-              onClick={onOpenRoster}
-              className="ios-btn-secondary shrink-0 px-3 text-xs tabular"
-            >
-              <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
-              Roster ({unmarkedCount})
-            </button>
-          </div>
-        )}
 
         {/* Over Time Alert Strip */}
         {overTimeCount > 0 && (
