@@ -11,7 +11,6 @@ export type AppTheme = (typeof THEME_OPTIONS)[number]['id'];
 export interface ThemeTarget {
   root?: {
     setAttribute(name: string, value: string): void;
-    removeAttribute(name: string): void;
     style?: { colorScheme?: string };
   } | null;
   themeColorMeta?: {

@@ -42,9 +42,6 @@ function createTargetStub() {
       setAttribute(name, value) {
         attrs.set(name, value);
       },
-      removeAttribute(name) {
-        attrs.delete(name);
-      },
       style,
     },
     themeColorMeta: {
