@@ -632,10 +632,7 @@ export function SettingsView({
             <div
               role="group"
               aria-label="App theme"
-              className="ios-segmented min-w-[164px]"
-              style={{
-                gridTemplateColumns: `repeat(${THEME_OPTIONS.length}, minmax(0, 1fr))`,
-              }}
+              className="ios-segmented min-w-[186px] grid-cols-3"
             >
               {THEME_OPTIONS.map((option) => (
                 <button

@@ -31,7 +31,9 @@ The bottom bar holds five tabs in order: `Sections · Roster · Scanner · Passe
 
 #### Back up and configure Settings
 
-Open the **Settings** tab to adjust **Class Session Defaults** (**Late Grace Period**, **Time Limit**, **Scan Audio Tone**, and **Preferred Camera**), open **Tools & Guide** (**Printable QR Cards** and this offline **Teacher User Manual**), manage backups, or delete data under **Delete Data**.
+Open the **Settings** tab to adjust **Class Session Defaults** (**Late Grace Period**, **Time Limit**, **Scan Audio Tone**, and **Preferred Camera**), open **Tools & Guide** (**Printable QR Cards** and this offline **Teacher User Manual**), switch **Appearance** themes, manage backups, or delete data under **Delete Data**.
+
+Under **Appearance**, switch **Theme** between **Light**, **Dark**, and **Pink** at any time. CheckR defaults to **Light** and saves your choice on that device only, so restoring a JSON backup from another device keeps the current device's theme. Printable QR cards stay black-on-white, and the live camera viewfinder stays dark.
 
 CheckR also shows a banner if 7 days pass with new records that have not been backed up (**Back Up Now** or **Remind Later**). You can export or restore a schema v2 JSON backup at any time:
 

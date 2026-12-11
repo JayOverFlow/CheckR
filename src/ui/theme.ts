@@ -3,6 +3,7 @@ export const THEME_STORAGE_KEY = 'checkr-theme';
 export const THEME_OPTIONS = [
   { id: 'light', label: 'Light', colorScheme: 'light', themeColor: '#F2F2F7' },
   { id: 'dark', label: 'Dark', colorScheme: 'dark', themeColor: '#0D0E12' },
+  { id: 'pink', label: 'Pink', colorScheme: 'light', themeColor: '#FDF4F7' },
 ] as const;
 
 export type AppTheme = (typeof THEME_OPTIONS)[number]['id'];

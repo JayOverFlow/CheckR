@@ -58,9 +58,9 @@ function createTargetStub() {
 }
 
 describe('theme controller', () => {
-  it('exposes Light and Dark options with Light first', () => {
-    expect(THEME_OPTIONS.map((opt) => opt.id)).toEqual(['light', 'dark']);
-    expect(THEME_OPTIONS.map((opt) => opt.label)).toEqual(['Light', 'Dark']);
+  it('exposes Light, Dark, and Pink options with Light first', () => {
+    expect(THEME_OPTIONS.map((opt) => opt.id)).toEqual(['light', 'dark', 'pink']);
+    expect(THEME_OPTIONS.map((opt) => opt.label)).toEqual(['Light', 'Dark', 'Pink']);
   });
 
   it('defaults to light when value is empty or invalid', () => {
@@ -70,6 +70,7 @@ describe('theme controller', () => {
     expect(resolveTheme('sepia')).toBe('light');
     expect(resolveTheme(123)).toBe('light');
     expect(resolveTheme('dark')).toBe('dark');
+    expect(resolveTheme('pink')).toBe('pink');
     expect(resolveTheme('light')).toBe('light');
   });
 
@@ -81,6 +82,9 @@ describe('theme controller', () => {
     expect(
       readStoredTheme(createMemoryStorage({ [THEME_STORAGE_KEY]: 'dark' })),
     ).toBe('dark');
+    expect(
+      readStoredTheme(createMemoryStorage({ [THEME_STORAGE_KEY]: 'pink' })),
+    ).toBe('pink');
     expect(
       readStoredTheme({
         getItem() {
@@ -94,6 +98,9 @@ describe('theme controller', () => {
     const storage = createMemoryStorage();
     expect(writeStoredTheme('dark', storage)).toBe(true);
     expect(storage.snapshot()).toEqual({ [THEME_STORAGE_KEY]: 'dark' });
+
+    expect(writeStoredTheme('pink', storage)).toBe(true);
+    expect(storage.snapshot()).toEqual({ [THEME_STORAGE_KEY]: 'pink' });
 
     expect(writeStoredTheme('light', storage)).toBe(true);
     expect(storage.snapshot()).toEqual({ [THEME_STORAGE_KEY]: 'light' });
@@ -114,6 +121,11 @@ describe('theme controller', () => {
     expect(attrs.get('data-theme')).toBe('dark');
     expect(style.colorScheme).toBe('dark');
     expect(metaAttrs.get('content')).toBe('#0D0E12');
+
+    applyTheme('pink', target);
+    expect(attrs.get('data-theme')).toBe('pink');
+    expect(style.colorScheme).toBe('light');
+    expect(metaAttrs.get('content')).toBe('#FDF4F7');
 
     applyTheme('light', target);
     expect(attrs.get('data-theme')).toBe('light');
@@ -137,6 +149,15 @@ describe('theme controller', () => {
 
     expect(initAppTheme({ storage, target })).toBe('dark');
     expect(attrs.get('data-theme')).toBe('dark');
+
+    expect(setAppTheme('pink', { storage, target })).toBe('pink');
+    expect(storage.getItem(THEME_STORAGE_KEY)).toBe('pink');
+    expect(attrs.get('data-theme')).toBe('pink');
+    expect(style.colorScheme).toBe('light');
+    expect(metaAttrs.get('content')).toBe('#FDF4F7');
+
+    expect(initAppTheme({ storage, target })).toBe('pink');
+    expect(attrs.get('data-theme')).toBe('pink');
   });
 
   it('keeps theme preference in localStorage and excludes it from AppSettings and JSON backups', async () => {
@@ -197,6 +218,11 @@ describe('theme controller', () => {
     expect(darkRun.attrs.get('data-theme')).toBe('dark');
     expect(darkRun.style.colorScheme).toBe('dark');
     expect(darkRun.metaAttrs.get('content')).toBe('#0D0E12');
+
+    const pinkRun = runBoot({ [THEME_STORAGE_KEY]: 'pink' });
+    expect(pinkRun.attrs.get('data-theme')).toBe('pink');
+    expect(pinkRun.style.colorScheme).toBe('light');
+    expect(pinkRun.metaAttrs.get('content')).toBe('#FDF4F7');
 
     const fallbackRun = runBoot({ [THEME_STORAGE_KEY]: 'unknown' });
     expect(fallbackRun.attrs.get('data-theme')).toBe('light');
