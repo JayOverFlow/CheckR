@@ -44,7 +44,7 @@ interface SectionsViewProps {
   activeSectionId: string | null;
   activeClassSessionId: string | null;
   onSelectSection: (sectionId: string) => void;
-  onOpenSessionScanner: (classSessionId: string) => void;
+  onOpenSessionScanner: (classSession: ClassSession) => void;
   onOpenSessionRoster: (classSessionId: string) => void;
   onPrintReplacementCard?: (sectionId: string, studentId: string) => void;
   onToast?: (message: string) => void;
@@ -488,7 +488,7 @@ export function SectionsView({
       });
       setShowOpenSession(false);
       onToast?.(`Opened Class Session for ${activeSection.name}.`);
-      onOpenSessionScanner(created.id);
+      onOpenSessionScanner(created);
     } catch (err) {
       setErrorBanner(getErrorMessage(err));
     }
@@ -512,7 +512,7 @@ export function SectionsView({
       {errorBanner && (
         <div
           role="alert"
-          className="ios-reveal flex items-start justify-between gap-3 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3.5 py-2.5 text-sm text-[#7F1D1D]"
+          className="ios-reveal flex items-start justify-between gap-3 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3.5 py-2.5 text-sm text-[var(--alert-ink)]"
         >
           <div className="flex items-start gap-2 pt-0.5">
             <AlertCircle
@@ -525,7 +525,7 @@ export function SectionsView({
             type="button"
             onClick={() => setErrorBanner(null)}
             aria-label="Dismiss error"
-            className="inline-flex items-center justify-center rounded-lg px-2 text-[#7F1D1D] hover:bg-black/5"
+            className="inline-flex items-center justify-center rounded-lg px-2 text-[var(--alert-ink)] hover:bg-[var(--ink)]/10"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -631,7 +631,7 @@ export function SectionsView({
                   type="button"
                   onClick={() => {
                     unlockScanAudio();
-                    onOpenSessionScanner(openSession.id);
+                    onOpenSessionScanner(openSession);
                   }}
                   className="ios-btn-primary text-xs"
                 >
@@ -948,7 +948,7 @@ export function SectionsView({
           {newSectionError && (
             <div
               role="alert"
-              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
             >
               <AlertCircle
                 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
@@ -1027,7 +1027,7 @@ export function SectionsView({
           {renameSectionError && (
             <div
               role="alert"
-              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
             >
               <AlertCircle
                 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
@@ -1110,7 +1110,7 @@ export function SectionsView({
           {addStudentError && (
             <div
               role="alert"
-              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
             >
               <AlertCircle
                 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
@@ -1243,7 +1243,7 @@ export function SectionsView({
             {sheetError && (
               <div
                 role="alert"
-                className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+                className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
               >
                 <AlertCircle
                   className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
@@ -1419,7 +1419,7 @@ export function SectionsView({
                         type="button"
                         disabled={regenerating}
                         onClick={handleConfirmRegenerate}
-                        className="flex-1 rounded-[8px] bg-[var(--hallpass)] px-3 text-xs font-semibold text-white disabled:opacity-50"
+                        className="flex-1 rounded-[8px] bg-[var(--hallpass)] px-3 text-xs font-semibold text-[var(--on-accent)] disabled:opacity-50"
                       >
                         {regenerating ? 'Regenerating…' : 'Confirm Regenerate'}
                       </button>

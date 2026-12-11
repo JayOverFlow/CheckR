@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
+
   /* CheckR iOS monochrome grouped surfaces */
   --desk: #E5E5EA;
   --paper: #F2F2F7;
@@ -13,9 +15,17 @@
   --ink: #1C1C1E;
   --primary: #111111;
   --primary-strong: #2C2C2E;
+  --on-primary: #FFFFFF;
+  --on-accent: #FFFFFF;
+  --toast-icon: #34D399;
   --ink-muted: #52525B;
   --outline: #636366;
   --focus-ring: rgba(17, 17, 17, 0.45);
+  --shadow-soft: rgba(17, 17, 17, 0.08);
+  --focus-glow: rgba(17, 17, 17, 0.12);
+  --focus-glow-strong: rgba(17, 17, 17, 0.14);
+  --sheet-shadow: rgba(17, 17, 17, 0.22);
+  --backdrop: rgba(17, 17, 17, 0.42);
 
   /* Optical viewfinder chamber */
   --chamber: #090D12;
@@ -35,6 +45,7 @@
 
   --alert: #C81E1E;
   --alert-soft: #FEE2E2;
+  --alert-ink: #7F1D1D;
 
   --excused: #334155;
   --excused-soft: #E2E8F0;
@@ -45,6 +56,96 @@
   --font-mono: "Source Code Pro", ui-monospace, "SF Mono", Menlo, monospace;
 
   --target-size: 44px;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --desk: #000000;
+  --paper: #0D0E12;
+  --surface: #181A20;
+  --surface-low: #21242C;
+  --surface-subtle: #282C36;
+  --surface-high: #343946;
+  --border: #2E323D;
+  --border-strong: #3F4452;
+  --ink: #F4F4F6;
+  --primary: #F4F4F6;
+  --primary-strong: #D8DAE0;
+  --on-primary: #111111;
+  --on-accent: #111111;
+  --toast-icon: #15803D;
+  --ink-muted: #A1A6B3;
+  --outline: #8E93A2;
+  --focus-ring: rgba(244, 244, 246, 0.55);
+  --shadow-soft: rgba(0, 0, 0, 0.35);
+  --focus-glow: rgba(244, 244, 246, 0.2);
+  --focus-glow-strong: rgba(244, 244, 246, 0.28);
+  --sheet-shadow: rgba(0, 0, 0, 0.65);
+  --backdrop: rgba(0, 0, 0, 0.68);
+
+  --attendance: #34D399;
+  --attendance-strong: #6EE7B7;
+  --attendance-soft: #0D332A;
+
+  --success: #4ADE80;
+  --success-soft: #0F2E1E;
+
+  --hallpass: #F59E0B;
+  --hallpass-soft: #332206;
+  --hallpass-ink: #FCD34D;
+
+  --alert: #F87171;
+  --alert-soft: #3B1216;
+  --alert-ink: #FCA5A5;
+
+  --excused: #94A3B8;
+  --excused-soft: #1E293B;
+}
+
+[data-theme="pink"] {
+  color-scheme: light;
+
+  --desk: #F2DCE4;
+  --paper: #FDF4F7;
+  --surface: #FFFFFF;
+  --surface-low: #FAF0F4;
+  --surface-subtle: #F4DFE7;
+  --surface-high: #E9C8D5;
+  --border: #E7C8D4;
+  --border-strong: #D8AEBF;
+  --ink: #2A1520;
+  --primary: #9D174D;
+  --primary-strong: #831843;
+  --on-primary: #FFFFFF;
+  --on-accent: #FFFFFF;
+  --toast-icon: #6EE7B7;
+  --ink-muted: #6B4457;
+  --outline: #7E5268;
+  --focus-ring: rgba(157, 23, 77, 0.45);
+  --shadow-soft: rgba(42, 21, 32, 0.08);
+  --focus-glow: rgba(157, 23, 77, 0.14);
+  --focus-glow-strong: rgba(157, 23, 77, 0.2);
+  --sheet-shadow: rgba(42, 21, 32, 0.22);
+  --backdrop: rgba(42, 21, 32, 0.42);
+
+  --attendance: #135D4B;
+  --attendance-strong: #0E493B;
+  --attendance-soft: #E6F4EF;
+
+  --success: #15803D;
+  --success-soft: #DCFCE7;
+
+  --hallpass: #B45309;
+  --hallpass-soft: #FEF3C7;
+  --hallpass-ink: #92400E;
+
+  --alert: #C81E1E;
+  --alert-soft: #FEE2E2;
+  --alert-ink: #7F1D1D;
+
+  --excused: #6D28D9;
+  --excused-soft: #F3E8FF;
 }
 
 html,
@@ -179,7 +280,7 @@ body {
   .ios-seg-btn[aria-pressed="true"] {
     background: var(--surface);
     color: var(--ink);
-    box-shadow: 0 1px 2px rgba(17, 17, 17, 0.08);
+    box-shadow: 0 1px 2px var(--shadow-soft);
   }
 
   .ios-btn-primary {
@@ -189,7 +290,7 @@ body {
     gap: 6px;
     border-radius: 8px;
     background: var(--primary);
-    color: #FFFFFF;
+    color: var(--on-primary);
     padding: 0 14px;
     font-size: 0.875rem;
     font-weight: 600;
@@ -226,7 +327,7 @@ body {
   .ios-btn-secondary:focus-visible {
     outline: none;
     border-color: var(--outline);
-    box-shadow: 0 0 0 3px rgba(17, 17, 17, 0.12);
+    box-shadow: 0 0 0 3px var(--focus-glow);
   }
 
   .ios-btn-secondary:disabled {
@@ -249,13 +350,13 @@ body {
   .ios-input:focus {
     background-color: var(--surface);
     border-color: var(--outline);
-    box-shadow: 0 0 0 3px rgba(17, 17, 17, 0.08);
+    box-shadow: 0 0 0 3px var(--focus-glow);
     outline: none;
   }
 
   .ios-input:focus-visible {
     border-color: var(--ink-muted);
-    box-shadow: 0 0 0 3px rgba(17, 17, 17, 0.14);
+    box-shadow: 0 0 0 3px var(--focus-glow-strong);
     outline: none;
   }
 
@@ -293,6 +394,14 @@ body {
     background-size: 16px 16px;
   }
 
+  [data-theme="dark"] select.ios-input {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23A1A6B3' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+
+  [data-theme="pink"] select.ios-input {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%237E5268' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+
   .ios-top-header {
     padding-top: max(8px, env(safe-area-inset-top, 0px));
   }
@@ -327,7 +436,7 @@ dialog.bottom-sheet {
   padding: 10px 16px max(18px, env(safe-area-inset-bottom, 0px));
   max-height: 88dvh;
   overflow-y: auto;
-  box-shadow: 0 -10px 32px rgba(17, 17, 17, 0.22);
+  box-shadow: 0 -10px 32px var(--sheet-shadow);
   opacity: 0;
   transition-property: opacity, transform, display, overlay;
   transition-duration: 240ms;
@@ -387,7 +496,7 @@ dialog.bottom-sheet::backdrop {
 }
 
 dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
-  background-color: rgba(17, 17, 17, 0.42);
+  background-color: var(--backdrop);
 }
 
 @starting-style {
@@ -745,12 +854,12 @@ dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
 
   .mode-switch-btn.active-attendance {
     background: var(--attendance);
-    color: #FFFFFF;
+    color: var(--on-accent);
   }
 
   .mode-switch-btn.active-hallpass {
     background: var(--hallpass);
-    color: #FFFFFF;
+    color: var(--on-accent);
   }
 
   .ios-btn-primary:active:not(:disabled),

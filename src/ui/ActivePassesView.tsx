@@ -361,7 +361,7 @@ export function ActivePassesView({
               <button
                 type="button"
                 onClick={() => setSegment('active')}
-                className="rounded-md bg-[var(--alert)] px-2.5 text-xs font-semibold text-white"
+                className="rounded-md bg-[var(--alert)] px-2.5 text-xs font-semibold text-[var(--on-accent)]"
               >
                 View Active
               </button>
@@ -372,7 +372,7 @@ export function ActivePassesView({
         {errorBanner && (
           <div
             role="alert"
-            className="ios-reveal flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+            className="ios-reveal flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
           >
             <div className="flex items-start gap-2 pt-0.5">
               <AlertCircle
@@ -385,7 +385,7 @@ export function ActivePassesView({
               type="button"
               onClick={() => setErrorBanner(null)}
               aria-label="Dismiss error"
-              className="inline-flex items-center justify-center rounded-lg px-2 text-[#7F1D1D]"
+              className="inline-flex items-center justify-center rounded-lg px-2 text-[var(--alert-ink)]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -428,7 +428,7 @@ export function ActivePassesView({
                             {student.lastName}, {student.firstName}
                           </p>
                           {isOverTime && (
-                            <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-white">
+                            <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
                               Over Time
                             </span>
                           )}
@@ -465,7 +465,7 @@ export function ActivePassesView({
                         type="button"
                         disabled={isReturning}
                         onClick={() => handleReturnPass(hallPass.id)}
-                        className="flex-1 rounded-[8px] bg-[var(--attendance)] px-3 text-sm font-semibold text-white hover:bg-[var(--attendance-strong)] disabled:opacity-50"
+                        className="flex-1 rounded-[8px] bg-[var(--attendance)] px-3 text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--attendance-strong)] disabled:opacity-50"
                       >
                         {isReturning ? 'Marking Returned…' : 'Mark Returned'}
                       </button>
@@ -523,7 +523,7 @@ export function ActivePassesView({
                           {hallPass.status}
                         </span>
                         {isOverTime && (
-                          <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-white">
+                          <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
                             Over Time
                           </span>
                         )}

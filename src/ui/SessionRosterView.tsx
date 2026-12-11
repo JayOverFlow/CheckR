@@ -387,7 +387,7 @@ export function SessionRosterView({
               onClick={() => {
                 void handleOpenCloseDialog();
               }}
-              className="shrink-0 rounded-[8px] border border-[var(--alert)]/40 bg-[var(--alert-soft)] px-3 text-xs font-semibold text-[var(--alert)] hover:bg-[#FECACA]"
+              className="shrink-0 rounded-[8px] border border-[var(--alert)]/40 bg-[var(--alert-soft)] px-3 text-xs font-semibold text-[var(--alert)] hover:bg-[var(--alert)] hover:text-[var(--on-accent)]"
             >
               Close Session
             </button>
@@ -484,7 +484,7 @@ export function SessionRosterView({
         {errorBanner && (
           <div
             role="alert"
-            className="ios-reveal flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+            className="ios-reveal flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
           >
             <div className="flex items-start gap-2 pt-0.5">
               <AlertCircle
@@ -497,7 +497,7 @@ export function SessionRosterView({
               type="button"
               onClick={() => setErrorBanner(null)}
               aria-label="Dismiss error"
-              className="inline-flex items-center justify-center rounded-lg px-2 text-[#7F1D1D]"
+              className="inline-flex items-center justify-center rounded-lg px-2 text-[var(--alert-ink)]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -551,7 +551,7 @@ export function SessionRosterView({
                     onClick={() => setStatusFilter(filter)}
                     className={`tabular shrink-0 rounded-full px-3.5 text-xs font-semibold transition-colors ${
                       selected
-                        ? 'bg-[var(--primary)] text-white'
+                        ? 'bg-[var(--primary)] text-[var(--on-primary)]'
                         : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
                     }`}
                   >
@@ -822,7 +822,7 @@ export function SessionRosterView({
                         {hallPass.status}
                       </span>
                       {isOverTime && (
-                        <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-white">
+                        <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
                           Over Time
                         </span>
                       )}
@@ -937,7 +937,7 @@ export function SessionRosterView({
                           }
                           className={
                             choice === 'returnNow'
-                              ? 'rounded-[8px] border border-[var(--attendance)] bg-[var(--attendance)] px-2 text-xs font-semibold text-white'
+                              ? 'rounded-[8px] border border-[var(--attendance)] bg-[var(--attendance)] px-2 text-xs font-semibold text-[var(--on-accent)]'
                               : 'ios-btn-secondary px-2 text-xs'
                           }
                         >
@@ -954,7 +954,7 @@ export function SessionRosterView({
                           }
                           className={
                             choice === 'unreturned'
-                              ? 'rounded-[8px] border border-[var(--hallpass)] bg-[var(--hallpass)] px-2 text-xs font-semibold text-white'
+                              ? 'rounded-[8px] border border-[var(--hallpass)] bg-[var(--hallpass)] px-2 text-xs font-semibold text-[var(--on-accent)]'
                               : 'ios-btn-secondary px-2 text-xs'
                           }
                         >
@@ -981,7 +981,7 @@ export function SessionRosterView({
               type="button"
               disabled={closingSession}
               onClick={handleConfirmClose}
-              className="flex-1 rounded-[8px] bg-[var(--alert)] px-4 text-sm font-semibold text-white hover:bg-[#A61B1B] disabled:opacity-50"
+              className="flex-1 rounded-[8px] bg-[var(--alert)] px-4 text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--alert-ink)] disabled:opacity-50"
             >
               {closingSession ? 'Closing…' : 'Close Session'}
             </button>

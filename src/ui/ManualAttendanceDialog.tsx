@@ -216,7 +216,7 @@ export function ManualAttendanceDialog({
         {errorMessage && (
           <div
             role="alert"
-            className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+            className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
           >
             <AlertCircle
               className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
@@ -291,7 +291,7 @@ export function ManualAttendanceDialog({
                           {student.lastName}, {student.firstName}
                         </p>
                         {isOverTime && (
-                          <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-white">
+                          <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
                             Over Time
                           </span>
                         )}
@@ -318,7 +318,7 @@ export function ManualAttendanceDialog({
                         type="button"
                         disabled={isSaving}
                         onClick={() => handleManualReturn(activePass)}
-                        className="shrink-0 rounded-[8px] bg-[var(--attendance)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--attendance-strong)]"
+                        className="shrink-0 rounded-[8px] bg-[var(--attendance)] px-3.5 text-xs font-semibold text-[var(--on-accent)] hover:bg-[var(--attendance-strong)]"
                       >
                         Mark Returned
                       </button>
@@ -330,7 +330,7 @@ export function ManualAttendanceDialog({
                           handleClose();
                           onStartHallPass?.(student);
                         }}
-                        className="shrink-0 rounded-[8px] bg-[var(--hallpass)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--hallpass-ink)]"
+                        className="shrink-0 rounded-[8px] bg-[var(--hallpass)] px-3.5 text-xs font-semibold text-[var(--on-accent)] hover:bg-[var(--hallpass-ink)]"
                       >
                         Issue Hall Pass
                       </button>

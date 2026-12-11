@@ -162,7 +162,7 @@ export function HallPassEditDialog({
           {errorMessage && (
             <div
               role="alert"
-              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
             >
               <AlertCircle
                 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
@@ -273,7 +273,7 @@ export function HallPassEditDialog({
                 type="button"
                 disabled={saving}
                 onClick={handleDelete}
-                className="inline-flex items-center gap-1.5 rounded-[8px] bg-[var(--alert)] px-3 text-xs font-semibold text-white"
+                className="inline-flex items-center gap-1.5 rounded-[8px] bg-[var(--alert)] px-3 text-xs font-semibold text-[var(--on-accent)]"
               >
                 Confirm Delete
               </button>

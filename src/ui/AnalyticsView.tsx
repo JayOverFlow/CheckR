@@ -681,7 +681,7 @@ export function AnalyticsView({
               className={`ios-reveal flex items-start justify-between gap-2 rounded-[10px] border px-3 py-2.5 text-xs ${
                 exportNotice.tone === 'success'
                   ? 'border-[var(--attendance)]/35 bg-[var(--attendance-soft)] text-[var(--attendance-strong)]'
-                  : 'border-[var(--alert)]/40 bg-[var(--alert-soft)] text-[#7F1D1D]'
+                  : 'border-[var(--alert)]/40 bg-[var(--alert-soft)] text-[var(--alert-ink)]'
               }`}
             >
               <div className="flex min-w-0 items-start gap-2 pt-0.5">
