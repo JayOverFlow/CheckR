@@ -65,6 +65,7 @@ import {
 import { PwaUpdateBanner } from './PwaUpdateBanner.tsx';
 import { ScannerView } from './ScannerView.tsx';
 import { SectionsView } from './SectionsView.tsx';
+import { resolveActiveClassSession } from './sessionSelection.ts';
 import { SessionRosterView } from './SessionRosterView.tsx';
 import { SettingsView } from './SettingsView.tsx';
 import { UserManualView } from './UserManualView.tsx';
@@ -79,6 +80,8 @@ export function App() {
   const [activeClassSessionId, setActiveClassSessionId] = useState<
     string | null
   >(null);
+  const [pendingClassSession, setPendingClassSession] =
+    useState<ClassSession | null>(null);
   const [scanMode, setScanMode] = useState<ScanMode>('attendance');
   const [cardPrintPreset, setCardPrintPreset] =
     useState<CardPrintPreset | null>(null);
@@ -114,12 +117,33 @@ export function App() {
     [] as ClassSession[],
   );
 
+  const resolvedClassSession = resolveActiveClassSession({
+    activeSectionId,
+    sectionSessions,
+    activeClassSessionId,
+    pendingSession: pendingClassSession,
+  });
+  const resolvedClassSessionId = resolvedClassSession.activeClassSessionId;
+  const activeClassSession = resolvedClassSession.activeClassSession;
+
   const activePasses = useLiveQuery(
-    () =>
-      activeClassSessionId
-        ? checkRService.listActiveHallPasses(activeClassSessionId)
-        : Promise.resolve([] as HallPassView[]),
-    [activeClassSessionId],
+    async () => {
+      if (!resolvedClassSessionId) return [] as HallPassView[];
+      try {
+        return await checkRService.listActiveHallPasses(
+          resolvedClassSessionId,
+        );
+      } catch (err) {
+        if (
+          err instanceof Error &&
+          err.message === 'Class Session not found.'
+        ) {
+          return [] as HallPassView[];
+        }
+        throw err;
+      }
+    },
+    [resolvedClassSessionId],
     [] as HallPassView[],
   );
 
@@ -151,23 +175,21 @@ export function App() {
   }, [sections, activeSectionId]);
 
   useEffect(() => {
-    if (sectionSessions.length === 0) {
-      if (activeClassSessionId !== null) setActiveClassSessionId(null);
-      return;
+    if (resolvedClassSessionId !== activeClassSessionId) {
+      setActiveClassSessionId(resolvedClassSessionId);
     }
-    if (
-      !activeClassSessionId ||
-      !sectionSessions.some((s) => s.id === activeClassSessionId)
-    ) {
-      const openSession = sectionSessions.find((s) => s.status === 'Open');
-      setActiveClassSessionId((openSession ?? sectionSessions[0]).id);
+    if (resolvedClassSession.pendingSession !== pendingClassSession) {
+      setPendingClassSession(resolvedClassSession.pendingSession);
     }
-  }, [sectionSessions, activeClassSessionId]);
+  }, [
+    resolvedClassSessionId,
+    resolvedClassSession.pendingSession,
+    activeClassSessionId,
+    pendingClassSession,
+  ]);
 
   const activeSection =
     sections.find((s) => s.id === activeSectionId) ?? null;
-  const activeClassSession =
-    sectionSessions.find((s) => s.id === activeClassSessionId) ?? null;
 
   const activePassCount = activePasses.length;
   const passTimeLimitMinutes =
@@ -184,14 +206,14 @@ export function App() {
   const overTimeEvaluation = useMemo(
     () =>
       evaluateOverTimeAlerts(overTimeState, {
-        activeClassSessionId,
+        activeClassSessionId: resolvedClassSessionId,
         passes: activePasses,
         passTimeLimitMinutes,
         nowMs: nowTick,
       }),
     [
       overTimeState,
-      activeClassSessionId,
+      resolvedClassSessionId,
       activePasses,
       passTimeLimitMinutes,
       nowTick,
@@ -250,16 +272,23 @@ export function App() {
     setNavState((prev) => navigateBack(prev));
   }
 
+  function handleSelectClassSession(classSessionId: string) {
+    setPendingClassSession(null);
+    setActiveClassSessionId(classSessionId);
+  }
+
   function handleOpenSessionScanner(
-    classSessionId: string,
+    classSession: ClassSession,
     mode: ScanMode = 'attendance',
   ) {
-    setActiveClassSessionId(classSessionId);
+    setPendingClassSession(classSession);
+    setActiveClassSessionId(classSession.id);
     setScanMode(mode);
     handleNavigate('sessionScanner');
   }
 
   function handleOpenSessionRoster(classSessionId: string) {
+    setPendingClassSession(null);
     setActiveClassSessionId(classSessionId);
     handleNavigate('sessionRoster');
   }
@@ -563,10 +592,10 @@ export function App() {
                 service={checkRService}
                 sections={sections}
                 activeSectionId={activeSectionId}
-                activeClassSessionId={activeClassSessionId}
+                activeClassSessionId={resolvedClassSessionId}
                 onSelectSection={setActiveSectionId}
-                onOpenSessionScanner={(sessionId) =>
-                  handleOpenSessionScanner(sessionId, 'attendance')
+                onOpenSessionScanner={(classSession) =>
+                  handleOpenSessionScanner(classSession, 'attendance')
                 }
                 onOpenSessionRoster={handleOpenSessionRoster}
                 onPrintReplacementCard={handlePrintReplacementCard}
@@ -601,8 +630,8 @@ export function App() {
               <SessionRosterView
                 service={checkRService}
                 activeSection={activeSection}
-                classSessionId={activeClassSessionId}
-                onSelectSession={setActiveClassSessionId}
+                classSessionId={resolvedClassSessionId}
+                onSelectSession={handleSelectClassSession}
                 onOpenSections={() => handleNavigate('sections')}
                 onToast={showToast}
               />
@@ -611,8 +640,8 @@ export function App() {
               <ActivePassesView
                 service={checkRService}
                 activeSection={activeSection}
-                classSessionId={activeClassSessionId}
-                onSelectSession={setActiveClassSessionId}
+                classSessionId={resolvedClassSessionId}
+                onSelectSession={handleSelectClassSession}
                 onOpenSections={() => handleNavigate('sections')}
                 onToast={showToast}
               />
