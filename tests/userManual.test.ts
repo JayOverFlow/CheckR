@@ -216,6 +216,10 @@ describe('CheckR Offline Teacher User Manual Parser', () => {
       'Tools & Guide',
       'Printable QR Cards',
       'Teacher User Manual',
+      'Appearance',
+      'Light',
+      'Dark',
+      'Pink',
       'Month DD, YYYY',
       'YYYY-MM-DD',
     ]) {
