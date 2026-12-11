@@ -98,7 +98,7 @@ describe('CheckR Printable Cards PDF Builder', () => {
     expect(strokeMatches).toContain('297.64 830.55 m 297.64 666.71 l S');
   });
 
-  it('renders 42mm vector QR modules matching uqr encode(), wraps names, truncates long sections, omits Scan Code & CheckR text, and draws emerald logo', () => {
+  it('renders 42mm vector QR modules matching uqr encode(), wraps names, truncates long sections, omits Scan Code & CheckR text, and draws monochrome logo', () => {
     const text = decodePdfAscii(
       renderPrintableCardsPdf([
         {
@@ -146,7 +146,7 @@ describe('CheckR Printable Cards PDF Builder', () => {
     expect(reconstructed).toEqual(expectedQr.data);
 
     // WinAnsi octal escapes for Ñ (\321), ñ (\361), escaped parens, truncated long Section,
-    // no printed Scan Code or CheckR text, no unused Courier-Bold font, and emerald vector logo commands.
+    // no printed Scan Code or CheckR text, no unused Courier-Bold font, and monochrome vector logo commands.
     expect(text).toContain('\\321');
     expect(text).toContain('\\361');
     expect(text).toContain('\\(Jr.\\)');
@@ -154,9 +154,8 @@ describe('CheckR Printable Cards PDF Builder', () => {
     expect(text).not.toContain('(CheckR) Tj');
     expect(text).not.toContain('/Courier-Bold');
     expect(text).not.toContain('/F3');
-    expect(text).toContain('0.075 0.365 0.294 rg');
-    expect(text).toContain('0.655 0.953 0.816');
-    expect(text).toContain('1 1 1 RG');
+    expect(text).toContain('0.067 0.067 0.067 rg');
+    expect(text).not.toContain('0.075 0.365 0.294 rg');
     expect(text).toContain('...) Tj');
   });
 

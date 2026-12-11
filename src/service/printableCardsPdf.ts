@@ -335,66 +335,31 @@ function buildQrCommands(
 }
 
 /**
- * Emits pure 7-bit ASCII PDF vector commands for the emerald CheckR badge logo
- * (matching `public/favicon.svg`) so brand artwork can be swapped in one place.
+ * Emits pure 7-bit ASCII PDF vector commands for the monochrome CheckR Scan Check
+ * symbol (matching `public/icons/card-symbol.svg`).
  */
 function buildCheckRLogoCommands(
   xPt: number,
   bottomYPt: number,
   sizePt: number,
 ): string[] {
-  const scale = sizePt / 64;
+  const scale = sizePt / 256;
   const k = 0.5522847;
-  const px = (sx: number) => fmtPt(xPt + sx * scale);
-  const py = (sy: number) => fmtPt(bottomYPt + (64 - sy) * scale);
+  const rk = 16 * k;
+  const px = (gx: number) => fmtPt(xPt + (-17.66 + gx * 1.138) * scale);
+  const py = (gy: number) =>
+    fmtPt(bottomYPt + (256 - (-17.66 + gy * 1.138)) * scale);
 
-  const roundedRectFill = (
-    sx: number,
-    sy: number,
-    sw: number,
-    sh: number,
-    sr: number,
-  ): string => {
-    const x0 = xPt + sx * scale;
-    const x1 = xPt + (sx + sw) * scale;
-    const yTop = bottomYPt + (64 - sy) * scale;
-    const yBot = bottomYPt + (64 - (sy + sh)) * scale;
-    const r = sr * scale;
-    const rk = r * k;
-    return [
-      `${fmtPt(x0 + r)} ${fmtPt(yBot)} m`,
-      `${fmtPt(x1 - r)} ${fmtPt(yBot)} l`,
-      `${fmtPt(x1 - r + rk)} ${fmtPt(yBot)} ${fmtPt(x1)} ${fmtPt(yBot + r - rk)} ${fmtPt(x1)} ${fmtPt(yBot + r)} c`,
-      `${fmtPt(x1)} ${fmtPt(yTop - r)} l`,
-      `${fmtPt(x1)} ${fmtPt(yTop - r + rk)} ${fmtPt(x1 - r + rk)} ${fmtPt(yTop)} ${fmtPt(x1 - r)} ${fmtPt(yTop)} c`,
-      `${fmtPt(x0 + r)} ${fmtPt(yTop)} l`,
-      `${fmtPt(x0 + r - rk)} ${fmtPt(yTop)} ${fmtPt(x0)} ${fmtPt(yTop - r + rk)} ${fmtPt(x0)} ${fmtPt(yTop - r)} c`,
-      `${fmtPt(x0)} ${fmtPt(yBot + r)} l`,
-      `${fmtPt(x0)} ${fmtPt(yBot + r - rk)} ${fmtPt(x0 + r - rk)} ${fmtPt(yBot)} ${fmtPt(x0 + r)} ${fmtPt(yBot)} c`,
-      'h f',
-    ].join(' ');
-  };
-
-  const c2 = 2 * k;
   return [
     'q',
-    // Emerald rounded-square badge (#135D4B)
-    '0.075 0.365 0.294 rg',
-    roundedRectFill(0, 0, 64, 64, 14),
-    // Mint corner accents (#A7F3D0)
-    '1 J',
-    '1 j',
-    `${fmtPt(3.5 * scale)} w`,
-    '0.655 0.953 0.816 RG',
-    '0.655 0.953 0.816 rg',
-    `${px(14)} ${py(23)} m ${px(14)} ${py(16)} l ${px(14)} ${py(16 - c2)} ${px(16 - c2)} ${py(14)} ${px(16)} ${py(14)} c ${px(23)} ${py(14)} l S`,
-    `${px(41)} ${py(14)} m ${px(48)} ${py(14)} l ${px(48 + c2)} ${py(14)} ${px(50)} ${py(16 - c2)} ${px(50)} ${py(16)} c ${px(50)} ${py(23)} l S`,
-    `${px(14)} ${py(41)} m ${px(14)} ${py(48)} l ${px(14)} ${py(48 + c2)} ${px(16 - c2)} ${py(50)} ${px(16)} ${py(50)} c ${px(23)} ${py(50)} l S`,
-    roundedRectFill(44, 44, 6, 6, 1.5),
-    // White checkmark (#FFFFFF)
-    '1 1 1 RG',
-    `${fmtPt(6.5 * scale)} w`,
-    `${px(21)} ${py(33.5)} m ${px(28.5)} ${py(41)} l ${px(44)} ${py(24.5)} l S`,
+    // Primary ink (#111111)
+    '0.067 0.067 0.067 rg',
+    // Top-left QR bracket
+    `${px(20)} ${py(108)} m ${px(20)} ${py(36)} l ${px(20)} ${py(36 - rk)} ${px(36 - rk)} ${py(20)} ${px(36)} ${py(20)} c ${px(108)} ${py(20)} l ${px(108)} ${py(48)} l ${px(48)} ${py(48)} l ${px(48)} ${py(108)} l h f`,
+    // Bottom-right QR bracket
+    `${px(236)} ${py(148)} m ${px(236)} ${py(220)} l ${px(236)} ${py(220 + rk)} ${px(220 + rk)} ${py(236)} ${px(220)} ${py(236)} c ${px(148)} ${py(236)} l ${px(148)} ${py(208)} l ${px(208)} ${py(208)} l ${px(208)} ${py(148)} l h f`,
+    // Checkmark
+    `${px(78)} ${py(108)} m ${px(110)} ${py(140)} l ${px(178)} ${py(72)} l ${px(200)} ${py(94)} l ${px(110)} ${py(184)} l ${px(56)} ${py(130)} l h f`,
     'Q',
   ];
 }

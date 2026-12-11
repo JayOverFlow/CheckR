@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="256" viewBox="0 0 960 256" fill="none"><title>CheckR logo</title>
+  
+  <!-- Symbol (28..228) -->
+  <path d="M28 104V44A16 16 0 0 1 44 28H104V52H52V104H28Z" fill="#ffffff"/>
+  <path d="M228 152V212A16 16 0 0 1 212 228H152V204H204V152H228Z" fill="#ffffff"/>
+  <path d="M78 112L110 144L180 74L200 94L110 184L58 132L78 112Z" fill="#ffffff"/>
+  <!-- Wordmark (x=276, y=48) -->
+  <g transform="translate(276 48)">
+    <path d="M90 30A50 50 0 0 0 0 60V100A50 50 0 0 0 90 130L72.4 116.8A28 28 0 0 1 22 100V60A28 28 0 0 1 72.4 43.2L90 30Z" fill="#ffffff"/>
+    <path d="M114 10H136V59.9A44 44 0 0 1 202 98V150H180V98A22 22 0 0 0 136 98V150H114V10Z" fill="#ffffff"/>
+    <path fill-rule="evenodd" clip-rule="evenodd" d="M318 112H245.1A26 26 0 0 0 292 120L311.6 126A48 48 0 1 1 318 102V112ZM246 92H294A26 26 0 0 0 246 92Z" fill="#ffffff"/>
+    <path d="M422.4 73.2A48 48 0 1 0 422.4 130.8L404.8 117.6A26 26 0 1 1 404.8 86.4L422.4 73.2Z" fill="#ffffff"/>
+    <path d="M442 10H464V94L504 54H534L484 104L530 150H500L464 114V150H442V10Z" fill="#ffffff"/>
+    <path fill-rule="evenodd" clip-rule="evenodd" d="M554 10H604A41 41 0 0 1 604 92H594L652 150H622L576 104V150H554V10ZM576 32V70H604A19 19 0 0 0 604 32H576Z" fill="#ffffff"/>
+  </g>
+</svg>

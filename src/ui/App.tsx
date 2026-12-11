@@ -378,12 +378,14 @@ export function App() {
             }
             className="flex min-w-0 items-center gap-2.5 rounded-lg pr-2 text-left hover:bg-[var(--surface-subtle)]/70"
           >
-            <span
+            <img
+              src="/icons/app-icon.svg"
+              alt=""
               aria-hidden="true"
-              className="font-display flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] bg-[var(--primary)] text-sm font-bold text-white"
-            >
-              C
-            </span>
+              width={28}
+              height={28}
+              className="h-7 w-7 shrink-0"
+            />
             <span className="truncate text-[15px] font-semibold text-[var(--ink)]">
               {activeSection ? activeSection.name : 'CheckR'}
             </span>

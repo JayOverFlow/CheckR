@@ -10,7 +10,13 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',
       strategies: 'generateSW',
-      includeAssets: ['favicon.svg', 'icons/*.png', 'wasm/zxing_reader.wasm'],
+      includeAssets: [
+        'favicon.svg',
+        'icons/app-icon.svg',
+        'icons/card-symbol.svg',
+        'icons/*.png',
+        'wasm/zxing_reader.wasm',
+      ],
       manifest: {
         name: 'CheckR',
         short_name: 'CheckR',
@@ -34,7 +40,7 @@ export default defineConfig({
             purpose: 'any',
           },
           {
-            src: '/icons/icon-512.png',
+            src: '/icons/icon-512-maskable.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
