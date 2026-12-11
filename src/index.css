@@ -13,6 +13,7 @@
   --ink: #1C1C1E;
   --primary: #111111;
   --primary-strong: #2C2C2E;
+  --on-primary: #FFFFFF;
   --ink-muted: #52525B;
   --outline: #636366;
   --focus-ring: rgba(17, 17, 17, 0.45);
@@ -35,6 +36,7 @@
 
   --alert: #C81E1E;
   --alert-soft: #FEE2E2;
+  --alert-ink: #7F1D1D;
 
   --excused: #334155;
   --excused-soft: #E2E8F0;
@@ -189,7 +191,7 @@ body {
     gap: 6px;
     border-radius: 8px;
     background: var(--primary);
-    color: #FFFFFF;
+    color: var(--on-primary);
     padding: 0 14px;
     font-size: 0.875rem;
     font-weight: 600;

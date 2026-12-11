@@ -182,7 +182,7 @@ export function BulkImportDialog({
           {errorMessage && (
             <div
               role="alert"
-              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
             >
               <AlertCircle
                 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"

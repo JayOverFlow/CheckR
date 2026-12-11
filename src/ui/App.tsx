@@ -398,7 +398,7 @@ export function App() {
             aria-current={activeView === 'analytics' ? 'page' : undefined}
             className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-colors ${
               activeView === 'analytics'
-                ? 'border-[var(--primary)] bg-[var(--primary)] text-white'
+                ? 'border-[var(--primary)] bg-[var(--primary)] text-[var(--on-primary)]'
                 : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)] hover:bg-[var(--surface-low)]'
             }`}
           >
@@ -507,7 +507,7 @@ export function App() {
           {overTimeBannerPasses.length > 0 && (
             <div
               role="alert"
-              className={`ios-reveal shrink-0 flex items-center justify-between gap-2.5 rounded-[10px] border border-[var(--alert)]/40 bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D] ${
+              className={`ios-reveal shrink-0 flex items-center justify-between gap-2.5 rounded-[10px] border border-[var(--alert)]/40 bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)] ${
                 isLiveScannerLayout ? 'mx-3 my-2' : 'mx-4 mt-3'
               }`}
             >
@@ -544,7 +544,7 @@ export function App() {
                     )
                   }
                   aria-label="Dismiss Over Time alert"
-                  className="inline-flex items-center justify-center rounded-lg px-2 text-[#7F1D1D] hover:bg-black/5"
+                  className="inline-flex items-center justify-center rounded-lg px-2 text-[var(--alert-ink)] hover:bg-black/5"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -652,7 +652,7 @@ export function App() {
           >
             <div
               key={toast.id}
-              className="ios-toast-pill inline-flex max-w-full items-center gap-2 rounded-full border border-white/15 bg-[var(--primary)] px-3.5 py-2 text-[13px] font-medium text-white shadow-[0_8px_24px_rgba(17,17,17,0.22)]"
+              className="ios-toast-pill inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--on-primary)]/15 bg-[var(--primary)] px-3.5 py-2 text-[13px] font-medium text-[var(--on-primary)] shadow-[0_8px_24px_rgba(17,17,17,0.22)]"
             >
               <CheckCircle2
                 className="h-4 w-4 shrink-0 text-emerald-400"
@@ -755,8 +755,8 @@ function BottomTabButton({
             aria-hidden="true"
             className={`inline-flex h-8 w-12 items-center justify-center rounded-full transition-all ${
               active
-                ? 'bg-[var(--primary)] text-white shadow-[0_2px_8px_rgba(17,17,17,0.22)] ring-2 ring-[var(--primary)]/20 ring-offset-1 ring-offset-[var(--surface)]'
-                : 'bg-[var(--primary-strong)] text-white shadow-[0_1px_4px_rgba(17,17,17,0.16)]'
+                ? 'bg-[var(--primary)] text-[var(--on-primary)] shadow-[0_2px_8px_rgba(17,17,17,0.22)] ring-2 ring-[var(--primary)]/20 ring-offset-1 ring-offset-[var(--surface)]'
+                : 'bg-[var(--primary-strong)] text-[var(--on-primary)] shadow-[0_1px_4px_rgba(17,17,17,0.16)]'
             }`}
           >
             <Icon className="h-[18px] w-[18px]" strokeWidth={2.2} />
@@ -770,8 +770,10 @@ function BottomTabButton({
         )}
         {badgeCount > 0 && (
           <span
-            className={`tabular absolute -top-1.5 -right-3.5 inline-flex h-[17px] min-w-[17px] items-center justify-center gap-0.5 rounded-full px-1 text-[10px] font-bold text-white ${
-              badgeAlert ? 'bg-[var(--alert)]' : 'bg-[var(--primary)]'
+            className={`tabular absolute -top-1.5 -right-3.5 inline-flex h-[17px] min-w-[17px] items-center justify-center gap-0.5 rounded-full px-1 text-[10px] font-bold ${
+              badgeAlert
+                ? 'bg-[var(--alert)] text-white'
+                : 'bg-[var(--primary)] text-[var(--on-primary)]'
             }`}
           >
             {badgeAlert && (

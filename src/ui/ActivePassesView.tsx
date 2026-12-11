@@ -372,7 +372,7 @@ export function ActivePassesView({
         {errorBanner && (
           <div
             role="alert"
-            className="ios-reveal flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+            className="ios-reveal flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
           >
             <div className="flex items-start gap-2 pt-0.5">
               <AlertCircle
@@ -385,7 +385,7 @@ export function ActivePassesView({
               type="button"
               onClick={() => setErrorBanner(null)}
               aria-label="Dismiss error"
-              className="inline-flex items-center justify-center rounded-lg px-2 text-[#7F1D1D]"
+              className="inline-flex items-center justify-center rounded-lg px-2 text-[var(--alert-ink)]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

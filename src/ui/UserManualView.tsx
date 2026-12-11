@@ -41,7 +41,7 @@ const CALLOUT_STYLES: Record<
   },
   WARNING: {
     label: 'Warning',
-    container: 'border-[var(--alert)]/35 bg-[var(--alert-soft)] text-[#7F1D1D]',
+    container: 'border-[var(--alert)]/35 bg-[var(--alert-soft)] text-[var(--alert-ink)]',
     title: 'text-[var(--alert)]',
     Icon: AlertTriangle,
   },
