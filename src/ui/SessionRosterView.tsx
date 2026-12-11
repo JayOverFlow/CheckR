@@ -484,7 +484,7 @@ export function SessionRosterView({
         {errorBanner && (
           <div
             role="alert"
-            className="ios-reveal flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[#7F1D1D]"
+            className="ios-reveal flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
           >
             <div className="flex items-start gap-2 pt-0.5">
               <AlertCircle
@@ -497,7 +497,7 @@ export function SessionRosterView({
               type="button"
               onClick={() => setErrorBanner(null)}
               aria-label="Dismiss error"
-              className="inline-flex items-center justify-center rounded-lg px-2 text-[#7F1D1D]"
+              className="inline-flex items-center justify-center rounded-lg px-2 text-[var(--alert-ink)]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -551,7 +551,7 @@ export function SessionRosterView({
                     onClick={() => setStatusFilter(filter)}
                     className={`tabular shrink-0 rounded-full px-3.5 text-xs font-semibold transition-colors ${
                       selected
-                        ? 'bg-[var(--primary)] text-white'
+                        ? 'bg-[var(--primary)] text-[var(--on-primary)]'
                         : 'border border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
                     }`}
                   >

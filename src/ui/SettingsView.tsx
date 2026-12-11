@@ -390,7 +390,7 @@ export function SettingsView({
           role={statusNotice.tone === 'error' ? 'alert' : 'status'}
           className={
             statusNotice.tone === 'error'
-              ? 'ios-reveal flex items-start justify-between gap-3 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3.5 py-2.5 text-sm text-[#7F1D1D]'
+              ? 'ios-reveal flex items-start justify-between gap-3 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3.5 py-2.5 text-sm text-[var(--alert-ink)]'
               : 'ios-reveal flex items-start justify-between gap-3 rounded-[10px] border border-[var(--attendance)]/35 bg-[var(--attendance-soft)] px-3.5 py-2.5 text-sm text-[var(--attendance-strong)]'
           }
         >
@@ -526,7 +526,11 @@ export function SettingsView({
                   : 'inline-flex h-7 w-12 shrink-0 items-center justify-start rounded-full bg-[var(--border-strong)] p-0.5 transition-colors'
               }
             >
-              <span className="h-6 w-6 rounded-full bg-white shadow-xs" />
+              <span
+                className={`h-6 w-6 rounded-full shadow-xs ${
+                  !settings.soundMuted ? 'bg-[var(--on-primary)]' : 'bg-white'
+                }`}
+              />
             </span>
           </button>
 
@@ -687,10 +691,10 @@ export function SettingsView({
             <div className="flex items-center gap-3">
               <span
                 aria-hidden="true"
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white ${
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
                   feedback.isConfirmed('export-backup')
-                    ? 'bg-[var(--attendance)]'
-                    : 'bg-[var(--primary)]'
+                    ? 'bg-[var(--attendance)] text-white'
+                    : 'bg-[var(--primary)] text-[var(--on-primary)]'
                 }`}
               >
                 {feedback.isConfirmed('export-backup') ? (
@@ -1019,7 +1023,7 @@ export function SettingsView({
               </>
             ) : (
               <>
-                <p className="rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] p-3.5 text-sm font-medium text-[#7F1D1D]">
+                <p className="rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] p-3.5 text-sm font-medium text-[var(--alert-ink)]">
                   {renderedWipeModal.action.kind === 'section'
                     ? `This will permanently delete Section "${renderedWipeModal.action.section.name}" and all related records. This cannot be undone.`
                     : 'This will permanently erase all CheckR data on this device. This cannot be undone.'}
