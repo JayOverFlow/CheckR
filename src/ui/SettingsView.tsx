@@ -44,6 +44,7 @@ import {
   formatDateIso,
   formatTime12h,
 } from '../utils/time.ts';
+import { THEME_OPTIONS, type AppTheme } from './theme.ts';
 import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
 import { useTransientFeedback } from './useTransientFeedback.ts';
 
@@ -51,6 +52,8 @@ interface SettingsViewProps {
   service: CheckRService;
   sections: Section[];
   activeSectionId: string | null;
+  theme: AppTheme;
+  onChangeTheme: (theme: AppTheme) => void;
   onOpenPrintableCards: () => void;
   onOpenUserManual: () => void;
   onToast?: (message: string) => void;
@@ -74,6 +77,8 @@ export function SettingsView({
   service,
   sections,
   activeSectionId,
+  theme,
+  onChangeTheme,
   onOpenPrintableCards,
   onOpenUserManual,
   onToast,
@@ -412,7 +417,7 @@ export function SettingsView({
             type="button"
             onClick={() => setStatusNotice(null)}
             aria-label="Dismiss message"
-            className="inline-flex items-center justify-center rounded-lg px-2 hover:bg-black/5"
+            className="inline-flex items-center justify-center rounded-lg px-2 hover:bg-[var(--ink)]/10"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -613,7 +618,42 @@ export function SettingsView({
         </div>
       </section>
 
-      {/* 3. Storage & JSON Backup */}
+      {/* 3. Appearance */}
+      <section aria-labelledby="appearance-heading">
+        <h2 id="appearance-heading" className="ios-section-label">
+          Appearance
+        </h2>
+
+        <div className="ios-list p-3">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[15px] font-medium text-[var(--ink)]">
+              Theme
+            </span>
+            <div
+              role="group"
+              aria-label="App theme"
+              className="ios-segmented min-w-[164px]"
+              style={{
+                gridTemplateColumns: `repeat(${THEME_OPTIONS.length}, minmax(0, 1fr))`,
+              }}
+            >
+              {THEME_OPTIONS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={theme === option.id}
+                  onClick={() => onChangeTheme(option.id)}
+                  className="ios-seg-btn"
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Storage & JSON Backup */}
       <section aria-labelledby="storage-backup-heading">
         <h2 id="storage-backup-heading" className="ios-section-label">
           Storage &amp; Backup
@@ -693,7 +733,7 @@ export function SettingsView({
                 aria-hidden="true"
                 className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
                   feedback.isConfirmed('export-backup')
-                    ? 'bg-[var(--attendance)] text-white'
+                    ? 'bg-[var(--attendance)] text-[var(--on-accent)]'
                     : 'bg-[var(--primary)] text-[var(--on-primary)]'
                 }`}
               >
@@ -798,7 +838,7 @@ export function SettingsView({
                     });
                   }
                 }}
-                className="flex w-full items-center justify-center gap-1.5 rounded-[8px] border border-[var(--alert)]/45 bg-[var(--alert-soft)] px-3 text-sm font-semibold text-[var(--alert)] hover:bg-[var(--alert)] hover:text-white"
+                className="flex w-full items-center justify-center gap-1.5 rounded-[8px] border border-[var(--alert)]/45 bg-[var(--alert-soft)] px-3 text-sm font-semibold text-[var(--alert)] hover:bg-[var(--alert)] hover:text-[var(--on-accent)]"
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
                 Delete Section
@@ -1015,7 +1055,7 @@ export function SettingsView({
                         prev ? { ...prev, step: 2 } : prev,
                       )
                     }
-                    className="flex-1 rounded-[8px] bg-[var(--alert)] px-4 text-sm font-semibold text-white hover:bg-[#A61B1B]"
+                    className="flex-1 rounded-[8px] bg-[var(--alert)] px-4 text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--alert-ink)]"
                   >
                     Continue
                   </button>
@@ -1046,7 +1086,7 @@ export function SettingsView({
                     type="button"
                     disabled={isWorking}
                     onClick={handleExecuteWipe}
-                    className="flex-1 rounded-[8px] bg-[var(--alert)] px-4 text-sm font-semibold text-white hover:bg-[#A61B1B] disabled:opacity-50"
+                    className="flex-1 rounded-[8px] bg-[var(--alert)] px-4 text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--alert-ink)] disabled:opacity-50"
                   >
                     {renderedWipeModal.action.kind === 'section'
                       ? 'Confirm Delete Section'

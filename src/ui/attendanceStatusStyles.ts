@@ -18,8 +18,10 @@ export const STATUS_BADGE_CLASSES: Record<AttendanceStatus, string> = {
 };
 
 export const STATUS_ACTIVE_BUTTON_CLASSES: Record<AttendanceStatus, string> = {
-  Present: 'border-[var(--attendance)] bg-[var(--attendance)] text-white',
-  Late: 'border-[var(--hallpass)] bg-[var(--hallpass)] text-white',
-  Absent: 'border-[var(--alert)] bg-[var(--alert)] text-white',
-  Excused: 'border-[var(--excused)] bg-[var(--excused)] text-white',
+  Present:
+    'border-[var(--attendance)] bg-[var(--attendance)] text-[var(--on-accent)]',
+  Late: 'border-[var(--hallpass)] bg-[var(--hallpass)] text-[var(--on-accent)]',
+  Absent: 'border-[var(--alert)] bg-[var(--alert)] text-[var(--on-accent)]',
+  Excused:
+    'border-[var(--excused)] bg-[var(--excused)] text-[var(--on-accent)]',
 };

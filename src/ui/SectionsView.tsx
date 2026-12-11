@@ -525,7 +525,7 @@ export function SectionsView({
             type="button"
             onClick={() => setErrorBanner(null)}
             aria-label="Dismiss error"
-            className="inline-flex items-center justify-center rounded-lg px-2 text-[var(--alert-ink)] hover:bg-black/5"
+            className="inline-flex items-center justify-center rounded-lg px-2 text-[var(--alert-ink)] hover:bg-[var(--ink)]/10"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -1419,7 +1419,7 @@ export function SectionsView({
                         type="button"
                         disabled={regenerating}
                         onClick={handleConfirmRegenerate}
-                        className="flex-1 rounded-[8px] bg-[var(--hallpass)] px-3 text-xs font-semibold text-white disabled:opacity-50"
+                        className="flex-1 rounded-[8px] bg-[var(--hallpass)] px-3 text-xs font-semibold text-[var(--on-accent)] disabled:opacity-50"
                       >
                         {regenerating ? 'Regenerating…' : 'Confirm Regenerate'}
                       </button>
