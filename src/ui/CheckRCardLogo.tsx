@@ -5,7 +5,7 @@
 export function CheckRCardLogo() {
   return (
     <img
-      src="/favicon.svg"
+      src="/icons/card-symbol.svg"
       alt=""
       aria-hidden="true"
       className="qr-card-logo"

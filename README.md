@@ -1,6 +1,9 @@
 <div align="center">
-  <img src="public/icons/icon-192.png" alt="CheckR icon" width="72" height="72" />
-  <h1>CheckR</h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="public/icons/checkr-horizontal-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="public/icons/checkr-horizontal-light.svg" />
+    <img src="public/icons/checkr-horizontal-light.svg" alt="CheckR" width="240" />
+  </picture>
   <p>Offline iPhone classroom attendance and Hall Pass tracker for a single teacher.</p>
 </div>
 
