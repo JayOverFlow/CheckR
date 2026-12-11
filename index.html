@@ -11,6 +11,27 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="CheckR" />
     <meta name="theme-color" content="#F2F2F7" />
+    <script>
+      (function () {
+        var themes = {
+          light: { scheme: 'light', color: '#F2F2F7' },
+          dark: { scheme: 'dark', color: '#0D0E12' }
+        };
+        var theme = 'light';
+        try {
+          var saved = window.localStorage.getItem('checkr-theme');
+          if (saved && Object.prototype.hasOwnProperty.call(themes, saved)) {
+            theme = saved;
+          }
+        } catch (e) {}
+        var meta = themes[theme];
+        var root = document.documentElement;
+        root.setAttribute('data-theme', theme);
+        root.style.colorScheme = meta.scheme;
+        var tag = document.querySelector('meta[name="theme-color"]');
+        if (tag) tag.setAttribute('content', meta.color);
+      })();
+    </script>
     <link
       rel="apple-touch-icon"
       sizes="180x180"

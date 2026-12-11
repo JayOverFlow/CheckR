@@ -291,7 +291,7 @@ export function ManualAttendanceDialog({
                           {student.lastName}, {student.firstName}
                         </p>
                         {isOverTime && (
-                          <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-white">
+                          <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
                             Over Time
                           </span>
                         )}
@@ -318,7 +318,7 @@ export function ManualAttendanceDialog({
                         type="button"
                         disabled={isSaving}
                         onClick={() => handleManualReturn(activePass)}
-                        className="shrink-0 rounded-[8px] bg-[var(--attendance)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--attendance-strong)]"
+                        className="shrink-0 rounded-[8px] bg-[var(--attendance)] px-3.5 text-xs font-semibold text-[var(--on-accent)] hover:bg-[var(--attendance-strong)]"
                       >
                         Mark Returned
                       </button>
@@ -330,7 +330,7 @@ export function ManualAttendanceDialog({
                           handleClose();
                           onStartHallPass?.(student);
                         }}
-                        className="shrink-0 rounded-[8px] bg-[var(--hallpass)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--hallpass-ink)]"
+                        className="shrink-0 rounded-[8px] bg-[var(--hallpass)] px-3.5 text-xs font-semibold text-[var(--on-accent)] hover:bg-[var(--hallpass-ink)]"
                       >
                         Issue Hall Pass
                       </button>

@@ -387,7 +387,7 @@ export function SessionRosterView({
               onClick={() => {
                 void handleOpenCloseDialog();
               }}
-              className="shrink-0 rounded-[8px] border border-[var(--alert)]/40 bg-[var(--alert-soft)] px-3 text-xs font-semibold text-[var(--alert)] hover:bg-[#FECACA]"
+              className="shrink-0 rounded-[8px] border border-[var(--alert)]/40 bg-[var(--alert-soft)] px-3 text-xs font-semibold text-[var(--alert)] hover:bg-[var(--alert)] hover:text-[var(--on-accent)]"
             >
               Close Session
             </button>
@@ -822,7 +822,7 @@ export function SessionRosterView({
                         {hallPass.status}
                       </span>
                       {isOverTime && (
-                        <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-white">
+                        <span className="rounded-full bg-[var(--alert)] px-2 py-0.5 text-[11px] font-bold text-[var(--on-accent)]">
                           Over Time
                         </span>
                       )}
@@ -937,7 +937,7 @@ export function SessionRosterView({
                           }
                           className={
                             choice === 'returnNow'
-                              ? 'rounded-[8px] border border-[var(--attendance)] bg-[var(--attendance)] px-2 text-xs font-semibold text-white'
+                              ? 'rounded-[8px] border border-[var(--attendance)] bg-[var(--attendance)] px-2 text-xs font-semibold text-[var(--on-accent)]'
                               : 'ios-btn-secondary px-2 text-xs'
                           }
                         >
@@ -954,7 +954,7 @@ export function SessionRosterView({
                           }
                           className={
                             choice === 'unreturned'
-                              ? 'rounded-[8px] border border-[var(--hallpass)] bg-[var(--hallpass)] px-2 text-xs font-semibold text-white'
+                              ? 'rounded-[8px] border border-[var(--hallpass)] bg-[var(--hallpass)] px-2 text-xs font-semibold text-[var(--on-accent)]'
                               : 'ios-btn-secondary px-2 text-xs'
                           }
                         >
@@ -981,7 +981,7 @@ export function SessionRosterView({
               type="button"
               disabled={closingSession}
               onClick={handleConfirmClose}
-              className="flex-1 rounded-[8px] bg-[var(--alert)] px-4 text-sm font-semibold text-white hover:bg-[#A61B1B] disabled:opacity-50"
+              className="flex-1 rounded-[8px] bg-[var(--alert)] px-4 text-sm font-semibold text-[var(--on-accent)] hover:bg-[var(--alert-ink)] disabled:opacity-50"
             >
               {closingSession ? 'Closing…' : 'Close Session'}
             </button>

@@ -273,7 +273,7 @@ export function HallPassEditDialog({
                 type="button"
                 disabled={saving}
                 onClick={handleDelete}
-                className="inline-flex items-center gap-1.5 rounded-[8px] bg-[var(--alert)] px-3 text-xs font-semibold text-white"
+                className="inline-flex items-center gap-1.5 rounded-[8px] bg-[var(--alert)] px-3 text-xs font-semibold text-[var(--on-accent)]"
               >
                 Confirm Delete
               </button>

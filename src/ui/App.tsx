@@ -68,6 +68,7 @@ import { SectionsView } from './SectionsView.tsx';
 import { resolveActiveClassSession } from './sessionSelection.ts';
 import { SessionRosterView } from './SessionRosterView.tsx';
 import { SettingsView } from './SettingsView.tsx';
+import { initAppTheme, setAppTheme, type AppTheme } from './theme.ts';
 import { UserManualView } from './UserManualView.tsx';
 
 export type { AppView };
@@ -88,6 +89,7 @@ export function App() {
   const [installBannerDismissed, setInstallBannerDismissed] = useState(false);
   const [showInstallWarning, setShowInstallWarning] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
+  const [theme, setTheme] = useState<AppTheme>(() => initAppTheme());
   const { toast, showToast } = useAppToast();
   const [overTimeState, setOverTimeState] = useState<OverTimeAlertState>(() =>
     createOverTimeAlertState(null),
@@ -264,6 +266,10 @@ export function App() {
     [activePasses, passTimeLimitMinutes, nowTick],
   );
 
+  function handleChangeTheme(nextTheme: AppTheme) {
+    setTheme(setAppTheme(nextTheme));
+  }
+
   function handleNavigate(view: AppView) {
     setNavState((prev) => navigateToView(prev, view));
   }
@@ -407,14 +413,29 @@ export function App() {
             }
             className="flex min-w-0 items-center gap-2.5 rounded-lg pr-2 text-left hover:bg-[var(--surface-subtle)]/70"
           >
-            <img
-              src="/icons/app-icon.svg"
-              alt=""
-              aria-hidden="true"
+            <svg
+              viewBox="0 0 256 256"
               width={28}
               height={28}
+              aria-hidden="true"
               className="h-7 w-7 shrink-0"
-            />
+            >
+              <rect width="256" height="256" rx="57.6" fill="var(--primary)" />
+              <g transform="translate(33.92 33.92) scale(0.735)" fill="none">
+                <path
+                  d="M20 108V36A16 16 0 0 1 36 20H108V48H48V108H20Z"
+                  fill="var(--on-primary)"
+                />
+                <path
+                  d="M236 148V220A16 16 0 0 1 220 236H148V208H208V148H236Z"
+                  fill="var(--on-primary)"
+                />
+                <path
+                  d="M78 108L110 140L178 72L200 94L110 184L56 130L78 108Z"
+                  fill="var(--on-primary)"
+                />
+              </g>
+            </svg>
             <span className="truncate text-[15px] font-semibold text-[var(--ink)]">
               {activeSection ? activeSection.name : 'CheckR'}
             </span>
@@ -557,7 +578,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => handleNavigate('sessionPasses')}
-                    className="inline-flex items-center justify-center rounded-lg bg-[var(--alert)] px-2.5 text-xs font-semibold text-white hover:opacity-90"
+                    className="inline-flex items-center justify-center rounded-lg bg-[var(--alert)] px-2.5 text-xs font-semibold text-[var(--on-accent)] hover:opacity-90"
                   >
                     View Passes
                   </button>
@@ -573,7 +594,7 @@ export function App() {
                     )
                   }
                   aria-label="Dismiss Over Time alert"
-                  className="inline-flex items-center justify-center rounded-lg px-2 text-[var(--alert-ink)] hover:bg-black/5"
+                  className="inline-flex items-center justify-center rounded-lg px-2 text-[var(--alert-ink)] hover:bg-[var(--ink)]/10"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -662,6 +683,8 @@ export function App() {
                 service={checkRService}
                 sections={sections}
                 activeSectionId={activeSectionId}
+                theme={theme}
+                onChangeTheme={handleChangeTheme}
                 onOpenPrintableCards={() => handleNavigate('printableCards')}
                 onOpenUserManual={() => handleNavigate('userManual')}
                 onToast={showToast}
@@ -681,10 +704,10 @@ export function App() {
           >
             <div
               key={toast.id}
-              className="ios-toast-pill inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--on-primary)]/15 bg-[var(--primary)] px-3.5 py-2 text-[13px] font-medium text-[var(--on-primary)] shadow-[0_8px_24px_rgba(17,17,17,0.22)]"
+              className="ios-toast-pill inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--on-primary)]/15 bg-[var(--primary)] px-3.5 py-2 text-[13px] font-medium text-[var(--on-primary)] shadow-[0_8px_24px_var(--sheet-shadow)]"
             >
               <CheckCircle2
-                className="h-4 w-4 shrink-0 text-emerald-400"
+                className="h-4 w-4 shrink-0 text-[var(--toast-icon)]"
                 aria-hidden="true"
               />
               <span className="truncate">{toast.message}</span>
@@ -784,8 +807,8 @@ function BottomTabButton({
             aria-hidden="true"
             className={`inline-flex h-8 w-12 items-center justify-center rounded-full transition-all ${
               active
-                ? 'bg-[var(--primary)] text-[var(--on-primary)] shadow-[0_2px_8px_rgba(17,17,17,0.22)] ring-2 ring-[var(--primary)]/20 ring-offset-1 ring-offset-[var(--surface)]'
-                : 'bg-[var(--primary-strong)] text-[var(--on-primary)] shadow-[0_1px_4px_rgba(17,17,17,0.16)]'
+                ? 'bg-[var(--primary)] text-[var(--on-primary)] shadow-[0_2px_8px_var(--shadow-soft)] ring-2 ring-[var(--primary)]/20 ring-offset-1 ring-offset-[var(--surface)]'
+                : 'bg-[var(--primary-strong)] text-[var(--on-primary)] shadow-[0_1px_4px_var(--shadow-soft)]'
             }`}
           >
             <Icon className="h-[18px] w-[18px]" strokeWidth={2.2} />
@@ -801,7 +824,7 @@ function BottomTabButton({
           <span
             className={`tabular absolute -top-1.5 -right-3.5 inline-flex h-[17px] min-w-[17px] items-center justify-center gap-0.5 rounded-full px-1 text-[10px] font-bold ${
               badgeAlert
-                ? 'bg-[var(--alert)] text-white'
+                ? 'bg-[var(--alert)] text-[var(--on-accent)]'
                 : 'bg-[var(--primary)] text-[var(--on-primary)]'
             }`}
           >
