@@ -44,7 +44,7 @@ interface SectionsViewProps {
   activeSectionId: string | null;
   activeClassSessionId: string | null;
   onSelectSection: (sectionId: string) => void;
-  onOpenSessionScanner: (classSessionId: string) => void;
+  onOpenSessionScanner: (classSession: ClassSession) => void;
   onOpenSessionRoster: (classSessionId: string) => void;
   onPrintReplacementCard?: (sectionId: string, studentId: string) => void;
   onToast?: (message: string) => void;
@@ -488,7 +488,7 @@ export function SectionsView({
       });
       setShowOpenSession(false);
       onToast?.(`Opened Class Session for ${activeSection.name}.`);
-      onOpenSessionScanner(created.id);
+      onOpenSessionScanner(created);
     } catch (err) {
       setErrorBanner(getErrorMessage(err));
     }
@@ -631,7 +631,7 @@ export function SectionsView({
                   type="button"
                   onClick={() => {
                     unlockScanAudio();
-                    onOpenSessionScanner(openSession.id);
+                    onOpenSessionScanner(openSession);
                   }}
                   className="ios-btn-primary text-xs"
                 >
