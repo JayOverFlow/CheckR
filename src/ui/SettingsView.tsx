@@ -575,9 +575,6 @@ export function SettingsView({
                 <p className="text-[15px] font-semibold text-[var(--ink)]">
                   Printable QR Cards
                 </p>
-                <p className="text-xs text-[var(--ink-muted)]">
-                  A4 portrait sheets (4 × 5 cards) for active Students
-                </p>
               </div>
             </div>
             <ChevronRight
@@ -601,9 +598,6 @@ export function SettingsView({
               <div className="min-w-0">
                 <p className="text-[15px] font-semibold text-[var(--ink)]">
                   Teacher User Manual
-                </p>
-                <p className="text-xs text-[var(--ink-muted)]">
-                  Offline classroom guide for scanning, passes, and backups
                 </p>
               </div>
             </div>
