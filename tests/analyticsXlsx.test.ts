@@ -1650,4 +1650,201 @@ describe('CheckR Analytics .xlsx Reports', () => {
       expect(emptyXml).toContain('No ');
     }
   });
+
+  it('exports a 4-tab Full Report Workbook (.xlsx) with valid relationships, content types, multi-month Attendance Grid, and Single Class Session scope', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { service } = makeTestService();
+
+    const section = await service.createSection('Grade 10 - Bonifacio');
+    const ana = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Reyes',
+      firstName: 'Ana',
+    });
+    const ben = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Cruz',
+      firstName: 'Ben',
+    });
+
+    const sepSession = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-28',
+      scheduledStartTime: '08:00',
+      label: 'Period 1',
+      lateGracePeriodMinutes: 5,
+      passTimeLimitMinutes: 10,
+      now: new Date(2026, 8, 28, 7, 55, 0),
+    });
+    await service.handleScan({
+      rawPayload: ana.scanCode,
+      classSessionId: sepSession.id,
+      mode: 'attendance',
+      now: new Date(2026, 8, 28, 8, 1, 0),
+    });
+    await service.recordManualAttendance({
+      classSessionId: sepSession.id,
+      studentId: ben.id,
+      status: 'Late',
+      now: new Date(2026, 8, 28, 8, 9, 0),
+    });
+    await service.confirmHallPassDeparture({
+      classSessionId: sepSession.id,
+      studentId: ana.id,
+      reason: 'Restroom',
+      timeOut: new Date(2026, 8, 28, 8, 15, 0),
+      entryMethod: 'qr',
+    });
+    await service.closeClassSession(sepSession.id, {
+      now: new Date(2026, 8, 28, 9, 0, 0),
+    });
+
+    const octSession = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-10-02',
+      scheduledStartTime: '13:30',
+      label: 'Period 2',
+      now: new Date(2026, 9, 2, 13, 25, 0),
+    });
+    await service.recordManualAttendance({
+      classSessionId: octSession.id,
+      studentId: ana.id,
+      status: 'Present',
+      now: new Date(2026, 9, 2, 13, 30, 0),
+    });
+    await service.recordManualAttendance({
+      classSessionId: octSession.id,
+      studentId: ben.id,
+      status: 'Excused',
+      now: new Date(2026, 9, 2, 13, 31, 0),
+    });
+    await service.closeClassSession(octSession.id, {
+      now: new Date(2026, 9, 2, 14, 30, 0),
+    });
+
+    const full = await service.exportAnalyticsReport({
+      sectionId: section.id,
+      report: 'full_workbook',
+      period: {
+        kind: 'custom',
+        startDate: '2026-09-25',
+        endDate: '2026-10-05',
+      },
+    });
+
+    expect(full.mimeType).toBe(XLSX_MIME_TYPE);
+    expect(full.filename).toBe(
+      'checkr_grade-10-bonifacio_full_workbook_2026-09-25_to_2026-10-05.xlsx',
+    );
+    expect(full.sheetNames).toEqual([
+      'Attendance Grid',
+      'Attendance Log',
+      'Hall Pass Log',
+      'Session Summary',
+    ]);
+    for (const name of full.sheetNames) {
+      expect(name.length).toBeLessThanOrEqual(31);
+      expect(name).not.toMatch(/[\\/?*[\]:]/);
+    }
+
+    const files = unpackZip(full.bytes);
+    const contentTypesXml = files.get('[Content_Types].xml')!;
+    const workbookXml = files.get('xl/workbook.xml')!;
+    const relsXml = files.get('xl/_rels/workbook.xml.rels')!;
+
+    for (let i = 1; i <= 4; i += 1) {
+      expect(contentTypesXml).toContain(
+        `<Override PartName="/xl/worksheets/sheet${i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
+      );
+      expect(relsXml).toContain(
+        `<Relationship Id="rId${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i}.xml"/>`,
+      );
+      expect(files.has(`xl/worksheets/sheet${i}.xml`)).toBe(true);
+    }
+    expect(relsXml).toContain(
+      '<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>',
+    );
+
+    expect(workbookXml).toContain(
+      '<sheet name="Attendance Grid" sheetId="1" r:id="rId1"/>',
+    );
+    expect(workbookXml).toContain(
+      '<sheet name="Attendance Log" sheetId="2" r:id="rId2"/>',
+    );
+    expect(workbookXml).toContain(
+      '<sheet name="Hall Pass Log" sheetId="3" r:id="rId3"/>',
+    );
+    expect(workbookXml).toContain(
+      '<sheet name="Session Summary" sheetId="4" r:id="rId4"/>',
+    );
+
+    const gridXml = files.get('xl/worksheets/sheet1.xml')!;
+    const attLogXml = files.get('xl/worksheets/sheet2.xml')!;
+    const passLogXml = files.get('xl/worksheets/sheet3.xml')!;
+    const summaryXml = files.get('xl/worksheets/sheet4.xml')!;
+
+    // Sheet 1: multi-month Attendance Grid with September 2026, October 2026, and Overall Summary
+    expect(getCellInlineText(getCellXml(gridXml, 'A1'))).toBe(
+      'Attendance Grid — Grade 10 - Bonifacio',
+    );
+    expect(gridXml).toContain('September 2026');
+    expect(gridXml).toContain('October 2026');
+    expect(gridXml).toContain('Overall Summary');
+
+    // Sheet 2: Attendance Log (4 records across both sessions)
+    expect(getCellInlineText(getCellXml(attLogXml, 'A1'))).toBe(
+      'Attendance Log — Grade 10 - Bonifacio',
+    );
+    expect(getCellInlineText(getCellXml(attLogXml, 'A5'))).toBe('Sep 28, 2026');
+    expect(getCellInlineText(getCellXml(attLogXml, 'A8'))).toBe('Oct 2, 2026');
+
+    // Sheet 3: Hall Pass Log (1 pass from Sep 28)
+    expect(getCellInlineText(getCellXml(passLogXml, 'A1'))).toBe(
+      'Hall Pass Log — Grade 10 - Bonifacio',
+    );
+    expect(getCellInlineText(getCellXml(passLogXml, 'A5'))).toBe(
+      'Sep 28, 2026',
+    );
+    expect(getCellInlineText(getCellXml(passLogXml, 'G5'))).toBe('Restroom');
+
+    // Sheet 4: Session Summary (2 sessions)
+    expect(getCellInlineText(getCellXml(summaryXml, 'A1'))).toBe(
+      'Session Summary — Grade 10 - Bonifacio',
+    );
+    expect(getCellInlineText(getCellXml(summaryXml, 'B5'))).toBe('Period 1');
+    expect(getCellInlineText(getCellXml(summaryXml, 'B6'))).toBe('Period 2');
+
+    // Single Class Session scope restricts all 4 tabs to that single session
+    const singleSessionFull = await service.exportAnalyticsReport({
+      sectionId: section.id,
+      report: 'full_workbook',
+      period: { kind: 'session', classSessionId: octSession.id },
+    });
+    expect(singleSessionFull.filename).toBe(
+      'checkr_grade-10-bonifacio_full_workbook_session-2026-10-02-period-2.xlsx',
+    );
+    expect(singleSessionFull.sheetNames).toEqual([
+      'Attendance Grid',
+      'Attendance Log',
+      'Hall Pass Log',
+      'Session Summary',
+    ]);
+
+    const singleFiles = unpackZip(singleSessionFull.bytes);
+    const singleGridXml = singleFiles.get('xl/worksheets/sheet1.xml')!;
+    const singlePassXml = singleFiles.get('xl/worksheets/sheet3.xml')!;
+    const singleSummaryXml = singleFiles.get('xl/worksheets/sheet4.xml')!;
+
+    expect(getCellInlineText(getCellXml(singleGridXml, 'A2'))).toContain(
+      '1 Class Session',
+    );
+    expect(singleGridXml).not.toContain('Overall Summary');
+    expect(singlePassXml).toContain(
+      'No Hall Passes in this reporting period.',
+    );
+    expect(getCellInlineText(getCellXml(singleSummaryXml, 'B5'))).toBe(
+      'Period 2',
+    );
+    expect(singleSummaryXml).not.toContain('Period 1');
+  });
 });

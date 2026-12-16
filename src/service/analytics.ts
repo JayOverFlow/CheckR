@@ -127,7 +127,8 @@ export type AnalyticsXlsxReport =
   | 'attendance_grid'
   | 'attendance_log'
   | 'hall_pass_log'
-  | 'session_summary';
+  | 'session_summary'
+  | 'full_workbook';
 
 export interface ExportAnalyticsReportInput {
   sectionId: string;
@@ -708,37 +709,46 @@ export function createAnalyticsService(db: CheckRDatabase) {
     ): Promise<XlsxExportResult> {
       const dataset = await loadAnalyticsDataset(db, input);
       const analytics = buildSectionAnalytics(dataset);
-      let sheet: XlsxSheet;
+      const gridInput = {
+        sectionName: dataset.section.name,
+        sessionsChronological: dataset.sessionsChronological,
+        recordsBySession: dataset.recordsBySession,
+        passesBySession: dataset.passesBySession,
+        analytics,
+      };
+      const tabularInput = {
+        ...gridInput,
+        studentsById: dataset.studentsById,
+        nowMs: dataset.nowMs,
+      };
+
+      let sheets: XlsxSheet[];
       let rowCount: number;
-      if (input.report === 'attendance_grid') {
-        sheet = buildAttendanceGridSheet({
-          sectionName: dataset.section.name,
-          sessionsChronological: dataset.sessionsChronological,
-          recordsBySession: dataset.recordsBySession,
-          passesBySession: dataset.passesBySession,
-          analytics,
-        });
+      if (input.report === 'full_workbook') {
+        const gridSheet = buildAttendanceGridSheet(gridInput);
+        const attLog = buildAttendanceLogSheet(tabularInput);
+        const passLog = buildHallPassLogSheet(tabularInput);
+        const summary = buildSessionSummarySheet(tabularInput);
+        sheets = [gridSheet, attLog.sheet, passLog.sheet, summary.sheet];
+        rowCount =
+          analytics.studentSummaries.length +
+          attLog.rowCount +
+          passLog.rowCount +
+          summary.rowCount;
+      } else if (input.report === 'attendance_grid') {
+        sheets = [buildAttendanceGridSheet(gridInput)];
         rowCount = analytics.studentSummaries.length;
       } else {
-        const tabularInput = {
-          sectionName: dataset.section.name,
-          sessionsChronological: dataset.sessionsChronological,
-          recordsBySession: dataset.recordsBySession,
-          passesBySession: dataset.passesBySession,
-          studentsById: dataset.studentsById,
-          analytics,
-          nowMs: dataset.nowMs,
-        };
         const built =
           input.report === 'attendance_log'
             ? buildAttendanceLogSheet(tabularInput)
             : input.report === 'hall_pass_log'
               ? buildHallPassLogSheet(tabularInput)
               : buildSessionSummarySheet(tabularInput);
-        sheet = built.sheet;
+        sheets = [built.sheet];
         rowCount = built.rowCount;
       }
-      const workbook = buildXlsxWorkbook([sheet]);
+      const workbook = buildXlsxWorkbook(sheets);
       const sectionSlug = slugifySegment(dataset.section.name, 'section');
       const filename = `checkr_${sectionSlug}_${input.report}_${dataset.bounds.slug}.xlsx`;
 
