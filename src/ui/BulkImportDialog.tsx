@@ -1,5 +1,12 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
-import { AlertCircle, FileSpreadsheet, Upload, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Download,
+  FileSpreadsheet,
+  Upload,
+  X,
+} from 'lucide-react';
+import { shareOrDownloadFile } from '../adapters/exportFile.ts';
 import type { Section, Student } from '../db/types.ts';
 import type {
   BulkRosterPreviewRow,
@@ -50,10 +57,16 @@ export function BulkImportDialog({
     }
   }, [isOpen]);
 
-  function handleTextChange(nextText: string) {
+  function applyInputText(nextText: string): BulkRosterPreviewRow[] {
+    const parsed = service.parseBulkRosterInput(nextText, existingStudents);
     setRawText(nextText);
+    setRows(parsed);
+    return parsed;
+  }
+
+  function handleTextChange(nextText: string) {
     setErrorMessage(null);
-    setRows(service.parseBulkRosterInput(nextText, existingStudents));
+    applyInputText(nextText);
   }
 
   async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
@@ -62,9 +75,36 @@ export function BulkImportDialog({
     setErrorMessage(null);
     try {
       const content = await file.text();
-      handleTextChange(content);
+      const parsed = applyInputText(content);
+      if (parsed.length === 0) {
+        setErrorMessage(
+          'No Student rows found in that file. Add at least one Student below the header row and try again.',
+        );
+      }
     } catch {
       setErrorMessage('Unable to read the selected file.');
+    } finally {
+      e.target.value = '';
+    }
+  }
+
+  async function handleDownloadTemplate() {
+    if (!section) return;
+    setErrorMessage(null);
+    try {
+      const template = service.buildStudentImportTemplateCsv(section.name);
+      const outcome = await shareOrDownloadFile(
+        template.filename,
+        template.csv,
+        template.mimeType,
+      );
+      if (outcome !== 'cancelled') {
+        onToast?.(
+          `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${template.filename}.`,
+        );
+      }
+    } catch {
+      setErrorMessage('Could not download the CSV template.');
     }
   }
 
@@ -200,17 +240,28 @@ export function BulkImportDialog({
               >
                 Paste roster lines or CSV/TSV
               </label>
-              <label className="ios-btn-secondary min-h-[44px] cursor-pointer px-3 text-xs">
-                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                Choose CSV / TSV
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"
-                  onChange={handleFileChange}
-                  className="sr-only"
-                />
-              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadTemplate}
+                  aria-label={`Download CSV template for ${section.name}`}
+                  className="ios-btn-secondary min-h-[44px] px-3 text-xs"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  CSV Template
+                </button>
+                <label className="ios-btn-secondary min-h-[44px] cursor-pointer px-3 text-xs">
+                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                  Choose CSV / TSV
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"
+                    onChange={handleFileChange}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
             </div>
             <textarea
               id="bulk-roster-textarea"

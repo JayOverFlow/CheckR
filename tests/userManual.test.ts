@@ -210,6 +210,7 @@ describe('CheckR Offline Teacher User Manual Parser', () => {
       'Open New Class Session',
       'Save & Add Next',
       'Import Students',
+      'CSV Template',
       'Time Limit',
       'Over Time',
       'View Passes',

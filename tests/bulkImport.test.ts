@@ -299,4 +299,54 @@ describe('CheckR Import Students & Scan Code Regeneration', () => {
       /student/i,
     );
   });
+
+  it('builds a UTF-8 BOM header-only Student import CSV template that round-trips through parseBulkRosterInput', () => {
+    const { service } = makeTestService();
+
+    const template = service.buildStudentImportTemplateCsv('Grade 10 - Rizal');
+    expect(template).toEqual({
+      csv: '\uFEFFLast Name,First Name\r\n',
+      filename: 'checkr_grade-10-rizal_students_template.csv',
+      mimeType: 'text/csv;charset=utf-8;',
+    });
+
+    const fallback = service.buildStudentImportTemplateCsv('   ');
+    expect(fallback.filename).toBe('checkr_section_students_template.csv');
+
+    const filledCsv = `${template.csv}Dela Cruz,Juan\r\nSantos,Maria\r\n`;
+    const parsed = service.parseBulkRosterInput(filledCsv, []);
+    expect(
+      parsed.map(({ lastName, firstName, isDuplicate, selected }) => ({
+        lastName,
+        firstName,
+        isDuplicate,
+        selected,
+      })),
+    ).toEqual([
+      { lastName: 'Dela Cruz', firstName: 'Juan', isDuplicate: false, selected: true },
+      { lastName: 'Santos', firstName: 'Maria', isDuplicate: false, selected: true },
+    ]);
+  });
+
+  it('returns no rows for an unmodified header-only template and ignores blank delimiter-only rows', () => {
+    const { service } = makeTestService();
+
+    expect(service.parseBulkRosterInput('\uFEFFLast Name,First Name\r\n', [])).toEqual([]);
+    expect(service.parseBulkRosterInput('Last Name,First Name\n,\n , \n\t\n', [])).toEqual([]);
+
+    const mixed = service.parseBulkRosterInput(
+      'Last Name,First Name\r\n,\r\nDela Cruz,Juan\r\n , \r\n\t\r\nSantos,Maria\r\n',
+      [],
+    );
+    expect(
+      mixed.map(({ lastName, firstName, selected }) => ({
+        lastName,
+        firstName,
+        selected,
+      })),
+    ).toEqual([
+      { lastName: 'Dela Cruz', firstName: 'Juan', selected: true },
+      { lastName: 'Santos', firstName: 'Maria', selected: true },
+    ]);
+  });
 });

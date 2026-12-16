@@ -10,6 +10,7 @@ import {
   type Student,
 } from '../db/types.ts';
 import { evaluateHallPassTiming } from '../utils/hallPass.ts';
+import { slugifySegment } from '../utils/text.ts';
 import {
   formatDateIso,
   formatTime24h,
@@ -177,14 +178,7 @@ function compareSessionsChronological(a: ClassSession, b: ClassSession): number 
   return a.openedAt.localeCompare(b.openedAt);
 }
 
-export function slugifySegment(value: string, fallback = 'item'): string {
-  const slug = value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return slug || fallback;
-}
+export { slugifySegment } from '../utils/text.ts';
 
 export function stepWeek(dateIso: string, delta: number): string {
   const base = parseLocalDateTime(dateIso, '00:00');
