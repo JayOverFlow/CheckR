@@ -1,5 +1,6 @@
 import { runAtomicWrite, type CheckRDatabase } from '../db/database.ts';
 import type { Section, Student } from '../db/types.ts';
+import { slugifySegment } from '../utils/text.ts';
 import { collectAllScanCodes, generateUniqueScanCode } from './scanCode.ts';
 
 function normalizeRequiredText(value: string, label: string): string {
@@ -45,6 +46,23 @@ export interface BulkCreateStudentRow {
   lastName: string;
   firstName: string;
   selected?: boolean;
+}
+
+export interface StudentImportTemplateCsv {
+  csv: string;
+  filename: string;
+  mimeType: string;
+}
+
+export function buildStudentImportTemplateCsv(
+  sectionName: string,
+): StudentImportTemplateCsv {
+  const sectionSlug = slugifySegment(sectionName, 'section');
+  return {
+    csv: '\uFEFFLast Name,First Name\r\n',
+    filename: `checkr_${sectionSlug}_students_template.csv`,
+    mimeType: 'text/csv;charset=utf-8;',
+  };
 }
 
 function splitCsvLine(line: string): string[] {
@@ -134,6 +152,7 @@ export function parseBulkRosterInput(
   const rows: BulkRosterPreviewRow[] = [];
   for (let i = startIndex; i < lines.length; i++) {
     const cells = parseRowCells(lines[i]);
+    if (cells.every((cell) => cell === '')) continue;
     let lastName = '';
     let firstName = '';
 
@@ -172,6 +191,7 @@ export function parseBulkRosterInput(
 export function createRosterService(db: CheckRDatabase) {
   return {
     parseBulkRosterInput,
+    buildStudentImportTemplateCsv,
     async createSection(name: string): Promise<Section> {
       const normalizedName = normalizeRequiredText(name, 'Section name');
       const now = new Date().toISOString();

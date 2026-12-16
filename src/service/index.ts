@@ -26,9 +26,13 @@ export type {
   BulkCreateStudentRow,
   BulkRosterPreviewRow,
   CreateStudentInput,
+  StudentImportTemplateCsv,
   UpdateStudentInput,
 } from './roster.ts';
-export { parseBulkRosterInput } from './roster.ts';
+export {
+  buildStudentImportTemplateCsv,
+  parseBulkRosterInput,
+} from './roster.ts';
 export type {
   AttendanceScanResult,
   CommonScanResult,

@@ -55,7 +55,7 @@ Open the **Sections** tab at the bottom left to set up your **Sections** and ros
 
 To add one **Student** at a time under **Section Roster**, tap **Add Student to Roster** and enter their **Last name** and **First name**. Tap **Save & Add Next** to keep adding **Students** in a row, or tap **Save** to close the sheet.
 
-To add a full roster at once, tap **Import Students**, paste lines (`Last, First` or `First Last`) or tap **Choose CSV / TSV** to load a spreadsheet file, check or edit names in the preview, and tap **Import ... Students**. CheckR assigns each **Student** a short, unique **Scan Code** with no personal information.
+To add a full roster at once, tap **Import Students**. Tap **CSV Template** to download a ready-to-fill spreadsheet with `Last Name` and `First Name` columns for that **Section**, fill in your **Students**, and tap **Choose CSV / TSV** to load the file (or paste `Last, First` or `First Last` lines directly). Check or edit names in the preview, then tap **Import ... Students**. CheckR assigns each **Student** a short, unique **Scan Code** with no personal information.
 
 Tap **Edit** next to any **Student** in **Section Roster** to update their name, tap **Print Replacement Card**, **Mark Inactive for future Class Sessions** (or **Mark Active**), or **Transfer Student** to another **Section** while keeping past records. If a **Student** loses their card, tap **Regenerate Scan Code** in that sheet. Regenerating retires the old **Scan Code** immediately so the lost card stops scanning, while keeping all past **Attendance Records** and **Hall Passes**.
 
