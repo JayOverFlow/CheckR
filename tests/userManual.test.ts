@@ -200,7 +200,7 @@ describe('CheckR Offline Teacher User Manual Parser', () => {
     const extracted = extractTeacherUserManualMarkdown(readmeRaw);
 
     expect(extracted).toContain('### 1. Install CheckR on your iPhone');
-    expect(extracted).toContain('### 6. Review Analytics and export CSV reports');
+    expect(extracted).toContain('### 6. Review Analytics and export Excel reports');
     expect(extracted).not.toContain('Developer Quick Setup');
     expect(extracted).not.toContain('pnpm install');
 
@@ -222,12 +222,26 @@ describe('CheckR Offline Teacher User Manual Parser', () => {
       'Dark',
       'Pink',
       'Month DD, YYYY',
-      'YYYY-MM-DD',
+      'Week',
+      'Month',
+      'Custom',
+      'From',
+      'To',
+      'All Time',
+      'Single Class Session',
+      'Download Full Report Workbook (.xlsx)',
+      'Full Report Workbook',
+      'Attendance Grid',
+      'Attendance Log',
+      'Hall Pass Log',
+      'Session Summary',
+      'Overall Summary',
+      '12-hour AM/PM',
     ]) {
       expect(extracted).toContain(term);
     }
 
-    // Legacy terms removed in v2 redesign
+    // Legacy terms removed in v2 redesign and .xlsx analytics upgrade
     for (const legacy of [
       'Overdue',
       'Bulk',
@@ -236,6 +250,8 @@ describe('CheckR Offline Teacher User Manual Parser', () => {
       'Anonymize export',
       'open **More**',
       'Open **More**',
+      'CSV reports',
+      'CSV report',
     ]) {
       expect(readmeRaw).not.toContain(legacy);
     }

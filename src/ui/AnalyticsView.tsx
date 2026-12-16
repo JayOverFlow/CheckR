@@ -17,8 +17,8 @@ import {
   getPeriodBounds,
   stepMonth,
   stepWeek,
-  type AnalyticsCsvReport,
   type AnalyticsPeriod,
+  type AnalyticsXlsxReport,
   type CheckRService,
   type StudentAnalyticsSummary,
 } from '../service/index.ts';
@@ -32,6 +32,8 @@ import {
   computeLateRate,
   computePassReasonPercent,
   computePassesPerSession,
+  syncCustomDateRange,
+  type CustomDateRange,
 } from './analyticsMetrics.ts';
 import { STATUS_BADGE_CLASSES } from './attendanceStatusStyles.ts';
 import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
@@ -47,32 +49,32 @@ interface AnalyticsViewProps {
   onToast?: (message: string) => void;
 }
 
-type PeriodKind = 'week' | 'month' | 'all';
+type PeriodKind = 'week' | 'month' | 'custom' | 'all';
 
-const CSV_REPORTS: Array<{
-  id: AnalyticsCsvReport;
+const XLSX_REPORTS: Array<{
+  id: Exclude<AnalyticsXlsxReport, 'full_workbook'>;
   label: string;
   hint: string;
 }> = [
   {
     id: 'attendance_grid',
     label: 'Attendance Grid',
-    hint: 'Present / Late / Absent / Excused matrix',
+    hint: 'Color-coded calendar register with live formulas',
   },
   {
     id: 'attendance_log',
     label: 'Attendance Log',
-    hint: 'Per-record 24h timestamps & notes',
+    hint: 'Readable dates, 12h timestamps, Entry Method & notes',
   },
   {
     id: 'hall_pass_log',
     label: 'Hall Pass Log',
-    hint: 'Time out, time back & durations',
+    hint: 'Time out, time back & Over Time highlights',
   },
   {
     id: 'session_summary',
     label: 'Session Summary',
-    hint: 'Class Session attendance & timing metrics',
+    hint: 'Class Session counts, Attendance % & scan times',
   },
 ];
 
@@ -106,9 +108,19 @@ export function AnalyticsView({
     const now = new Date();
     return { year: now.getFullYear(), month: now.getMonth() + 1 };
   });
+  const [customRange, setCustomRange] = useState<CustomDateRange>(() => {
+    const weekBounds = getPeriodBounds({
+      kind: 'week',
+      referenceDate: formatDateIso(new Date()),
+    });
+    return {
+      startDate: weekBounds.startDate ?? formatDateIso(new Date()),
+      endDate: weekBounds.endDate ?? formatDateIso(new Date()),
+    };
+  });
   const [exportScope, setExportScope] = useState<string>('window');
   const [exportingReport, setExportingReport] =
-    useState<AnalyticsCsvReport | null>(null);
+    useState<AnalyticsXlsxReport | null>(null);
   const [exportNotice, setExportNotice] = useState<{
     tone: 'success' | 'error';
     text: string;
@@ -140,8 +152,15 @@ export function AnalyticsView({
         month: monthCursor.month,
       };
     }
+    if (periodKind === 'custom') {
+      return {
+        kind: 'custom',
+        startDate: customRange.startDate,
+        endDate: customRange.endDate,
+      };
+    }
     return { kind: 'all' };
-  }, [periodKind, weekRefDate, monthCursor]);
+  }, [periodKind, weekRefDate, monthCursor, customRange]);
 
   const bounds = useMemo(() => getPeriodBounds(activePeriod), [activePeriod]);
 
@@ -187,7 +206,7 @@ export function AnalyticsView({
           </div>
           <p className="text-sm text-[var(--ink-muted)]">
             Create a Section and run a Class Session to inspect attendance
-            trends, Hall Pass metrics, and CSV exports.
+            trends, Hall Pass metrics, and report exports.
           </p>
           <button
             type="button"
@@ -221,7 +240,15 @@ export function AnalyticsView({
     }
   }
 
-  async function handleExportCsv(report: AnalyticsCsvReport) {
+  function handleCustomDateChange(
+    field: keyof CustomDateRange,
+    nextValue: string,
+  ) {
+    setExportScope('window');
+    setCustomRange((prev) => syncCustomDateRange(prev, field, nextValue));
+  }
+
+  async function handleExportReport(report: AnalyticsXlsxReport) {
     if (!activeSection) return;
     setExportNotice(null);
     exportFeedback.clear(report);
@@ -230,25 +257,33 @@ export function AnalyticsView({
       const targetPeriod: AnalyticsPeriod = effectiveExportSessionId
         ? { kind: 'session', classSessionId: effectiveExportSessionId }
         : activePeriod;
-      const result = await service.exportAnalyticsCsv({
+
+      const result = await service.exportAnalyticsReport({
         sectionId: activeSection.id,
         report,
         period: targetPeriod,
       });
       const outcome = await shareOrDownloadFile(
         result.filename,
-        result.csv,
+        new Blob([result.bytes.slice()], { type: result.mimeType }),
         result.mimeType,
       );
+
       if (outcome === 'cancelled') {
         setExportNotice({
           tone: 'error',
           text: `Export cancelled (${result.filename}).`,
         });
       } else {
+        const countSummary =
+          report === 'full_workbook'
+            ? `${result.sheetNames.length} tabs`
+            : report === 'attendance_grid'
+              ? `${result.rowCount} ${result.rowCount === 1 ? 'Student' : 'Students'}`
+              : `${result.rowCount} ${result.rowCount === 1 ? 'row' : 'rows'}`;
         setExportNotice({
           tone: 'success',
-          text: `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${result.filename} (${result.rowCount} ${result.rowCount === 1 ? 'row' : 'rows'}).`,
+          text: `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${result.filename} (${countSummary}).`,
         });
         exportFeedback.trigger(report);
         onToast?.(
@@ -258,7 +293,7 @@ export function AnalyticsView({
     } catch (err) {
       setExportNotice({
         tone: 'error',
-        text: err instanceof Error ? err.message : 'Could not export CSV.',
+        text: err instanceof Error ? err.message : 'Could not export report.',
       });
     } finally {
       setExportingReport(null);
@@ -297,7 +332,7 @@ export function AnalyticsView({
             </p>
           </div>
 
-          {periodKind !== 'all' && (
+          {(periodKind === 'week' || periodKind === 'month') && (
             <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
@@ -350,12 +385,13 @@ export function AnalyticsView({
         <div
           role="group"
           aria-label="Reporting window"
-          className="ios-segmented grid-cols-3"
+          className="ios-segmented grid-cols-4"
         >
           {(
             [
-              { id: 'week', label: 'This Week' },
-              { id: 'month', label: 'This Month' },
+              { id: 'week', label: 'Week' },
+              { id: 'month', label: 'Month' },
+              { id: 'custom', label: 'Custom' },
               { id: 'all', label: 'All Time' },
             ] as const
           ).map((item) => (
@@ -364,12 +400,43 @@ export function AnalyticsView({
               type="button"
               aria-pressed={periodKind === item.id}
               onClick={() => handleSelectPeriodKind(item.id)}
-              className="ios-seg-btn text-xs"
+              className="ios-seg-btn px-2 text-xs whitespace-nowrap"
             >
               {item.label}
             </button>
           ))}
         </div>
+
+        {periodKind === 'custom' && (
+          <div className="ios-list">
+            <label className="flex items-center justify-between gap-3 px-3.5 py-2">
+              <span className="shrink-0 text-sm font-medium text-[var(--ink)]">
+                From
+              </span>
+              <input
+                type="date"
+                value={customRange.startDate}
+                onChange={(e) =>
+                  handleCustomDateChange('startDate', e.target.value)
+                }
+                className="ios-input tabular w-auto min-w-0 max-w-full text-right text-sm font-medium"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-3 px-3.5 py-2">
+              <span className="shrink-0 text-sm font-medium text-[var(--ink)]">
+                To
+              </span>
+              <input
+                type="date"
+                value={customRange.endDate}
+                onChange={(e) =>
+                  handleCustomDateChange('endDate', e.target.value)
+                }
+                className="ios-input tabular w-auto min-w-0 max-w-full text-right text-sm font-medium"
+              />
+            </label>
+          </div>
+        )}
       </div>
 
       {/* Key Metrics 2x2 Grid */}
@@ -586,17 +653,17 @@ export function AnalyticsView({
         </div>
       </section>
 
-      {/* Excel-Safe CSV Exports */}
-      <section aria-labelledby="csv-reports-heading">
+      {/* Report Exports */}
+      <section aria-labelledby="analytics-reports-heading">
         <div className="mb-2 flex items-center justify-between px-1">
           <h2
-            id="csv-reports-heading"
+            id="analytics-reports-heading"
             className="ios-section-label !mb-0 !px-0"
           >
-            CSV Reports
+            Reports
           </h2>
           <span className="text-[11px] font-medium text-[var(--ink-muted)]">
-            UTF-8 BOM · 24h HH:mm:ss
+            Excel .xlsx
           </span>
         </div>
 
@@ -606,7 +673,7 @@ export function AnalyticsView({
               <label className="flex items-center justify-between gap-2 px-3.5 py-2 text-xs font-medium text-[var(--ink-muted)]">
                 <span className="shrink-0">Export scope</span>
                 <select
-                  aria-label="CSV export scope"
+                  aria-label="Report export scope"
                   value={effectiveExportSessionId ?? 'window'}
                   onChange={(e) => setExportScope(e.target.value)}
                   className="min-w-0 max-w-[68%] bg-transparent text-right text-xs font-semibold text-[var(--ink)]"
@@ -632,18 +699,42 @@ export function AnalyticsView({
             </div>
           )}
 
-          {/* 4 CSV Export Rows */}
+          {/* Primary 4-Tab Workbook Action */}
+          <button
+            type="button"
+            disabled={exportingReport !== null}
+            onClick={() => {
+              void handleExportReport('full_workbook');
+            }}
+            className="ios-btn-primary w-full text-sm"
+          >
+            {exportFeedback.isConfirmed('full_workbook') &&
+            exportingReport !== 'full_workbook' ? (
+              <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            <span>
+              {exportingReport === 'full_workbook'
+                ? 'Exporting Full Report Workbook…'
+                : exportFeedback.isConfirmed('full_workbook')
+                  ? 'Exported Full Report Workbook'
+                  : 'Download Full Report Workbook (.xlsx)'}
+            </span>
+          </button>
+
+          {/* 4 Individual Report Export Rows */}
           <div className="ios-list">
-            {CSV_REPORTS.map((report) => {
+            {XLSX_REPORTS.map((report) => {
               const busy = exportingReport === report.id;
               const confirmed = exportFeedback.isConfirmed(report.id);
               return (
                 <button
                   key={report.id}
                   type="button"
-                  disabled={busy}
+                  disabled={exportingReport !== null}
                   onClick={() => {
-                    void handleExportCsv(report.id);
+                    void handleExportReport(report.id);
                   }}
                   className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)] disabled:opacity-50"
                 >

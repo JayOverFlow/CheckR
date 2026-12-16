@@ -2,7 +2,6 @@ import type { CheckRDatabase } from '../db/database.ts';
 import {
   PASS_REASONS,
   type AttendanceRecord,
-  type AttendanceStatus,
   type ClassSession,
   type HallPass,
   type PassReason,
@@ -13,16 +12,24 @@ import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import { slugifySegment } from '../utils/text.ts';
 import {
   formatDateIso,
-  formatTime24h,
   MONTH_NAMES,
   parseLocalDateTime,
+  SHORT_MONTH_NAMES,
   toNowMs,
 } from '../utils/time.ts';
 import { compareStudentsByName } from './roster.ts';
+import { buildAttendanceGridSheet } from './attendanceGridXlsx.ts';
+import {
+  buildAttendanceLogSheet,
+  buildHallPassLogSheet,
+  buildSessionSummarySheet,
+} from './analyticsXlsxReports.ts';
+import { buildXlsxWorkbook, type XlsxSheet } from './xlsxBuilder.ts';
 
 export type AnalyticsPeriod =
   | { kind: 'week'; referenceDate: string }
   | { kind: 'month'; year: number; month: number }
+  | { kind: 'custom'; startDate: string; endDate: string }
   | { kind: 'all' }
   | { kind: 'session'; classSessionId: string };
 
@@ -113,40 +120,30 @@ export interface GetSectionAnalyticsInput {
   now?: Date | string;
 }
 
-export type AnalyticsCsvReport =
+export const XLSX_MIME_TYPE =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' as const;
+
+export type AnalyticsXlsxReport =
   | 'attendance_grid'
   | 'attendance_log'
   | 'hall_pass_log'
-  | 'session_summary';
+  | 'session_summary'
+  | 'full_workbook';
 
-export interface ExportAnalyticsCsvInput {
+export interface ExportAnalyticsReportInput {
   sectionId: string;
-  report: AnalyticsCsvReport;
+  report: AnalyticsXlsxReport;
   period: AnalyticsPeriod;
   now?: Date | string;
 }
 
-export interface CsvExportResult {
-  csv: string;
+export interface XlsxExportResult {
+  bytes: Uint8Array;
   filename: string;
-  mimeType: 'text/csv;charset=utf-8;';
+  mimeType: typeof XLSX_MIME_TYPE;
+  sheetNames: string[];
   rowCount: number;
 }
-
-const SHORT_MONTH_NAMES = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-] as const;
 
 function formatShortDate(date: Date): string {
   return `${SHORT_MONTH_NAMES[date.getMonth()]} ${date.getDate()}`;
@@ -258,6 +255,30 @@ export function getPeriodBounds(period: AnalyticsPeriod): PeriodBounds {
       endDate: formatDateIso(end),
       slug: `${period.year}-${mm}`,
       label: `${MONTH_NAMES[period.month - 1]} ${period.year}`,
+    };
+  }
+
+  if (period.kind === 'custom') {
+    const parsedA = parseLocalDateTime(period.startDate, '00:00');
+    const parsedB = parseLocalDateTime(period.endDate, '00:00');
+    const isoA = formatDateIso(parsedA);
+    const isoB = formatDateIso(parsedB);
+    const [startDate, endDate, start, end] =
+      isoA <= isoB
+        ? [isoA, isoB, parsedA, parsedB]
+        : [isoB, isoA, parsedB, parsedA];
+    const label =
+      startDate === endDate
+        ? `${formatShortDate(start)}, ${start.getFullYear()}`
+        : start.getFullYear() === end.getFullYear()
+          ? `${formatShortDate(start)} – ${formatShortDate(end)}, ${end.getFullYear()}`
+          : `${formatShortDate(start)}, ${start.getFullYear()} – ${formatShortDate(end)}, ${end.getFullYear()}`;
+    return {
+      kind: 'custom',
+      startDate,
+      endDate,
+      slug: startDate === endDate ? startDate : `${startDate}_to_${endDate}`,
+      label,
     };
   }
 
@@ -683,295 +704,61 @@ export function createAnalyticsService(db: CheckRDatabase) {
       return buildSectionAnalytics(dataset);
     },
 
-    async exportAnalyticsCsv(
-      input: ExportAnalyticsCsvInput,
-    ): Promise<CsvExportResult> {
+    async exportAnalyticsReport(
+      input: ExportAnalyticsReportInput,
+    ): Promise<XlsxExportResult> {
       const dataset = await loadAnalyticsDataset(db, input);
       const analytics = buildSectionAnalytics(dataset);
-      const { headers, rows } = buildReportTable(
-        input.report,
-        dataset,
+      const gridInput = {
+        sectionName: dataset.section.name,
+        sessionsChronological: dataset.sessionsChronological,
+        recordsBySession: dataset.recordsBySession,
+        passesBySession: dataset.passesBySession,
         analytics,
-      );
+      };
+      const tabularInput = {
+        ...gridInput,
+        studentsById: dataset.studentsById,
+        nowMs: dataset.nowMs,
+      };
 
+      let sheets: XlsxSheet[];
+      let rowCount: number;
+      if (input.report === 'full_workbook') {
+        const gridSheet = buildAttendanceGridSheet(gridInput);
+        const attLog = buildAttendanceLogSheet(tabularInput);
+        const passLog = buildHallPassLogSheet(tabularInput);
+        const summary = buildSessionSummarySheet(tabularInput);
+        sheets = [gridSheet, attLog.sheet, passLog.sheet, summary.sheet];
+        rowCount =
+          analytics.studentSummaries.length +
+          attLog.rowCount +
+          passLog.rowCount +
+          summary.rowCount;
+      } else if (input.report === 'attendance_grid') {
+        sheets = [buildAttendanceGridSheet(gridInput)];
+        rowCount = analytics.studentSummaries.length;
+      } else {
+        const built =
+          input.report === 'attendance_log'
+            ? buildAttendanceLogSheet(tabularInput)
+            : input.report === 'hall_pass_log'
+              ? buildHallPassLogSheet(tabularInput)
+              : buildSessionSummarySheet(tabularInput);
+        sheets = [built.sheet];
+        rowCount = built.rowCount;
+      }
+      const workbook = buildXlsxWorkbook(sheets);
       const sectionSlug = slugifySegment(dataset.section.name, 'section');
-      const filename = `checkr_${sectionSlug}_${input.report}_${dataset.bounds.slug}.csv`;
+      const filename = `checkr_${sectionSlug}_${input.report}_${dataset.bounds.slug}.xlsx`;
 
       return {
-        csv: serializeCsv(headers, rows),
+        bytes: workbook.bytes,
         filename,
-        mimeType: 'text/csv;charset=utf-8;',
-        rowCount: rows.length,
+        mimeType: XLSX_MIME_TYPE,
+        sheetNames: workbook.sheetNames,
+        rowCount,
       };
     },
   };
-}
-
-type CsvCell = string | number | null | undefined;
-
-const FORMULA_PREFIX_RE = /^[=+\-@\t\r]/;
-const CSV_QUOTE_NEEDED_RE = /[,"\n\r]/;
-
-function formatCsvCell(value: CsvCell): string {
-  if (value === null || value === undefined) return '';
-  let text: string;
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value)) return '';
-    text = String(value);
-  } else {
-    text = value;
-    if (FORMULA_PREFIX_RE.test(text)) {
-      text = `'${text}`;
-    }
-  }
-  if (CSV_QUOTE_NEEDED_RE.test(text)) {
-    return `"${text.replace(/"/g, '""')}"`;
-  }
-  return text;
-}
-
-function serializeCsv(headers: string[], rows: CsvCell[][]): string {
-  const lines = [
-    headers.map((h) => formatCsvCell(h)).join(','),
-    ...rows.map((row) => row.map((cell) => formatCsvCell(cell)).join(',')),
-  ];
-  return `\uFEFF${lines.join('\r\n')}`;
-}
-
-const ATTENDANCE_CODE: Record<AttendanceStatus, string> = {
-  Present: 'P',
-  Late: 'L',
-  Absent: 'A',
-  Excused: 'E',
-};
-
-function roundTenths(value: number): number {
-  return (Math.sign(value) * Math.round(Math.abs(value) * 10)) / 10 || 0;
-}
-
-function formatAttendancePercent(rate: number | null): string {
-  if (rate === null) return '';
-  return `${(rate * 100).toFixed(1)}%`;
-}
-
-function studentLabel(student: Student): string {
-  return `${student.lastName}, ${student.firstName}`;
-}
-
-function formatSessionHeader(session: ClassSession): string {
-  return `${session.date} ${session.scheduledStartTime}${session.label ? ` (${session.label})` : ''}`;
-}
-
-function buildReportTable(
-  report: AnalyticsCsvReport,
-  dataset: LoadedAnalyticsDataset,
-  analytics: SectionAnalyticsResult,
-): { headers: string[]; rows: CsvCell[][] } {
-  const sessions = dataset.sessionsChronological;
-  const sessionById = new Map(sessions.map((s) => [s.id, s]));
-
-  if (report === 'attendance_grid') {
-    const headers: string[] = [
-      'Student',
-      ...sessions.map(formatSessionHeader),
-      'Present',
-      'Late',
-      'Absent',
-      'Excused',
-      'Attendance %',
-      'Hall Passes',
-    ];
-
-    const recordLookupBySession = new Map<string, Map<string, AttendanceRecord>>();
-    for (const session of sessions) {
-      const map = new Map<string, AttendanceRecord>();
-      for (const rec of dataset.recordsBySession.get(session.id) ?? []) {
-        map.set(rec.studentId, rec);
-      }
-      recordLookupBySession.set(session.id, map);
-    }
-
-    const sortedSummaries = [...analytics.studentSummaries].sort((a, b) =>
-      compareStudentsByName(a.student, b.student),
-    );
-
-    const rows: CsvCell[][] = sortedSummaries.map((summary) => {
-      const { student } = summary;
-      const sessionCells = sessions.map((session) => {
-        const rec = recordLookupBySession.get(session.id)?.get(student.id);
-        return rec ? ATTENDANCE_CODE[rec.status] : '';
-      });
-      return [
-        studentLabel(student),
-        ...sessionCells,
-        summary.presentCount,
-        summary.lateCount,
-        summary.absentCount,
-        summary.excusedCount,
-        formatAttendancePercent(summary.attendanceRate),
-        summary.hallPassCount,
-      ];
-    });
-
-    return { headers, rows };
-  }
-
-  if (report === 'attendance_log') {
-    const headers: string[] = [
-      'Date',
-      'Session Label',
-      'Student',
-      'Attendance Status',
-      'Recorded Time',
-      'Minutes from Scheduled Start',
-      'Entry Method',
-      'Note',
-    ];
-
-    const rows: CsvCell[][] = [];
-    for (const session of sessions) {
-      const scheduledMs = parseLocalDateTime(
-        session.date,
-        session.scheduledStartTime,
-      ).getTime();
-      const records = [...(dataset.recordsBySession.get(session.id) ?? [])].sort(
-        (a, b) => {
-          const tsCmp = a.recordedAt.localeCompare(b.recordedAt);
-          if (tsCmp !== 0) return tsCmp;
-          const stA = dataset.studentsById.get(a.studentId);
-          const stB = dataset.studentsById.get(b.studentId);
-          if (stA && stB) return compareStudentsByName(stA, stB);
-          return a.studentId.localeCompare(b.studentId);
-        },
-      );
-
-      for (const rec of records) {
-        const student = dataset.studentsById.get(rec.studentId);
-        if (!student) continue;
-        const minutesFromStart = roundTenths(
-          (new Date(rec.recordedAt).getTime() - scheduledMs) / 60_000,
-        );
-
-        rows.push([
-          session.date,
-          session.label ?? '',
-          studentLabel(student),
-          rec.status,
-          formatTime24h(rec.recordedAt),
-          minutesFromStart,
-          rec.entryMethod,
-          rec.note ?? '',
-        ]);
-      }
-    }
-
-    return { headers, rows };
-  }
-
-  if (report === 'hall_pass_log') {
-    const headers: string[] = [
-      'Date',
-      'Session Label',
-      'Student',
-      'Time Out',
-      'Time Back',
-      'Duration (min)',
-      'Pass Reason',
-      'Reason Note',
-      'Over Time',
-      'Hall Pass Status',
-      'Entry Method',
-    ];
-
-    const rows: CsvCell[][] = [];
-    for (const session of sessions) {
-      const passes = [...(dataset.passesBySession.get(session.id) ?? [])].sort(
-        (a, b) => a.timeOut.localeCompare(b.timeOut),
-      );
-      for (const pass of passes) {
-        const student = dataset.studentsById.get(pass.studentId);
-        if (!student) continue;
-        const metrics = evaluateHallPassTiming(
-          pass,
-          session.passTimeLimitMinutes,
-          dataset.nowMs,
-        );
-        const durationCell =
-          metrics.durationMinutes !== null
-            ? roundTenths(metrics.durationMinutes)
-            : '';
-
-        rows.push([
-          session.date,
-          session.label ?? '',
-          studentLabel(student),
-          formatTime24h(pass.timeOut),
-          pass.timeBack ? formatTime24h(pass.timeBack) : '',
-          durationCell,
-          pass.reason,
-          pass.reasonNote ?? '',
-          metrics.isOverTime ? 'Yes' : 'No',
-          pass.status,
-          pass.entryMethod,
-        ]);
-      }
-    }
-
-    return { headers, rows };
-  }
-
-  // session_summary
-  const headers: string[] = [
-    'Date',
-    'Session Label',
-    'Status',
-    'Scheduled Start',
-    'Session Opened',
-    'Session Closed',
-    'Present',
-    'Late',
-    'Absent',
-    'Excused',
-    'Unmarked',
-    'Attendance %',
-    'Total Hall Passes',
-    'Over Time Passes',
-    'Unreturned Passes',
-    'First Scan Time',
-    'Last Present Scan Time',
-    'Last Scan Time',
-    'On-Time Scan Span (sec)',
-    'QR Count',
-    'Manual Count',
-  ];
-
-  const summariesChronological = [...analytics.sessionHistory].reverse();
-  const rows: CsvCell[][] = summariesChronological.map((s) => {
-    const sess = sessionById.get(s.session.id) ?? s.session;
-    return [
-      sess.date,
-      sess.label ?? '',
-      sess.status,
-      formatTime24h(parseLocalDateTime(sess.date, sess.scheduledStartTime)),
-      formatTime24h(sess.openedAt),
-      sess.closedAt ? formatTime24h(sess.closedAt) : '',
-      s.presentCount,
-      s.lateCount,
-      s.absentCount,
-      s.excusedCount,
-      s.unmarkedCount,
-      formatAttendancePercent(s.attendanceRate),
-      s.totalPasses,
-      s.overTimePasses,
-      s.unreturnedPasses,
-      s.firstScanTime ? formatTime24h(s.firstScanTime) : '',
-      s.lastPresentScanTime ? formatTime24h(s.lastPresentScanTime) : '',
-      s.lastScanTime ? formatTime24h(s.lastScanTime) : '',
-      s.onTimeScanSpanSeconds !== null ? s.onTimeScanSpanSeconds : '',
-      s.qrCount,
-      s.manualCount,
-    ];
-  });
-
-  return { headers, rows };
 }
