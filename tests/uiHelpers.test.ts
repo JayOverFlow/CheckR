@@ -4,6 +4,7 @@ import {
   computeLateRate,
   computePassReasonPercent,
   computePassesPerSession,
+  syncCustomDateRange,
 } from '../src/ui/analyticsMetrics.ts';
 import { filterRosterEntries } from '../src/ui/rosterFilter.ts';
 import {
@@ -96,6 +97,32 @@ describe('analyticsMetrics', () => {
     expect(computePassReasonPercent(0, 0)).toBe(0);
     expect(computePassReasonPercent(8, 13)).toBe(62);
     expect(computePassReasonPercent(3, 13)).toBe(23);
+  });
+
+  it('auto-syncs From and To dates when either moves past the other and ignores invalid/empty inputs', () => {
+    const initial = { startDate: '2026-09-07', endDate: '2026-09-11' };
+
+    // Normal startDate edit before endDate
+    expect(syncCustomDateRange(initial, 'startDate', '2026-09-09')).toEqual({
+      startDate: '2026-09-09',
+      endDate: '2026-09-11',
+    });
+
+    // Moving startDate after endDate pulls endDate forward
+    expect(syncCustomDateRange(initial, 'startDate', '2026-09-15')).toEqual({
+      startDate: '2026-09-15',
+      endDate: '2026-09-15',
+    });
+
+    // Moving endDate before startDate pulls startDate backward
+    expect(syncCustomDateRange(initial, 'endDate', '2026-09-03')).toEqual({
+      startDate: '2026-09-03',
+      endDate: '2026-09-03',
+    });
+
+    // Empty or invalid calendar date leaves current state intact
+    expect(syncCustomDateRange(initial, 'startDate', '')).toBe(initial);
+    expect(syncCustomDateRange(initial, 'endDate', '2026-02-30')).toBe(initial);
   });
 });
 
