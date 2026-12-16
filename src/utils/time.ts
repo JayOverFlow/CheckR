@@ -37,6 +37,21 @@ export const MONTH_NAMES = [
   'December',
 ] as const;
 
+export const SHORT_MONTH_NAMES = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const;
+
 /** Format a timestamp in local 12-hour standard time with AM/PM for in-app UI. */
 export function formatTime12h(
   input: Date | string | number,
@@ -66,20 +81,18 @@ export function formatDateIso(input: Date | string | number = new Date()): strin
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }
 
-/**
- * Format a YYYY-MM-DD string as "Month D, YYYY" deterministically without UTC shift.
- * Falls back to the original string if the input is not a valid calendar YYYY-MM-DD date.
- */
-export function formatDateDisplay(dateIso: string): string {
+function parseCalendarDateParts(
+  dateIso: string,
+): { year: number; month: number; day: number } | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateIso.trim());
   if (!match) {
-    return dateIso;
+    return null;
   }
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
   if (month < 1 || month > 12) {
-    return dateIso;
+    return null;
   }
   const check = new Date(year, month - 1, day);
   if (
@@ -87,9 +100,29 @@ export function formatDateDisplay(dateIso: string): string {
     check.getMonth() !== month - 1 ||
     check.getDate() !== day
   ) {
-    return dateIso;
+    return null;
   }
-  return `${MONTH_NAMES[month - 1]} ${day}, ${year}`;
+  return { year, month, day };
+}
+
+/**
+ * Format a YYYY-MM-DD string as "Month D, YYYY" deterministically without UTC shift.
+ * Falls back to the original string if the input is not a valid calendar YYYY-MM-DD date.
+ */
+export function formatDateDisplay(dateIso: string): string {
+  const parts = parseCalendarDateParts(dateIso);
+  if (!parts) return dateIso;
+  return `${MONTH_NAMES[parts.month - 1]} ${parts.day}, ${parts.year}`;
+}
+
+/**
+ * Format a YYYY-MM-DD string as "Mon D, YYYY" deterministically without UTC shift.
+ * Falls back to the original string if the input is not a valid calendar YYYY-MM-DD date.
+ */
+export function formatShortDateDisplay(dateIso: string): string {
+  const parts = parseCalendarDateParts(dateIso);
+  if (!parts) return dateIso;
+  return `${SHORT_MONTH_NAMES[parts.month - 1]} ${parts.day}, ${parts.year}`;
 }
 
 /** Parse a local YYYY-MM-DD date and HH:mm (or HH:mm:ss) time into a local Date. */
