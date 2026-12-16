@@ -761,6 +761,7 @@ export function createAnalyticsService(db: CheckRDatabase) {
         sectionName: dataset.section.name,
         sessionsChronological: dataset.sessionsChronological,
         recordsBySession: dataset.recordsBySession,
+        passesBySession: dataset.passesBySession,
         analytics,
       });
       const workbook = buildXlsxWorkbook([sheet]);
