@@ -708,7 +708,6 @@ export function createAnalyticsService(db: CheckRDatabase) {
     ): Promise<XlsxExportResult> {
       const dataset = await loadAnalyticsDataset(db, input);
       const analytics = buildSectionAnalytics(dataset);
-
       let sheet: XlsxSheet;
       let rowCount: number;
       if (input.report === 'attendance_grid') {
@@ -716,6 +715,7 @@ export function createAnalyticsService(db: CheckRDatabase) {
           sectionName: dataset.section.name,
           sessionsChronological: dataset.sessionsChronological,
           recordsBySession: dataset.recordsBySession,
+          passesBySession: dataset.passesBySession,
           analytics,
         });
         rowCount = analytics.studentSummaries.length;
@@ -738,7 +738,6 @@ export function createAnalyticsService(db: CheckRDatabase) {
         sheet = built.sheet;
         rowCount = built.rowCount;
       }
-
       const workbook = buildXlsxWorkbook([sheet]);
       const sectionSlug = slugifySegment(dataset.section.name, 'section');
       const filename = `checkr_${sectionSlug}_${input.report}_${dataset.bounds.slug}.xlsx`;

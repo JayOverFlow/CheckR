@@ -649,6 +649,435 @@ describe('CheckR Analytics .xlsx Reports', () => {
     expect(zeroStudentsXml).not.toContain('<f>');
   });
 
+  it('stacks multi-month Custom ranges vertically across every month from From to To with an Overall Summary table using cross-block formulas', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { service } = makeTestService();
+
+    const section = await service.createSection('Grade 10 - Mabini');
+    const ben = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Cruz',
+      firstName: 'Ben',
+    });
+    const ana = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Reyes',
+      firstName: 'Ana',
+    });
+    const cara = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Santos',
+      firstName: 'Cara',
+    });
+
+    // Sep 29 AM & PM (multi-session day)
+    const sepAm = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-29',
+      scheduledStartTime: '08:00',
+      now: new Date(2026, 8, 29, 7, 55, 0),
+    });
+    await service.recordManualAttendance({
+      classSessionId: sepAm.id,
+      studentId: ana.id,
+      status: 'Present',
+      now: new Date(2026, 8, 29, 8, 0, 0),
+    });
+    await service.recordManualAttendance({
+      classSessionId: sepAm.id,
+      studentId: ben.id,
+      status: 'Late',
+      now: new Date(2026, 8, 29, 8, 8, 0),
+    });
+    await service.recordManualAttendance({
+      classSessionId: sepAm.id,
+      studentId: cara.id,
+      status: 'Excused',
+      now: new Date(2026, 8, 29, 8, 10, 0),
+    });
+    await service.confirmHallPassDeparture({
+      classSessionId: sepAm.id,
+      studentId: ana.id,
+      reason: 'Restroom',
+      timeOut: new Date(2026, 8, 29, 8, 15, 0),
+      entryMethod: 'qr',
+    });
+    await service.closeClassSession(sepAm.id, {
+      now: new Date(2026, 8, 29, 9, 0, 0),
+    });
+
+    const sepPm = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-29',
+      scheduledStartTime: '13:30',
+      now: new Date(2026, 8, 29, 13, 25, 0),
+    });
+    await service.recordManualAttendance({
+      classSessionId: sepPm.id,
+      studentId: ben.id,
+      status: 'Excused',
+      now: new Date(2026, 8, 29, 13, 31, 0),
+    });
+    await service.recordManualAttendance({
+      classSessionId: sepPm.id,
+      studentId: cara.id,
+      status: 'Excused',
+      now: new Date(2026, 8, 29, 13, 32, 0),
+    });
+    // Ana unmarked -> Absent on close
+    await service.closeClassSession(sepPm.id, {
+      now: new Date(2026, 8, 29, 14, 30, 0),
+    });
+
+    // October intentionally has 0 sessions
+
+    // Nov 2 single session
+    const novSess = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-11-02',
+      scheduledStartTime: '09:00',
+      now: new Date(2026, 10, 2, 8, 55, 0),
+    });
+    await service.recordManualAttendance({
+      classSessionId: novSess.id,
+      studentId: ana.id,
+      status: 'Present',
+      now: new Date(2026, 10, 2, 9, 0, 0),
+    });
+    await service.recordManualAttendance({
+      classSessionId: novSess.id,
+      studentId: ben.id,
+      status: 'Excused',
+      now: new Date(2026, 10, 2, 9, 1, 0),
+    });
+    await service.recordManualAttendance({
+      classSessionId: novSess.id,
+      studentId: cara.id,
+      status: 'Excused',
+      now: new Date(2026, 10, 2, 9, 2, 0),
+    });
+    const benPass1 = await service.confirmHallPassDeparture({
+      classSessionId: novSess.id,
+      studentId: ben.id,
+      reason: 'Clinic',
+      timeOut: new Date(2026, 10, 2, 9, 10, 0),
+      entryMethod: 'manual',
+    });
+    vi.setSystemTime(new Date(2026, 10, 2, 9, 15, 0));
+    await service.markHallPassReturned({
+      hallPassId: benPass1.hallPass.id,
+    });
+    await service.confirmHallPassDeparture({
+      classSessionId: novSess.id,
+      studentId: ben.id,
+      reason: 'Errand',
+      timeOut: new Date(2026, 10, 2, 9, 25, 0),
+      entryMethod: 'manual',
+    });
+    await service.closeClassSession(novSess.id, {
+      now: new Date(2026, 10, 2, 10, 0, 0),
+    });
+
+    const result = await service.exportAnalyticsReport({
+      sectionId: section.id,
+      report: 'attendance_grid',
+      period: {
+        kind: 'custom',
+        startDate: '2026-09-29',
+        endDate: '2026-11-02',
+      },
+    });
+
+    expect(result.filename).toBe(
+      'checkr_grade-10-mabini_attendance_grid_2026-09-29_to_2026-11-02.xlsx',
+    );
+    const files = unpackZip(result.bytes);
+    const sheetXml = files.get('xl/worksheets/sheet1.xml')!;
+
+    // Block 1: September 2026 (rows 4..11)
+    expect(getCellInlineText(getCellXml(sheetXml, 'B4'))).toBe('September 2026');
+    expect(sheetXml).toContain('<mergeCell ref="B4:D4"/>');
+    expect(sheetXml).toContain('<mergeCell ref="B5:C5"/>');
+    expect(getCellInlineText(getCellXml(sheetXml, 'B6'))).toBe('8:00 AM');
+    expect(getCellInlineText(getCellXml(sheetXml, 'C6'))).toBe('1:30 PM');
+    expect(getCellInlineText(getCellXml(sheetXml, 'A8'))).toBe('Reyes, Ana');
+    expect(getCellXml(sheetXml, 'F8')).toContain('<f>COUNTIF(B8:D8,"P")</f>');
+    expect(getCellXml(sheetXml, 'F8')).toContain('<v>1</v>');
+    expect(getCellXml(sheetXml, 'K8')).toContain('<v>1</v>'); // Ana Sep Hall Passes
+    expect(getCellInlineText(getCellXml(sheetXml, 'A11'))).toBe(
+      'Totals (Present)',
+    );
+
+    // Block 2: October 2026 (no-session calendar month 1..31, rows 14..20)
+    expect(getCellInlineText(getCellXml(sheetXml, 'B14'))).toBe('October 2026');
+    expect(sheetXml).toContain('<mergeCell ref="B14:AF14"/>');
+    expect(getCellXml(sheetXml, 'B15')).toContain('<v>1</v>');
+    expect(getCellXml(sheetXml, 'AF15')).toContain('<v>31</v>');
+    expect(getCellXml(sheetXml, 'AH17')).toContain('<v>0</v>'); // Ana Oct Present
+    expect(getCellInlineText(getCellXml(sheetXml, 'A20'))).toBe(
+      'Totals (Present)',
+    );
+
+    // Block 3: November 2026 (rows 23..29)
+    expect(getCellInlineText(getCellXml(sheetXml, 'B23'))).toBe('November 2026');
+    expect(sheetXml).toContain('<mergeCell ref="B23:C23"/>');
+    expect(getCellXml(sheetXml, 'J25')).toContain('<v>2</v>'); // Ben Nov Hall Passes
+    expect(getCellXml(sheetXml, 'E26')).toContain('<v>1</v>'); // Ana Nov Present
+    expect(getCellInlineText(getCellXml(sheetXml, 'A29'))).toBe(
+      'Totals (Present)',
+    );
+
+    // Overall Summary table below final monthly block (rows 32..38)
+    expect(getCellInlineText(getCellXml(sheetXml, 'A32'))).toBe(
+      'Overall Summary',
+    );
+    expect(sheetXml).toContain('<mergeCell ref="A32:G32"/>');
+    expect(getCellInlineText(getCellXml(sheetXml, 'A33'))).toBe('Student');
+    expect(getCellInlineText(getCellXml(sheetXml, 'B33'))).toBe('Present');
+    expect(getCellInlineText(getCellXml(sheetXml, 'F33'))).toBe('Attendance %');
+    expect(getCellInlineText(getCellXml(sheetXml, 'G33'))).toBe('Hall Passes');
+
+    // Cruz, Ben (row 34): 0 P, 1 L, 0 A, 2 E, 100%, 2 Hall Passes
+    expect(getCellInlineText(getCellXml(sheetXml, 'A34'))).toBe('Cruz, Ben');
+    expect(getCellXml(sheetXml, 'B34')).toContain('<f>SUM(F7,AH16,E25)</f>');
+    expect(getCellXml(sheetXml, 'B34')).toContain('<v>0</v>');
+    expect(getCellXml(sheetXml, 'C34')).toContain('<f>SUM(G7,AI16,F25)</f>');
+    expect(getCellXml(sheetXml, 'C34')).toContain('<v>1</v>');
+    expect(getCellXml(sheetXml, 'E34')).toContain('<f>SUM(I7,AK16,H25)</f>');
+    expect(getCellXml(sheetXml, 'E34')).toContain('<v>2</v>');
+    expect(getCellXml(sheetXml, 'F34')).toContain(
+      '<f>IFERROR((B34+C34)/(B34+C34+D34),"")</f>',
+    );
+    expect(getCellXml(sheetXml, 'F34')).toContain('<v>1</v>');
+    expect(getCellXml(sheetXml, 'G34')).toContain('<f>SUM(K7,AM16,J25)</f>');
+    expect(getCellXml(sheetXml, 'G34')).toContain('<v>2</v>');
+
+    // Reyes, Ana (row 35): 2 P, 0 L, 1 A, 0 E, 2/3, 1 Hall Pass
+    expect(getCellXml(sheetXml, 'B35')).toContain('<f>SUM(F8,AH17,E26)</f>');
+    expect(getCellXml(sheetXml, 'B35')).toContain('<v>2</v>');
+    expect(getCellXml(sheetXml, 'D35')).toContain('<f>SUM(H8,AJ17,G26)</f>');
+    expect(getCellXml(sheetXml, 'D35')).toContain('<v>1</v>');
+    expect(getCellXml(sheetXml, 'G35')).toContain('<v>1</v>');
+
+    // Santos, Cara (row 36): zero-denominator Attendance % -> t="str" empty <v></v>
+    const caraOverallRate = getCellXml(sheetXml, 'F36');
+    expect(caraOverallRate).toContain('t="str"');
+    expect(caraOverallRate).toContain('<v></v>');
+
+    // Section Total row (row 38): 2 P, 1 L, 1 A, 5 E, 0.75, 3 Hall Passes
+    expect(getCellInlineText(getCellXml(sheetXml, 'A38'))).toBe(
+      'Section Total',
+    );
+    expect(getCellXml(sheetXml, 'B38')).toContain('<f>SUM(B34:B36)</f>');
+    expect(getCellXml(sheetXml, 'B38')).toContain('<v>2</v>');
+    expect(getCellXml(sheetXml, 'F38')).toContain(
+      '<f>IFERROR((B38+C38)/(B38+C38+D38),"")</f>',
+    );
+    expect(getCellXml(sheetXml, 'F38')).toContain('<v>0.75</v>');
+    expect(getCellXml(sheetXml, 'G38')).toContain('<f>SUM(G34:G36)</f>');
+    expect(getCellXml(sheetXml, 'G38')).toContain('<v>3</v>');
+  });
+
+  it('stacks multi-month All Time across only months containing Class Sessions and retains historical inactive Students in Overall Summary', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { service } = makeTestService();
+
+    const section = await service.createSection('Grade 9 - Luna');
+    const activeStudent = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Alvarez',
+      firstName: 'Bea',
+    });
+    const formerStudent = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Dizon',
+      firstName: 'Carl',
+    });
+
+    // Sep 2026 session: formerStudent was Present, then deactivated
+    const sepSess = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-28',
+      scheduledStartTime: '08:00',
+      now: new Date(2026, 8, 28, 7, 55, 0),
+    });
+    await service.recordManualAttendance({
+      classSessionId: sepSess.id,
+      studentId: activeStudent.id,
+      status: 'Present',
+      now: new Date(2026, 8, 28, 8, 1, 0),
+    });
+    await service.recordManualAttendance({
+      classSessionId: sepSess.id,
+      studentId: formerStudent.id,
+      status: 'Present',
+      now: new Date(2026, 8, 28, 8, 2, 0),
+    });
+    await service.closeClassSession(sepSess.id, {
+      now: new Date(2026, 8, 28, 9, 0, 0),
+    });
+    await service.setStudentActive(formerStudent.id, false);
+
+    // October 2026 has NO Class Sessions -> omitted in All Time
+
+    // Nov 2026 session
+    const novSess = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-11-03',
+      scheduledStartTime: '08:00',
+      now: new Date(2026, 10, 3, 7, 55, 0),
+    });
+    await service.recordManualAttendance({
+      classSessionId: novSess.id,
+      studentId: activeStudent.id,
+      status: 'Late',
+      now: new Date(2026, 10, 3, 8, 10, 0),
+    });
+    await service.confirmHallPassDeparture({
+      classSessionId: novSess.id,
+      studentId: activeStudent.id,
+      reason: 'Office/Guidance',
+      timeOut: new Date(2026, 10, 3, 8, 20, 0),
+      entryMethod: 'qr',
+    });
+    await service.closeClassSession(novSess.id, {
+      now: new Date(2026, 10, 3, 9, 0, 0),
+    });
+
+    const result = await service.exportAnalyticsReport({
+      sectionId: section.id,
+      report: 'attendance_grid',
+      period: { kind: 'all' },
+    });
+    expect(result.rowCount).toBe(2);
+
+    const sheetXml = unpackZip(result.bytes).get('xl/worksheets/sheet1.xml')!;
+    expect(sheetXml).toContain('September 2026');
+    expect(sheetXml).toContain('November 2026');
+    expect(sheetXml).not.toContain('October 2026');
+
+    // Sep 28..30 -> 3 calendar cols (B..D), spacer E, summary F..K (rows 4..9)
+    expect(getCellInlineText(getCellXml(sheetXml, 'B4'))).toBe('September 2026');
+    expect(sheetXml).toContain('<mergeCell ref="B4:D4"/>');
+    expect(getCellXml(sheetXml, 'B5')).toContain('<v>28</v>');
+    expect(getCellXml(sheetXml, 'D5')).toContain('<v>30</v>');
+
+    // Nov 1..3 -> 3 calendar cols (B..D), spacer E, summary F..K (rows 12..17)
+    expect(getCellInlineText(getCellXml(sheetXml, 'B12'))).toBe('November 2026');
+    expect(sheetXml).toContain('<mergeCell ref="B12:D12"/>');
+    expect(getCellXml(sheetXml, 'B13')).toContain('<v>1</v>');
+    expect(getCellXml(sheetXml, 'D13')).toContain('<v>3</v>');
+
+    // Overall Summary starts at row 20
+    expect(getCellInlineText(getCellXml(sheetXml, 'A20'))).toBe(
+      'Overall Summary',
+    );
+    // Alvarez, Bea (row 22): 1 P, 1 L, 0 A, 0 E, 100%, 1 Hall Pass
+    expect(getCellInlineText(getCellXml(sheetXml, 'A22'))).toBe('Alvarez, Bea');
+    expect(getCellXml(sheetXml, 'B22')).toContain('<f>SUM(F6,F14)</f>');
+    expect(getCellXml(sheetXml, 'B22')).toContain('<v>1</v>');
+    expect(getCellXml(sheetXml, 'C22')).toContain('<f>SUM(G6,G14)</f>');
+    expect(getCellXml(sheetXml, 'C22')).toContain('<v>1</v>');
+    expect(getCellXml(sheetXml, 'G22')).toContain('<f>SUM(K6,K14)</f>');
+    expect(getCellXml(sheetXml, 'G22')).toContain('<v>1</v>');
+
+    // Dizon, Carl (row 23): 1 P (from Sep), 0 L, 0 A, 0 E, 100%, 0 Hall Passes
+    expect(getCellInlineText(getCellXml(sheetXml, 'A23'))).toBe('Dizon, Carl');
+    expect(getCellXml(sheetXml, 'B23')).toContain('<f>SUM(F7,F15)</f>');
+    expect(getCellXml(sheetXml, 'B23')).toContain('<v>1</v>');
+
+    // Section Total (row 25): 2 P, 1 L, 0 A, 0 E, 100%, 1 Hall Pass
+    expect(getCellInlineText(getCellXml(sheetXml, 'A25'))).toBe(
+      'Section Total',
+    );
+    expect(getCellXml(sheetXml, 'B25')).toContain('<v>2</v>');
+    expect(getCellXml(sheetXml, 'C25')).toContain('<v>1</v>');
+    expect(getCellXml(sheetXml, 'F25')).toContain('<v>1</v>');
+    expect(getCellXml(sheetXml, 'G25')).toContain('<v>1</v>');
+  });
+
+  it('does not add Overall Summary for single-month Custom, single-month All Time, or cross-month Week, and handles zero-student multi-month Custom cleanly', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { service } = makeTestService();
+
+    const section = await service.createSection('Grade 8 - Rizal');
+    const student = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Ramos',
+      firstName: 'Leo',
+    });
+
+    const s1 = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-30',
+      scheduledStartTime: '08:00',
+      now: new Date(2026, 8, 30, 7, 55, 0),
+    });
+    await service.recordManualAttendance({
+      classSessionId: s1.id,
+      studentId: student.id,
+      status: 'Present',
+      now: new Date(2026, 8, 30, 8, 0, 0),
+    });
+
+    const singleCustom = await service.exportAnalyticsReport({
+      sectionId: section.id,
+      report: 'attendance_grid',
+      period: {
+        kind: 'custom',
+        startDate: '2026-09-28',
+        endDate: '2026-09-30',
+      },
+    });
+    const singleCustomXml = unpackZip(singleCustom.bytes).get(
+      'xl/worksheets/sheet1.xml',
+    )!;
+    expect(singleCustomXml).not.toContain('Overall Summary');
+    expect(singleCustomXml).toContain('Totals (Present)');
+
+    const singleAllTime = await service.exportAnalyticsReport({
+      sectionId: section.id,
+      report: 'attendance_grid',
+      period: { kind: 'all' },
+    });
+    const singleAllTimeXml = unpackZip(singleAllTime.bytes).get(
+      'xl/worksheets/sheet1.xml',
+    )!;
+    expect(singleAllTimeXml).not.toContain('Overall Summary');
+
+    const crossMonthWeek = await service.exportAnalyticsReport({
+      sectionId: section.id,
+      report: 'attendance_grid',
+      period: { kind: 'week', referenceDate: '2026-09-30' },
+    });
+    const crossMonthWeekXml = unpackZip(crossMonthWeek.bytes).get(
+      'xl/worksheets/sheet1.xml',
+    )!;
+    expect(crossMonthWeekXml).toContain('September 2026');
+    expect(crossMonthWeekXml).toContain('October 2026');
+    expect(crossMonthWeekXml).not.toContain('Overall Summary');
+
+    // Zero-student multi-month Custom
+    const emptySection = await service.createSection('Empty Multi-Month');
+    const zeroStudentMulti = await service.exportAnalyticsReport({
+      sectionId: emptySection.id,
+      report: 'attendance_grid',
+      period: {
+        kind: 'custom',
+        startDate: '2026-09-28',
+        endDate: '2026-10-03',
+      },
+    });
+    const zeroStudentMultiXml = unpackZip(zeroStudentMulti.bytes).get(
+      'xl/worksheets/sheet1.xml',
+    )!;
+    expect(zeroStudentMultiXml).toContain('September 2026');
+    expect(zeroStudentMultiXml).toContain('October 2026');
+    expect(zeroStudentMultiXml).toContain('Overall Summary');
+    expect(zeroStudentMultiXml).toContain('No Students in this Section');
+    expect(zeroStudentMultiXml).not.toContain('<f>');
+  });
+
   it('exports a human-readable Attendance Log .xlsx report with readable dates, 12h AM/PM times, Entry Method labels, status colors, and inlineStr safety', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const { service } = makeTestService();
