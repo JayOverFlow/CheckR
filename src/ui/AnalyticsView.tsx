@@ -33,6 +33,8 @@ import {
   computeLateRate,
   computePassReasonPercent,
   computePassesPerSession,
+  syncCustomDateRange,
+  type CustomDateRange,
 } from './analyticsMetrics.ts';
 import { STATUS_BADGE_CLASSES } from './attendanceStatusStyles.ts';
 import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
@@ -48,7 +50,7 @@ interface AnalyticsViewProps {
   onToast?: (message: string) => void;
 }
 
-type PeriodKind = 'week' | 'month' | 'all';
+type PeriodKind = 'week' | 'month' | 'custom' | 'all';
 type ExportReportId = AnalyticsXlsxReport | AnalyticsCsvReport;
 
 const EXPORT_REPORTS: Array<{
@@ -113,6 +115,16 @@ export function AnalyticsView({
     const now = new Date();
     return { year: now.getFullYear(), month: now.getMonth() + 1 };
   });
+  const [customRange, setCustomRange] = useState<CustomDateRange>(() => {
+    const weekBounds = getPeriodBounds({
+      kind: 'week',
+      referenceDate: formatDateIso(new Date()),
+    });
+    return {
+      startDate: weekBounds.startDate ?? formatDateIso(new Date()),
+      endDate: weekBounds.endDate ?? formatDateIso(new Date()),
+    };
+  });
   const [exportScope, setExportScope] = useState<string>('window');
   const [exportingReport, setExportingReport] =
     useState<ExportReportId | null>(null);
@@ -147,8 +159,15 @@ export function AnalyticsView({
         month: monthCursor.month,
       };
     }
+    if (periodKind === 'custom') {
+      return {
+        kind: 'custom',
+        startDate: customRange.startDate,
+        endDate: customRange.endDate,
+      };
+    }
     return { kind: 'all' };
-  }, [periodKind, weekRefDate, monthCursor]);
+  }, [periodKind, weekRefDate, monthCursor, customRange]);
 
   const bounds = useMemo(() => getPeriodBounds(activePeriod), [activePeriod]);
 
@@ -226,6 +245,14 @@ export function AnalyticsView({
     } else if (periodKind === 'month') {
       setMonthCursor((prev) => stepMonth(prev.year, prev.month, delta));
     }
+  }
+
+  function handleCustomDateChange(
+    field: keyof CustomDateRange,
+    nextValue: string,
+  ) {
+    setExportScope('window');
+    setCustomRange((prev) => syncCustomDateRange(prev, field, nextValue));
   }
 
   async function handleExportReport(report: ExportReportId) {
@@ -335,7 +362,7 @@ export function AnalyticsView({
             </p>
           </div>
 
-          {periodKind !== 'all' && (
+          {(periodKind === 'week' || periodKind === 'month') && (
             <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
@@ -388,12 +415,13 @@ export function AnalyticsView({
         <div
           role="group"
           aria-label="Reporting window"
-          className="ios-segmented grid-cols-3"
+          className="ios-segmented grid-cols-4"
         >
           {(
             [
-              { id: 'week', label: 'This Week' },
-              { id: 'month', label: 'This Month' },
+              { id: 'week', label: 'Week' },
+              { id: 'month', label: 'Month' },
+              { id: 'custom', label: 'Custom' },
               { id: 'all', label: 'All Time' },
             ] as const
           ).map((item) => (
@@ -402,12 +430,43 @@ export function AnalyticsView({
               type="button"
               aria-pressed={periodKind === item.id}
               onClick={() => handleSelectPeriodKind(item.id)}
-              className="ios-seg-btn text-xs"
+              className="ios-seg-btn px-2 text-xs whitespace-nowrap"
             >
               {item.label}
             </button>
           ))}
         </div>
+
+        {periodKind === 'custom' && (
+          <div className="ios-list">
+            <label className="flex items-center justify-between gap-3 px-3.5 py-2">
+              <span className="shrink-0 text-sm font-medium text-[var(--ink)]">
+                From
+              </span>
+              <input
+                type="date"
+                value={customRange.startDate}
+                onChange={(e) =>
+                  handleCustomDateChange('startDate', e.target.value)
+                }
+                className="ios-input tabular w-auto min-w-0 max-w-full text-right text-sm font-medium"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-3 px-3.5 py-2">
+              <span className="shrink-0 text-sm font-medium text-[var(--ink)]">
+                To
+              </span>
+              <input
+                type="date"
+                value={customRange.endDate}
+                onChange={(e) =>
+                  handleCustomDateChange('endDate', e.target.value)
+                }
+                className="ios-input tabular w-auto min-w-0 max-w-full text-right text-sm font-medium"
+              />
+            </label>
+          </div>
+        )}
       </div>
 
       {/* Key Metrics 2x2 Grid */}

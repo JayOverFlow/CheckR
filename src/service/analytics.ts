@@ -25,6 +25,7 @@ import { buildXlsxWorkbook } from './xlsxBuilder.ts';
 export type AnalyticsPeriod =
   | { kind: 'week'; referenceDate: string }
   | { kind: 'month'; year: number; month: number }
+  | { kind: 'custom'; startDate: string; endDate: string }
   | { kind: 'all' }
   | { kind: 'session'; classSessionId: string };
 
@@ -280,6 +281,30 @@ export function getPeriodBounds(period: AnalyticsPeriod): PeriodBounds {
       endDate: formatDateIso(end),
       slug: `${period.year}-${mm}`,
       label: `${MONTH_NAMES[period.month - 1]} ${period.year}`,
+    };
+  }
+
+  if (period.kind === 'custom') {
+    const parsedA = parseLocalDateTime(period.startDate, '00:00');
+    const parsedB = parseLocalDateTime(period.endDate, '00:00');
+    const isoA = formatDateIso(parsedA);
+    const isoB = formatDateIso(parsedB);
+    const [startDate, endDate, start, end] =
+      isoA <= isoB
+        ? [isoA, isoB, parsedA, parsedB]
+        : [isoB, isoA, parsedB, parsedA];
+    const label =
+      startDate === endDate
+        ? `${formatShortDate(start)}, ${start.getFullYear()}`
+        : start.getFullYear() === end.getFullYear()
+          ? `${formatShortDate(start)} – ${formatShortDate(end)}, ${end.getFullYear()}`
+          : `${formatShortDate(start)}, ${start.getFullYear()} – ${formatShortDate(end)}, ${end.getFullYear()}`;
+    return {
+      kind: 'custom',
+      startDate,
+      endDate,
+      slug: startDate === endDate ? startDate : `${startDate}_to_${endDate}`,
+      label,
     };
   }
 
