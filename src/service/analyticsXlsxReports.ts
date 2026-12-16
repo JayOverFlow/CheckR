@@ -16,11 +16,12 @@ import {
 import type { SectionAnalyticsResult } from './analytics.ts';
 import { compareStudentsByName } from './roster.ts';
 import {
+  canvasToXlsxSheet,
+  createSheetCanvas,
   setMergedRangeStyle,
   type CellStyleName,
+  type SheetCanvas,
   type XlsxCell,
-  type XlsxMerge,
-  type XlsxRow,
   type XlsxSheet,
 } from './xlsxBuilder.ts';
 
@@ -64,6 +65,51 @@ export function formatReportingPeriodLabel(
   return analytics.bounds.label;
 }
 
+/** Populate rows 1-2 with the merged title and reporting-period metadata banner (row 3 left blank). */
+export function addReportBanner(
+  canvas: SheetCanvas,
+  options: {
+    bannerTitle: string;
+    totalCols: number;
+    analytics: SectionAnalyticsResult;
+    sessionsChronological: ClassSession[];
+  },
+): void {
+  const { bannerTitle, totalCols, analytics, sessionsChronological } = options;
+  const periodLabel = formatReportingPeriodLabel(
+    analytics,
+    sessionsChronological,
+  );
+  const sessionCount = sessionsChronological.length;
+  const sessionCountText = `${sessionCount} Class ${sessionCount === 1 ? 'Session' : 'Sessions'}`;
+
+  canvas.rowHeights.set(1, 26);
+  canvas.rowHeights.set(2, 20);
+  setMergedRangeStyle(
+    canvas.rowsMap,
+    canvas.merges,
+    1,
+    1,
+    1,
+    totalCols,
+    { value: bannerTitle, style: 'bannerTitle' },
+    'bannerTitle',
+  );
+  setMergedRangeStyle(
+    canvas.rowsMap,
+    canvas.merges,
+    2,
+    1,
+    2,
+    totalCols,
+    {
+      value: `Period: ${periodLabel}  |  ${sessionCountText}`,
+      style: 'bannerMeta',
+    },
+    'bannerMeta',
+  );
+}
+
 interface TabularColumnDef {
   header: string;
   width: number;
@@ -89,46 +135,17 @@ function buildTabularReportSheet(options: {
     emptyMessage,
   } = options;
   const totalCols = columns.length;
-  const periodLabel = formatReportingPeriodLabel(
+  const canvas = createSheetCanvas(columns.map((c) => c.width));
+
+  addReportBanner(canvas, {
+    bannerTitle,
+    totalCols,
     analytics,
     sessionsChronological,
-  );
-  const sessionCount = sessionsChronological.length;
-  const sessionCountText = `${sessionCount} Class ${sessionCount === 1 ? 'Session' : 'Sessions'}`;
-
-  const rowsMap = new Map<number, Record<number, XlsxCell>>();
-  const rowHeights = new Map<number, number>();
-  const merges: XlsxMerge[] = [];
-
-  // Banner Rows 1 & 2 (Row 3 is an empty spacer row)
-  rowHeights.set(1, 26);
-  rowHeights.set(2, 20);
-  setMergedRangeStyle(
-    rowsMap,
-    merges,
-    1,
-    1,
-    1,
-    totalCols,
-    { value: bannerTitle, style: 'bannerTitle' },
-    'bannerTitle',
-  );
-  setMergedRangeStyle(
-    rowsMap,
-    merges,
-    2,
-    1,
-    2,
-    totalCols,
-    {
-      value: `Period: ${periodLabel}  |  ${sessionCountText}`,
-      style: 'bannerMeta',
-    },
-    'bannerMeta',
-  );
+  });
 
   // Row 4: Column headers
-  rowHeights.set(4, 22);
+  canvas.rowHeights.set(4, 22);
   const headerCells: Record<number, XlsxCell> = {};
   columns.forEach((col, idx) => {
     headerCells[idx + 1] = {
@@ -136,46 +153,33 @@ function buildTabularReportSheet(options: {
       style: col.headerStyle ?? 'colHeader',
     };
   });
-  rowsMap.set(4, headerCells);
+  canvas.rowsMap.set(4, headerCells);
 
   if (dataRows.length === 0) {
-    rowHeights.set(5, 20);
+    canvas.rowHeights.set(5, 20);
     setMergedRangeStyle(
-      rowsMap,
-      merges,
+      canvas.rowsMap,
+      canvas.merges,
       5,
       1,
       5,
       totalCols,
-      { value: emptyMessage, style: 'studentName' },
-      'studentName',
+      { value: emptyMessage, style: 'dataLeft' },
+      'dataLeft',
     );
   } else {
     dataRows.forEach((rowValues, rowIdx) => {
       const rowNumber = 5 + rowIdx;
-      rowHeights.set(rowNumber, 20);
+      canvas.rowHeights.set(rowNumber, 20);
       const rowCells: Record<number, XlsxCell> = {};
       rowValues.forEach((cell, colIdx) => {
         rowCells[colIdx + 1] = cell;
       });
-      rowsMap.set(rowNumber, rowCells);
+      canvas.rowsMap.set(rowNumber, rowCells);
     });
   }
 
-  const rows: XlsxRow[] = Array.from(rowsMap.entries()).map(
-    ([rowNumber, cells]) => ({
-      rowNumber,
-      height: rowHeights.get(rowNumber),
-      cells,
-    }),
-  );
-
-  return {
-    name: sheetName,
-    columnWidths: columns.map((c) => c.width),
-    rows,
-    merges,
-  };
+  return canvasToXlsxSheet(sheetName, canvas);
 }
 
 export function buildAttendanceLogSheet(
@@ -214,17 +218,17 @@ export function buildAttendanceLogSheet(
       );
 
       dataRows.push([
-        { value: formatShortDateDisplay(session.date), style: 'studentName' },
-        { value: session.label ?? '', style: 'studentName' },
+        { value: formatShortDateDisplay(session.date), style: 'dataLeft' },
+        { value: session.label ?? '', style: 'dataLeft' },
         {
           value: `${student.lastName}, ${student.firstName}`,
-          style: 'studentName',
+          style: 'dataLeft',
         },
         { value: rec.status, style: ATTENDANCE_STATUS_STYLE[rec.status] },
         { value: formatTime12h(rec.recordedAt), style: 'dataCenter' },
         { value: minutesFromStart, style: 'dataNumberGeneral' },
         { value: formatEntryMethodLabel(rec.entryMethod), style: 'dataCenter' },
-        { value: rec.note ?? '', style: 'studentName' },
+        { value: rec.note ?? '', style: 'dataLeft' },
       ]);
     }
   }
@@ -282,11 +286,11 @@ export function buildHallPassLogSheet(
       );
 
       dataRows.push([
-        { value: formatShortDateDisplay(session.date), style: 'studentName' },
-        { value: session.label ?? '', style: 'studentName' },
+        { value: formatShortDateDisplay(session.date), style: 'dataLeft' },
+        { value: session.label ?? '', style: 'dataLeft' },
         {
           value: `${student.lastName}, ${student.firstName}`,
-          style: 'studentName',
+          style: 'dataLeft',
         },
         { value: formatTime12h(pass.timeOut), style: 'dataCenter' },
         {
@@ -296,8 +300,8 @@ export function buildHallPassLogSheet(
         metrics.durationMinutes !== null
           ? { value: roundTenths(metrics.durationMinutes), style: 'dataNumberGeneral' }
           : { value: '', style: 'dataCenter' },
-        { value: pass.reason, style: 'studentName' },
-        { value: pass.reasonNote ?? '', style: 'studentName' },
+        { value: pass.reason, style: 'dataLeft' },
+        { value: pass.reasonNote ?? '', style: 'dataLeft' },
         {
           value: metrics.isOverTime ? 'Yes' : 'No',
           style: metrics.isOverTime ? 'alertCenter' : 'dataCenter',
@@ -346,8 +350,8 @@ export function buildSessionSummarySheet(
   const dataRows: XlsxCell[][] = summariesChronological.map((s) => {
     const sess = sessionById.get(s.session.id) ?? s.session;
     return [
-      { value: formatShortDateDisplay(sess.date), style: 'studentName' },
-      { value: sess.label ?? '', style: 'studentName' },
+      { value: formatShortDateDisplay(sess.date), style: 'dataLeft' },
+      { value: sess.label ?? '', style: 'dataLeft' },
       { value: sess.status, style: 'dataCenter' },
       {
         value: formatTime12h(

@@ -5,19 +5,25 @@ import type {
   HallPass,
 } from '../db/types.ts';
 import {
-  formatDateDisplay,
   formatDateIso,
   formatTime12h,
   MONTH_NAMES,
   parseLocalDateTime,
 } from '../utils/time.ts';
 import type { SectionAnalyticsResult, StudentAnalyticsSummary } from './analytics.ts';
+import {
+  ATTENDANCE_STATUS_STYLE,
+  addReportBanner,
+} from './analyticsXlsxReports.ts';
 import { compareStudentsByName } from './roster.ts';
 import {
+  canvasToXlsxSheet,
   colIndexToLetter,
+  createSheetCanvas,
+  setMergedRangeStyle,
   type CellStyleName,
+  type SheetCanvas,
   type XlsxCell,
-  type XlsxMerge,
   type XlsxSheet,
 } from './xlsxBuilder.ts';
 
@@ -28,44 +34,27 @@ const ATTENDANCE_CODE: Record<AttendanceStatus, string> = {
   Excused: 'E',
 };
 
-const ATTENDANCE_CELL_STYLE: Record<AttendanceStatus, CellStyleName> = {
-  Present: 'statusPresent',
-  Late: 'statusLate',
-  Absent: 'statusAbsent',
-  Excused: 'statusExcused',
-};
+interface CalendarSlotBase {
+  dateIso: string;
+  monthKey: string;
+  monthLabel: string;
+  dayNumber: number;
+}
 
 type CalendarColumnSlot =
-  | {
-      kind: 'no-session';
-      dateIso: string;
-      monthKey: string;
-      monthLabel: string;
-      dayNumber: number;
-    }
-  | {
-      kind: 'single-session';
-      dateIso: string;
-      monthKey: string;
-      monthLabel: string;
-      dayNumber: number;
-      session: ClassSession;
-    }
-  | {
+  | (CalendarSlotBase & { kind: 'no-session' })
+  | (CalendarSlotBase & { kind: 'single-session'; session: ClassSession })
+  | (CalendarSlotBase & {
       kind: 'multi-session';
-      dateIso: string;
-      monthKey: string;
-      monthLabel: string;
-      dayNumber: number;
       session: ClassSession;
       timeLabel: string;
-    };
+    });
 
 export interface AttendanceGridDatasetInput {
   sectionName: string;
   sessionsChronological: ClassSession[];
   recordsBySession: Map<string, AttendanceRecord[]>;
-  passesBySession?: Map<string, HallPass[]>;
+  passesBySession: Map<string, HallPass[]>;
   analytics: SectionAnalyticsResult;
 }
 
@@ -100,18 +89,13 @@ function formatMonthYear(dateIso: string): {
   };
 }
 
-function formatReportingPeriodLabel(
-  analytics: SectionAnalyticsResult,
-  sessions: ClassSession[],
-): string {
-  if (analytics.bounds.kind === 'session' && sessions[0]) {
-    const sess = sessions[0];
-    const startTime = formatTime12h(
-      parseLocalDateTime(sess.date, sess.scheduledStartTime),
-    );
-    return `${formatDateDisplay(sess.date)} · ${startTime}${sess.label ? ` (${sess.label})` : ''}`;
-  }
-  return analytics.bounds.label;
+function cachedAttendanceRate(
+  present: number,
+  late: number,
+  absent: number,
+): number | '' {
+  const denom = present + late + absent;
+  return denom === 0 ? '' : (present + late) / denom;
 }
 
 function buildCalendarSlots(
@@ -127,70 +111,26 @@ function buildCalendarSlots(
 
   const slots: CalendarColumnSlot[] = [];
   for (const dateIso of dates) {
-    const { monthKey, monthLabel, dayNumber } = formatMonthYear(dateIso);
+    const base: CalendarSlotBase = {
+      dateIso,
+      ...formatMonthYear(dateIso),
+    };
     const daySessions = sessionsByDate.get(dateIso) ?? [];
 
     if (daySessions.length === 0) {
-      slots.push({
-        kind: 'no-session',
-        dateIso,
-        monthKey,
-        monthLabel,
-        dayNumber,
-      });
+      slots.push({ ...base, kind: 'no-session' });
     } else if (daySessions.length === 1) {
-      slots.push({
-        kind: 'single-session',
-        dateIso,
-        monthKey,
-        monthLabel,
-        dayNumber,
-        session: daySessions[0],
-      });
+      slots.push({ ...base, kind: 'single-session', session: daySessions[0] });
     } else {
       for (const session of daySessions) {
         const timeLabel = formatTime12h(
           parseLocalDateTime(session.date, session.scheduledStartTime),
         );
-        slots.push({
-          kind: 'multi-session',
-          dateIso,
-          monthKey,
-          monthLabel,
-          dayNumber,
-          session,
-          timeLabel,
-        });
+        slots.push({ ...base, kind: 'multi-session', session, timeLabel });
       }
     }
   }
   return slots;
-}
-
-function setMergedRangeStyle(
-  rowsMap: Map<number, Record<number, XlsxCell>>,
-  merges: XlsxMerge[],
-  startRow: number,
-  startCol: number,
-  endRow: number,
-  endCol: number,
-  topLeftCell: XlsxCell,
-  fillStyle: CellStyleName,
-) {
-  for (let r = startRow; r <= endRow; r += 1) {
-    const rowCells = rowsMap.get(r) ?? {};
-    for (let c = startCol; c <= endCol; c += 1) {
-      if (r === startRow && c === startCol) {
-        rowCells[c] = topLeftCell;
-      } else {
-        rowCells[c] = { style: fillStyle };
-      }
-    }
-    rowsMap.set(r, rowCells);
-  }
-  if (endRow > startRow || endCol > startCol) {
-    merges.push({ startRow, startCol, endRow, endCol });
-  }
 }
 
 interface StudentBlockRefs {
@@ -256,11 +196,8 @@ function renderRegisterBlock(params: {
   startRow: number;
   sortedSummaries: StudentAnalyticsSummary[];
   recordLookup: Map<string, Map<string, AttendanceRecord>>;
-  passCountLookup: Map<string, Map<string, number>> | null;
-  rowsMap: Map<number, Record<number, XlsxCell>>;
-  rowHeights: Map<number, number>;
-  merges: XlsxMerge[];
-  colWidths: number[];
+  passCountLookup: Map<string, Map<string, number>>;
+  canvas: SheetCanvas;
   studentBlockRefs: Map<string, StudentBlockRefs>;
 }): { lastRow: number; totalCols: number } {
   const {
@@ -269,12 +206,10 @@ function renderRegisterBlock(params: {
     sortedSummaries,
     recordLookup,
     passCountLookup,
-    rowsMap,
-    rowHeights,
-    merges,
-    colWidths,
+    canvas,
     studentBlockRefs,
   } = params;
+  const { rowsMap, rowHeights, merges, colWidths } = canvas;
 
   const firstCalCol = 2;
   const lastCalCol = firstCalCol + blockSlots.length - 1;
@@ -437,7 +372,7 @@ function renderRegisterBlock(params: {
     rowsMap.set(firstStudentRow, {
       1: {
         value: 'No Students in this Section for this reporting period.',
-        style: 'studentName',
+        style: 'dataLeft',
       },
     });
     return { lastRow: firstStudentRow, totalCols };
@@ -465,7 +400,7 @@ function renderRegisterBlock(params: {
     const rowCells: Record<number, XlsxCell> = {
       1: {
         value: `${student.lastName}, ${student.firstName}`,
-        style: 'studentName',
+        style: 'dataLeft',
       },
     };
 
@@ -481,10 +416,7 @@ function renderRegisterBlock(params: {
         rowCells[col] = { style: 'noSessionCell' };
         return;
       }
-      if (passCountLookup) {
-        blockPasses +=
-          passCountLookup.get(slot.session.id)?.get(student.id) ?? 0;
-      }
+      blockPasses += passCountLookup.get(slot.session.id)?.get(student.id) ?? 0;
       const rec = recordLookup.get(slot.session.id)?.get(student.id);
       if (!rec) {
         rowCells[col] = { style: 'statusBlank' };
@@ -502,15 +434,16 @@ function renderRegisterBlock(params: {
       }
       rowCells[col] = {
         value: ATTENDANCE_CODE[rec.status],
-        style: ATTENDANCE_CELL_STYLE[rec.status],
+        style: ATTENDANCE_STATUS_STYLE[rec.status],
       };
     });
 
-    const effectivePasses = passCountLookup ? blockPasses : summary.hallPassCount;
     const calRange = `${firstCalLetter}${r}:${lastCalLetter}${r}`;
-    const denom = blockPresent + blockLate + blockAbsent;
-    const cachedRate =
-      denom === 0 ? '' : (blockPresent + blockLate) / denom;
+    const cachedRate = cachedAttendanceRate(
+      blockPresent,
+      blockLate,
+      blockAbsent,
+    );
 
     rowCells[presentCol] = {
       formula: `COUNTIF(${calRange},"P")`,
@@ -538,7 +471,7 @@ function renderRegisterBlock(params: {
       style: 'summaryPercent',
     };
     rowCells[passesCol] = {
-      value: effectivePasses,
+      value: blockPasses,
       style: 'summaryNumber',
     };
 
@@ -560,7 +493,7 @@ function renderRegisterBlock(params: {
     totalLate += blockLate;
     totalAbsent += blockAbsent;
     totalExcused += blockExcused;
-    totalHallPasses += effectivePasses;
+    totalHallPasses += blockPasses;
 
     rowsMap.set(r, rowCells);
   });
@@ -588,9 +521,11 @@ function renderRegisterBlock(params: {
     };
   });
 
-  const totalDenom = totalPresent + totalLate + totalAbsent;
-  const cachedTotalRate =
-    totalDenom === 0 ? '' : (totalPresent + totalLate) / totalDenom;
+  const cachedTotalRate = cachedAttendanceRate(
+    totalPresent,
+    totalLate,
+    totalAbsent,
+  );
 
   totalsCells[presentCol] = {
     formula: `SUM(${presentLetter}${firstStudentRow}:${presentLetter}${lastStudentRow})`,
@@ -631,20 +566,10 @@ function renderOverallSummaryBlock(params: {
   startRow: number;
   sortedSummaries: StudentAnalyticsSummary[];
   studentBlockRefs: Map<string, StudentBlockRefs>;
-  rowsMap: Map<number, Record<number, XlsxCell>>;
-  rowHeights: Map<number, number>;
-  merges: XlsxMerge[];
-  colWidths: number[];
+  canvas: SheetCanvas;
 }) {
-  const {
-    startRow,
-    sortedSummaries,
-    studentBlockRefs,
-    rowsMap,
-    rowHeights,
-    merges,
-    colWidths,
-  } = params;
+  const { startRow, sortedSummaries, studentBlockRefs, canvas } = params;
+  const { rowsMap, rowHeights, merges, colWidths } = canvas;
 
   ensureColWidth(colWidths, 1, 26);
   SUMMARY_WIDTHS.forEach((w, idx) => {
@@ -680,7 +605,7 @@ function renderOverallSummaryBlock(params: {
     rowsMap.set(firstStudentRow, {
       1: {
         value: 'No Students in this Section for this reporting period.',
-        style: 'studentName',
+        style: 'dataLeft',
       },
     });
     return;
@@ -697,15 +622,16 @@ function renderOverallSummaryBlock(params: {
     rowHeights.set(r, 20);
     const { student } = summary;
     const refs = studentBlockRefs.get(student.id)!;
-    const denom =
-      summary.presentCount + summary.lateCount + summary.absentCount;
-    const cachedRate =
-      denom === 0 ? '' : (summary.presentCount + summary.lateCount) / denom;
+    const cachedRate = cachedAttendanceRate(
+      summary.presentCount,
+      summary.lateCount,
+      summary.absentCount,
+    );
 
     rowsMap.set(r, {
       1: {
         value: `${student.lastName}, ${student.firstName}`,
-        style: 'studentName',
+        style: 'dataLeft',
       },
       2: {
         formula: `SUM(${refs.presentRefs.join(',')})`,
@@ -750,9 +676,11 @@ function renderOverallSummaryBlock(params: {
   const totalsRow = lastStudentRow + 2;
   rowHeights.set(totalsRow, 22);
 
-  const totalDenom = totalPresent + totalLate + totalAbsent;
-  const cachedTotalRate =
-    totalDenom === 0 ? '' : (totalPresent + totalLate) / totalDenom;
+  const cachedTotalRate = cachedAttendanceRate(
+    totalPresent,
+    totalLate,
+    totalAbsent,
+  );
 
   rowsMap.set(totalsRow, {
     1: { value: 'Section Total', style: 'totalsLabel' },
@@ -812,67 +740,29 @@ export function buildAttendanceGridSheet(
         : [];
 
   const slots = buildCalendarSlots(dates, sessionsChronological);
-  const periodLabel = formatReportingPeriodLabel(
-    analytics,
-    sessionsChronological,
-  );
-  const sessionCount = sessionsChronological.length;
-  const sessionCountText = `${sessionCount} Class ${sessionCount === 1 ? 'Session' : 'Sessions'}`;
-
-  const rowsMap = new Map<number, Record<number, XlsxCell>>();
-  const rowHeights = new Map<number, number>();
-  const merges: XlsxMerge[] = [];
+  const bannerTitle = `Attendance Grid — ${sectionName}`;
 
   if (slots.length === 0) {
     const fallbackCols = 8;
-    rowHeights.set(1, 26);
-    rowHeights.set(2, 20);
-    setMergedRangeStyle(
-      rowsMap,
-      merges,
-      1,
-      1,
-      1,
-      fallbackCols,
-      { value: `Attendance Grid — ${sectionName}`, style: 'bannerTitle' },
-      'bannerTitle',
-    );
-    setMergedRangeStyle(
-      rowsMap,
-      merges,
-      2,
-      1,
-      2,
-      fallbackCols,
-      {
-        value: `Period: ${periodLabel}  |  ${sessionCountText}`,
-        style: 'bannerMeta',
-      },
-      'bannerMeta',
-    );
-    rowsMap.set(4, {
+    const canvas = createSheetCanvas([28, 12, 12, 12, 12, 12, 14, 12]);
+    addReportBanner(canvas, {
+      bannerTitle,
+      totalCols: fallbackCols,
+      analytics,
+      sessionsChronological,
+    });
+    canvas.rowsMap.set(4, {
       1: {
         value: 'No Class Sessions recorded in this reporting period.',
-        style: 'studentName',
+        style: 'dataLeft',
       },
     });
-    return {
-      name: 'Attendance Grid',
-      columnWidths: [28, 12, 12, 12, 12, 12, 14, 12],
-      rows: Array.from(rowsMap.entries()).map(([rowNumber, cells]) => ({
-        rowNumber,
-        height: rowHeights.get(rowNumber),
-        cells,
-      })),
-      merges,
-    };
+    return canvasToXlsxSheet('Attendance Grid', canvas);
   }
 
   // Record & Hall Pass lookup maps: sessionId -> studentId -> value
   const recordLookup = new Map<string, Map<string, AttendanceRecord>>();
-  const passCountLookup = passesBySession
-    ? new Map<string, Map<string, number>>()
-    : null;
+  const passCountLookup = new Map<string, Map<string, number>>();
   for (const session of sessionsChronological) {
     const byStudent = new Map<string, AttendanceRecord>();
     for (const rec of recordsBySession.get(session.id) ?? []) {
@@ -880,13 +770,11 @@ export function buildAttendanceGridSheet(
     }
     recordLookup.set(session.id, byStudent);
 
-    if (passCountLookup && passesBySession) {
-      const counts = new Map<string, number>();
-      for (const pass of passesBySession.get(session.id) ?? []) {
-        counts.set(pass.studentId, (counts.get(pass.studentId) ?? 0) + 1);
-      }
-      passCountLookup.set(session.id, counts);
+    const counts = new Map<string, number>();
+    for (const pass of passesBySession.get(session.id) ?? []) {
+      counts.set(pass.studentId, (counts.get(pass.studentId) ?? 0) + 1);
     }
+    passCountLookup.set(session.id, counts);
   }
 
   const sortedSummaries = [...analytics.studentSummaries].sort((a, b) =>
@@ -899,7 +787,7 @@ export function buildAttendanceGridSheet(
     sessionsChronological,
   );
 
-  const colWidths: number[] = [];
+  const canvas = createSheetCanvas();
   const studentBlockRefs = new Map<string, StudentBlockRefs>();
   let maxCols = isMultiMonth ? 7 : 0;
   let currentRow = 4;
@@ -911,10 +799,7 @@ export function buildAttendanceGridSheet(
       sortedSummaries,
       recordLookup,
       passCountLookup,
-      rowsMap,
-      rowHeights,
-      merges,
-      colWidths,
+      canvas,
       studentBlockRefs,
     });
     maxCols = Math.max(maxCols, totalCols);
@@ -926,48 +811,17 @@ export function buildAttendanceGridSheet(
       startRow: currentRow,
       sortedSummaries,
       studentBlockRefs,
-      rowsMap,
-      rowHeights,
-      merges,
-      colWidths,
+      canvas,
     });
   }
 
   // Banner Rows 1 & 2 (Row 3 is an empty spacer row)
-  rowHeights.set(1, 26);
-  rowHeights.set(2, 20);
-  setMergedRangeStyle(
-    rowsMap,
-    merges,
-    1,
-    1,
-    1,
-    maxCols,
-    { value: `Attendance Grid — ${sectionName}`, style: 'bannerTitle' },
-    'bannerTitle',
-  );
-  setMergedRangeStyle(
-    rowsMap,
-    merges,
-    2,
-    1,
-    2,
-    maxCols,
-    {
-      value: `Period: ${periodLabel}  |  ${sessionCountText}`,
-      style: 'bannerMeta',
-    },
-    'bannerMeta',
-  );
+  addReportBanner(canvas, {
+    bannerTitle,
+    totalCols: maxCols,
+    analytics,
+    sessionsChronological,
+  });
 
-  return {
-    name: 'Attendance Grid',
-    columnWidths: colWidths,
-    rows: Array.from(rowsMap.entries()).map(([rowNumber, cells]) => ({
-      rowNumber,
-      height: rowHeights.get(rowNumber),
-      cells,
-    })),
-    merges,
-  };
+  return canvasToXlsxSheet('Attendance Grid', canvas);
 }
