@@ -135,7 +135,7 @@ function getFillsList(stylesXml: string): string[] {
   return [...fillsMatch[1].matchAll(/<fill>[\s\S]*?<\/fill>/g)].map((m) => m[0]);
 }
 
-describe('CheckR Analytics .xlsx Attendance Grid', () => {
+describe('CheckR Analytics .xlsx Reports', () => {
   it('exports a valid single-month Attendance Grid .xlsx register with OOXML styles, merges, formulas, cached values, and spacers', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const { service } = makeTestService();
@@ -647,5 +647,578 @@ describe('CheckR Analytics .xlsx Attendance Grid', () => {
     )!;
     expect(zeroStudentsXml).toContain('No Students in this Section');
     expect(zeroStudentsXml).not.toContain('<f>');
+  });
+
+  it('exports a human-readable Attendance Log .xlsx report with readable dates, 12h AM/PM times, Entry Method labels, status colors, and inlineStr safety', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { service } = makeTestService();
+
+    const section = await service.createSection('Grade 10 - Rizal');
+    const ana = await service.createStudent({
+      sectionId: section.id,
+      lastName: '=CMD("calc")',
+      firstName: 'Ana, Jr.',
+    });
+    const ben = await service.createStudent({
+      sectionId: section.id,
+      lastName: '@SUM(A1)',
+      firstName: 'Ben "B"',
+    });
+    const cara = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Santos',
+      firstName: 'Cara',
+    });
+    await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Zebra',
+      firstName: 'Cal',
+    });
+
+    const session1 = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-07',
+      scheduledStartTime: '08:00',
+      label: 'Period 1, AM',
+      lateGracePeriodMinutes: 5,
+      now: new Date(2026, 8, 7, 7, 50, 0),
+    });
+    await service.handleScan({
+      rawPayload: ana.scanCode,
+      classSessionId: session1.id,
+      mode: 'attendance',
+      now: new Date(2026, 8, 7, 7, 58, 15),
+    });
+    await service.recordManualAttendance({
+      classSessionId: session1.id,
+      studentId: ben.id,
+      status: 'Late',
+      note: '=HYPERLINK("http://evil")',
+      now: new Date(2026, 8, 7, 8, 10, 30),
+    });
+    await service.recordManualAttendance({
+      classSessionId: session1.id,
+      studentId: cara.id,
+      status: 'Excused',
+      note: 'Mid\tTab\rNote',
+      now: new Date(2026, 8, 7, 8, 12, 0),
+    });
+    // Zebra, Cal Unmarked -> Absent at close (08:45)
+    await service.closeClassSession(session1.id, {
+      now: new Date(2026, 8, 7, 8, 45, 5),
+    });
+
+    const session2 = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-08',
+      scheduledStartTime: '13:00',
+      label: 'Afternoon',
+      now: new Date(2026, 8, 8, 12, 55, 0),
+    });
+    await service.handleScan({
+      rawPayload: ana.scanCode,
+      classSessionId: session2.id,
+      mode: 'attendance',
+      now: new Date(2026, 8, 8, 13, 2, 4),
+    });
+
+    const log = await service.exportAnalyticsReport({
+      sectionId: section.id,
+      report: 'attendance_log',
+      period: { kind: 'week', referenceDate: '2026-09-07' },
+    });
+    expect(log.mimeType).toBe(XLSX_MIME_TYPE);
+    expect(log.filename).toBe(
+      'checkr_grade-10-rizal_attendance_log_2026-09-07_to_2026-09-11.xlsx',
+    );
+    expect(log.sheetNames).toEqual(['Attendance Log']);
+    expect(log.rowCount).toBe(5);
+
+    const files = unpackZip(log.bytes);
+    const stylesXml = files.get('xl/styles.xml')!;
+    const sheetXml = files.get('xl/worksheets/sheet1.xml')!;
+
+    // Metadata banner (rows 1 & 2)
+    expect(getCellInlineText(getCellXml(sheetXml, 'A1'))).toBe(
+      'Attendance Log — Grade 10 - Rizal',
+    );
+    expect(getCellInlineText(getCellXml(sheetXml, 'A2'))).toContain(
+      'Sep 7 – Sep 11, 2026',
+    );
+    expect(getCellInlineText(getCellXml(sheetXml, 'A2'))).toContain(
+      '2 Class Sessions',
+    );
+
+    // Row 4 headers
+    expect(getCellInlineText(getCellXml(sheetXml, 'A4'))).toBe('Date');
+    expect(getCellInlineText(getCellXml(sheetXml, 'B4'))).toBe(
+      'Session Label',
+    );
+    expect(getCellInlineText(getCellXml(sheetXml, 'C4'))).toBe('Student');
+    expect(getCellInlineText(getCellXml(sheetXml, 'D4'))).toBe(
+      'Attendance Status',
+    );
+    expect(getCellInlineText(getCellXml(sheetXml, 'E4'))).toBe(
+      'Recorded Time',
+    );
+    expect(getCellInlineText(getCellXml(sheetXml, 'F4'))).toBe(
+      'Minutes from Scheduled Start',
+    );
+    expect(getCellInlineText(getCellXml(sheetXml, 'G4'))).toBe('Entry Method');
+    expect(getCellInlineText(getCellXml(sheetXml, 'H4'))).toBe('Note');
+
+    // Row 5: Ana QR Scan at 7:58 AM (-1.8 min)
+    expect(getCellInlineText(getCellXml(sheetXml, 'A5'))).toBe('Sep 7, 2026');
+    expect(getCellInlineText(getCellXml(sheetXml, 'B5'))).toBe('Period 1, AM');
+    const c5 = getCellXml(sheetXml, 'C5');
+    expect(c5).toContain('t="inlineStr"');
+    expect(c5).not.toContain('<f>');
+    expect(getCellInlineText(c5)).toBe('=CMD("calc"), Ana, Jr.');
+    expect(getCellInlineText(getCellXml(sheetXml, 'D5'))).toBe('Present');
+    expect(getCellInlineText(getCellXml(sheetXml, 'E5'))).toBe('7:58 AM');
+    expect(getCellXml(sheetXml, 'F5')).toContain('<v>-1.8</v>');
+    expect(getCellInlineText(getCellXml(sheetXml, 'G5'))).toBe('QR Scan');
+
+    // Row 6: Ben Manual Late at 8:10 AM (+10.5 min) + neutralized note
+    expect(getCellInlineText(getCellXml(sheetXml, 'D6'))).toBe('Late');
+    expect(getCellInlineText(getCellXml(sheetXml, 'E6'))).toBe('8:10 AM');
+    expect(getCellXml(sheetXml, 'F6')).toContain('<v>10.5</v>');
+    expect(getCellInlineText(getCellXml(sheetXml, 'G6'))).toBe('Manual');
+    const h6 = getCellXml(sheetXml, 'H6');
+    expect(h6).toContain('t="inlineStr"');
+    expect(h6).not.toContain('<f>');
+    expect(getCellInlineText(h6)).toBe('=HYPERLINK("http://evil")');
+
+    // Row 7: Cara Excused with tab/CR control characters escaped
+    expect(getCellInlineText(getCellXml(sheetXml, 'D7'))).toBe('Excused');
+    expect(getCellInlineText(getCellXml(sheetXml, 'H7'))).toBe(
+      'Mid&#x9;Tab&#xD;Note',
+    );
+
+    // Row 8: Zebra Absent at 8:45 AM
+    expect(getCellInlineText(getCellXml(sheetXml, 'C8'))).toBe('Zebra, Cal');
+    expect(getCellInlineText(getCellXml(sheetXml, 'D8'))).toBe('Absent');
+
+    // Row 9: Afternoon session 1:02 PM (no military 13:02)
+    expect(getCellInlineText(getCellXml(sheetXml, 'A9'))).toBe('Sep 8, 2026');
+    expect(getCellInlineText(getCellXml(sheetXml, 'E9'))).toBe('1:02 PM');
+    expect(sheetXml).not.toContain('13:02');
+    expect(sheetXml).not.toContain('07:58');
+
+    // Distinct status color fills (> 1) for Present, Late, Excused, Absent
+    const fillPresent = getStyleFillId(
+      stylesXml,
+      getCellStyleIndex(getCellXml(sheetXml, 'D5')),
+    );
+    const fillLate = getStyleFillId(
+      stylesXml,
+      getCellStyleIndex(getCellXml(sheetXml, 'D6')),
+    );
+    const fillExcused = getStyleFillId(
+      stylesXml,
+      getCellStyleIndex(getCellXml(sheetXml, 'D7')),
+    );
+    const fillAbsent = getStyleFillId(
+      stylesXml,
+      getCellStyleIndex(getCellXml(sheetXml, 'D8')),
+    );
+    expect(fillPresent).toBeGreaterThan(1);
+    expect(fillLate).toBeGreaterThan(1);
+    expect(fillExcused).toBeGreaterThan(1);
+    expect(fillAbsent).toBeGreaterThan(1);
+    expect(new Set([fillPresent, fillLate, fillExcused, fillAbsent]).size).toBe(
+      4,
+    );
+  });
+
+  it('exports a Hall Pass Log .xlsx report with 12h Time Out/Time Back, Entry Method labels, Over Time alert fills, Unreturned warning fills, and Single Class Session scope', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { service } = makeTestService();
+
+    const section = await service.createSection('Grade 10 - Rizal');
+    const ana = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Reyes',
+      firstName: 'Ana',
+    });
+    const ben = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Cruz',
+      firstName: 'Ben',
+    });
+
+    const session = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-10',
+      scheduledStartTime: '08:00',
+      label: 'Morning',
+      passTimeLimitMinutes: 10,
+      now: new Date(2026, 8, 10, 7, 50, 0),
+    });
+
+    // Pass 1: Ana Restroom 12m (Returned, Over Time = Yes, QR Scan)
+    await service.confirmHallPassDeparture({
+      classSessionId: session.id,
+      studentId: ana.id,
+      reason: 'Restroom',
+      reasonNote: '=2nd floor',
+      timeOut: new Date(2026, 8, 10, 8, 15, 0),
+      entryMethod: 'qr',
+    });
+    await service.handleScan({
+      rawPayload: ana.scanCode,
+      classSessionId: session.id,
+      mode: 'hallPass',
+      now: new Date(2026, 8, 10, 8, 27, 0),
+    });
+
+    // Pass 2: Ben Office/Guidance (left Unreturned at close, Over Time = No, Manual)
+    await service.confirmHallPassDeparture({
+      classSessionId: session.id,
+      studentId: ben.id,
+      reason: 'Office/Guidance',
+      timeOut: new Date(2026, 8, 10, 8, 30, 0),
+      entryMethod: 'manual',
+    });
+
+    await service.closeClassSession(session.id, {
+      now: new Date(2026, 8, 10, 8, 45, 0),
+    });
+
+    // Afternoon session with Returned normal pass (4 min -> Over Time = No)
+    const pmSession = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-10',
+      scheduledStartTime: '13:00',
+      label: 'Afternoon',
+      passTimeLimitMinutes: 10,
+      now: new Date(2026, 8, 10, 12, 55, 0),
+    });
+    const pmPass = await service.confirmHallPassDeparture({
+      classSessionId: pmSession.id,
+      studentId: ana.id,
+      reason: 'Clinic',
+      timeOut: new Date(2026, 8, 10, 13, 5, 0),
+      entryMethod: 'qr',
+    });
+    await service.markHallPassReturned({
+      hallPassId: pmPass.hallPass.id,
+      now: new Date(2026, 8, 10, 13, 9, 0),
+      entryMethod: 'qr',
+    });
+
+    // 1. Single Class Session scope (Morning only)
+    const singleHpLog = await service.exportAnalyticsReport({
+      sectionId: section.id,
+      report: 'hall_pass_log',
+      period: { kind: 'session', classSessionId: session.id },
+    });
+    expect(singleHpLog.mimeType).toBe(XLSX_MIME_TYPE);
+    expect(singleHpLog.filename).toBe(
+      'checkr_grade-10-rizal_hall_pass_log_session-2026-09-10-morning.xlsx',
+    );
+    expect(singleHpLog.sheetNames).toEqual(['Hall Pass Log']);
+    expect(singleHpLog.rowCount).toBe(2);
+
+    const files = unpackZip(singleHpLog.bytes);
+    const stylesXml = files.get('xl/styles.xml')!;
+    const sheetXml = files.get('xl/worksheets/sheet1.xml')!;
+
+    expect(getCellInlineText(getCellXml(sheetXml, 'A1'))).toBe(
+      'Hall Pass Log — Grade 10 - Rizal',
+    );
+    expect(getCellInlineText(getCellXml(sheetXml, 'A2'))).toContain(
+      'September 10, 2026 · 8:00 AM (Morning)',
+    );
+    expect(getCellInlineText(getCellXml(sheetXml, 'A2'))).toContain(
+      '1 Class Session',
+    );
+
+    // Headers
+    expect(getCellInlineText(getCellXml(sheetXml, 'A4'))).toBe('Date');
+    expect(getCellInlineText(getCellXml(sheetXml, 'D4'))).toBe('Time Out');
+    expect(getCellInlineText(getCellXml(sheetXml, 'E4'))).toBe('Time Back');
+    expect(getCellInlineText(getCellXml(sheetXml, 'F4'))).toBe(
+      'Duration (min)',
+    );
+    expect(getCellInlineText(getCellXml(sheetXml, 'G4'))).toBe('Pass Reason');
+    expect(getCellInlineText(getCellXml(sheetXml, 'H4'))).toBe('Reason Note');
+    expect(getCellInlineText(getCellXml(sheetXml, 'I4'))).toBe('Over Time');
+    expect(getCellInlineText(getCellXml(sheetXml, 'J4'))).toBe(
+      'Hall Pass Status',
+    );
+    expect(getCellInlineText(getCellXml(sheetXml, 'K4'))).toBe('Entry Method');
+
+    // Row 5: Ana Restroom, 8:15 AM -> 8:27 AM, 12 min, Over Time = Yes (alert fill), Returned (neutral), QR Scan
+    expect(getCellInlineText(getCellXml(sheetXml, 'A5'))).toBe('Sep 10, 2026');
+    expect(getCellInlineText(getCellXml(sheetXml, 'C5'))).toBe('Reyes, Ana');
+    expect(getCellInlineText(getCellXml(sheetXml, 'D5'))).toBe('8:15 AM');
+    expect(getCellInlineText(getCellXml(sheetXml, 'E5'))).toBe('8:27 AM');
+    expect(getCellXml(sheetXml, 'F5')).toContain('<v>12</v>');
+    expect(getCellInlineText(getCellXml(sheetXml, 'G5'))).toBe('Restroom');
+    const h5 = getCellXml(sheetXml, 'H5');
+    expect(h5).toContain('t="inlineStr"');
+    expect(h5).not.toContain('<f>');
+    expect(getCellInlineText(h5)).toBe('=2nd floor');
+    expect(getCellInlineText(getCellXml(sheetXml, 'I5'))).toBe('Yes');
+    expect(getCellInlineText(getCellXml(sheetXml, 'J5'))).toBe('Returned');
+    expect(getCellInlineText(getCellXml(sheetXml, 'K5'))).toBe('QR Scan');
+
+    // Row 6: Ben Office/Guidance, 8:30 AM -> blank, Over Time = No (neutral), Unreturned (warning fill), Manual
+    expect(getCellInlineText(getCellXml(sheetXml, 'C6'))).toBe('Cruz, Ben');
+    expect(getCellInlineText(getCellXml(sheetXml, 'D6'))).toBe('8:30 AM');
+    expect(getCellInlineText(getCellXml(sheetXml, 'E6'))).toBe('');
+    expect(getCellInlineText(getCellXml(sheetXml, 'I6'))).toBe('No');
+    expect(getCellInlineText(getCellXml(sheetXml, 'J6'))).toBe('Unreturned');
+    expect(getCellInlineText(getCellXml(sheetXml, 'K6'))).toBe('Manual');
+
+    const overTimeYesFill = getStyleFillId(
+      stylesXml,
+      getCellStyleIndex(getCellXml(sheetXml, 'I5')),
+    );
+    const overTimeNoFill = getStyleFillId(
+      stylesXml,
+      getCellStyleIndex(getCellXml(sheetXml, 'I6')),
+    );
+    const returnedFill = getStyleFillId(
+      stylesXml,
+      getCellStyleIndex(getCellXml(sheetXml, 'J5')),
+    );
+    const unreturnedFill = getStyleFillId(
+      stylesXml,
+      getCellStyleIndex(getCellXml(sheetXml, 'J6')),
+    );
+    expect(overTimeYesFill).toBeGreaterThan(1);
+    expect(unreturnedFill).toBeGreaterThan(1);
+    expect(overTimeYesFill).not.toBe(unreturnedFill);
+    expect(overTimeNoFill).toBe(0);
+    expect(returnedFill).toBe(0);
+
+    // 2. Window scope includes Afternoon session (1:05 PM -> 1:09 PM)
+    const monthHpLog = await service.exportAnalyticsReport({
+      sectionId: section.id,
+      report: 'hall_pass_log',
+      period: { kind: 'month', year: 2026, month: 9 },
+    });
+    expect(monthHpLog.rowCount).toBe(3);
+    const monthXml = unpackZip(monthHpLog.bytes).get(
+      'xl/worksheets/sheet1.xml',
+    )!;
+    expect(getCellInlineText(getCellXml(monthXml, 'D7'))).toBe('1:05 PM');
+    expect(getCellInlineText(getCellXml(monthXml, 'E7'))).toBe('1:09 PM');
+    expect(monthXml).not.toContain('13:05');
+  });
+
+  it('exports a Session Summary .xlsx report with readable dates, 12h AM/PM times, header-only status colors, neutral numeric cells, and empty-period handling', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const { service } = makeTestService();
+
+    const section = await service.createSection('Grade 10 - Rizal');
+    const ana = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Reyes',
+      firstName: 'Ana',
+    });
+    const ben = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Cruz',
+      firstName: 'Ben',
+    });
+    const cara = await service.createStudent({
+      sectionId: section.id,
+      lastName: 'Santos',
+      firstName: 'Cara',
+    });
+
+    // Session 1 (Closed): Morning Sep 10
+    const s1 = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-10',
+      scheduledStartTime: '08:00',
+      label: 'Morning',
+      lateGracePeriodMinutes: 5,
+      passTimeLimitMinutes: 10,
+      now: new Date(2026, 8, 10, 7, 50, 0),
+    });
+    await service.handleScan({
+      rawPayload: ana.scanCode,
+      classSessionId: s1.id,
+      mode: 'attendance',
+      now: new Date(2026, 8, 10, 7, 58, 10),
+    });
+    await service.handleScan({
+      rawPayload: ben.scanCode,
+      classSessionId: s1.id,
+      mode: 'attendance',
+      now: new Date(2026, 8, 10, 7, 59, 25),
+    });
+    await service.handleScan({
+      rawPayload: cara.scanCode,
+      classSessionId: s1.id,
+      mode: 'attendance',
+      now: new Date(2026, 8, 10, 8, 7, 0),
+    });
+    await service.confirmHallPassDeparture({
+      classSessionId: s1.id,
+      studentId: ana.id,
+      reason: 'Restroom',
+      timeOut: new Date(2026, 8, 10, 8, 15, 0),
+      entryMethod: 'qr',
+    });
+    await service.handleScan({
+      rawPayload: ana.scanCode,
+      classSessionId: s1.id,
+      mode: 'hallPass',
+      now: new Date(2026, 8, 10, 8, 27, 0),
+    });
+    await service.confirmHallPassDeparture({
+      classSessionId: s1.id,
+      studentId: ben.id,
+      reason: 'Office/Guidance',
+      timeOut: new Date(2026, 8, 10, 8, 30, 0),
+      entryMethod: 'manual',
+    });
+    await service.closeClassSession(s1.id, {
+      now: new Date(2026, 8, 10, 8, 45, 0),
+    });
+
+    // Session 2 (Open): Afternoon Sep 11 — 1 Excused manual, 2 Unmarked -> null Attendance %, blank closed/scan times
+    const s2 = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-11',
+      scheduledStartTime: '13:00',
+      label: 'Afternoon',
+      now: new Date(2026, 8, 11, 12, 55, 0),
+    });
+    await service.recordManualAttendance({
+      classSessionId: s2.id,
+      studentId: ana.id,
+      status: 'Excused',
+      now: new Date(2026, 8, 11, 13, 1, 0),
+    });
+
+    const summary = await service.exportAnalyticsReport({
+      sectionId: section.id,
+      report: 'session_summary',
+      period: { kind: 'month', year: 2026, month: 9 },
+    });
+    expect(summary.mimeType).toBe(XLSX_MIME_TYPE);
+    expect(summary.filename).toBe(
+      'checkr_grade-10-rizal_session_summary_2026-09.xlsx',
+    );
+    expect(summary.sheetNames).toEqual(['Session Summary']);
+    expect(summary.rowCount).toBe(2);
+
+    const files = unpackZip(summary.bytes);
+    const stylesXml = files.get('xl/styles.xml')!;
+    const sheetXml = files.get('xl/worksheets/sheet1.xml')!;
+
+    expect(getCellInlineText(getCellXml(sheetXml, 'A1'))).toBe(
+      'Session Summary — Grade 10 - Rizal',
+    );
+    expect(getCellInlineText(getCellXml(sheetXml, 'A2'))).toContain(
+      'September 2026',
+    );
+    expect(getCellInlineText(getCellXml(sheetXml, 'A2'))).toContain(
+      '2 Class Sessions',
+    );
+
+    // Headers
+    expect(getCellInlineText(getCellXml(sheetXml, 'A4'))).toBe('Date');
+    expect(getCellInlineText(getCellXml(sheetXml, 'D4'))).toBe(
+      'Scheduled Start',
+    );
+    expect(getCellInlineText(getCellXml(sheetXml, 'E4'))).toBe(
+      'Session Opened',
+    );
+    expect(getCellInlineText(getCellXml(sheetXml, 'F4'))).toBe(
+      'Session Closed',
+    );
+    expect(getCellInlineText(getCellXml(sheetXml, 'G4'))).toBe('Present');
+    expect(getCellInlineText(getCellXml(sheetXml, 'H4'))).toBe('Late');
+    expect(getCellInlineText(getCellXml(sheetXml, 'I4'))).toBe('Absent');
+    expect(getCellInlineText(getCellXml(sheetXml, 'J4'))).toBe('Excused');
+    expect(getCellInlineText(getCellXml(sheetXml, 'K4'))).toBe('Unmarked');
+    expect(getCellInlineText(getCellXml(sheetXml, 'L4'))).toBe('Attendance %');
+    expect(getCellInlineText(getCellXml(sheetXml, 'U4'))).toBe('Manual Count');
+
+    // Header-only colors on Present(G4), Late(H4), Absent(I4), Excused(J4)
+    const pHeadFill = getStyleFillId(
+      stylesXml,
+      getCellStyleIndex(getCellXml(sheetXml, 'G4')),
+    );
+    const lHeadFill = getStyleFillId(
+      stylesXml,
+      getCellStyleIndex(getCellXml(sheetXml, 'H4')),
+    );
+    const aHeadFill = getStyleFillId(
+      stylesXml,
+      getCellStyleIndex(getCellXml(sheetXml, 'I4')),
+    );
+    const eHeadFill = getStyleFillId(
+      stylesXml,
+      getCellStyleIndex(getCellXml(sheetXml, 'J4')),
+    );
+    expect(new Set([pHeadFill, lHeadFill, aHeadFill, eHeadFill]).size).toBe(4);
+    expect(pHeadFill).toBeGreaterThan(1);
+
+    // Row 5: Morning Closed session
+    expect(getCellInlineText(getCellXml(sheetXml, 'A5'))).toBe('Sep 10, 2026');
+    expect(getCellInlineText(getCellXml(sheetXml, 'B5'))).toBe('Morning');
+    expect(getCellInlineText(getCellXml(sheetXml, 'C5'))).toBe('Closed');
+    expect(getCellInlineText(getCellXml(sheetXml, 'D5'))).toBe('8:00 AM');
+    expect(getCellInlineText(getCellXml(sheetXml, 'E5'))).toBe('7:50 AM');
+    expect(getCellInlineText(getCellXml(sheetXml, 'F5'))).toBe('8:45 AM');
+    expect(getCellXml(sheetXml, 'G5')).toContain('<v>2</v>');
+    expect(getCellXml(sheetXml, 'H5')).toContain('<v>1</v>');
+    expect(getCellXml(sheetXml, 'I5')).toContain('<v>0</v>');
+    expect(getCellXml(sheetXml, 'J5')).toContain('<v>0</v>');
+    expect(getCellXml(sheetXml, 'K5')).toContain('<v>0</v>');
+    expect(getCellXml(sheetXml, 'L5')).toContain('<v>1</v>'); // 100.0%
+    expect(getCellXml(sheetXml, 'M5')).toContain('<v>2</v>');
+    expect(getCellXml(sheetXml, 'N5')).toContain('<v>1</v>');
+    expect(getCellXml(sheetXml, 'O5')).toContain('<v>1</v>');
+    expect(getCellInlineText(getCellXml(sheetXml, 'P5'))).toBe('7:58 AM');
+    expect(getCellInlineText(getCellXml(sheetXml, 'Q5'))).toBe('7:59 AM');
+    expect(getCellInlineText(getCellXml(sheetXml, 'R5'))).toBe('8:07 AM');
+    expect(getCellXml(sheetXml, 'S5')).toContain('<v>75</v>');
+    expect(getCellXml(sheetXml, 'T5')).toContain('<v>3</v>');
+    expect(getCellXml(sheetXml, 'U5')).toContain('<v>0</v>');
+
+    // Numeric cells under Present/Late/Absent/Excused remain neutral (fillId 0)
+    for (const ref of ['G5', 'H5', 'I5', 'J5', 'K5', 'L5', 'M5', 'S5', 'T5']) {
+      expect(
+        getStyleFillId(stylesXml, getCellStyleIndex(getCellXml(sheetXml, ref))),
+      ).toBe(0);
+    }
+
+    // Row 6: Afternoon Open session
+    expect(getCellInlineText(getCellXml(sheetXml, 'A6'))).toBe('Sep 11, 2026');
+    expect(getCellInlineText(getCellXml(sheetXml, 'C6'))).toBe('Open');
+    expect(getCellInlineText(getCellXml(sheetXml, 'D6'))).toBe('1:00 PM');
+    expect(getCellInlineText(getCellXml(sheetXml, 'E6'))).toBe('12:55 PM');
+    expect(getCellInlineText(getCellXml(sheetXml, 'F6'))).toBe('');
+    expect(getCellXml(sheetXml, 'J6')).toContain('<v>1</v>');
+    expect(getCellXml(sheetXml, 'K6')).toContain('<v>2</v>');
+    expect(getCellInlineText(getCellXml(sheetXml, 'L6'))).toBe('');
+    expect(getCellXml(sheetXml, 'U6')).toContain('<v>1</v>');
+    expect(sheetXml).not.toContain('13:00');
+    expect(sheetXml).not.toContain('07:50');
+
+    // Empty period across all three tabular reports returns rowCount 0 and clean empty message
+    for (const report of [
+      'attendance_log',
+      'hall_pass_log',
+      'session_summary',
+    ] as const) {
+      const empty = await service.exportAnalyticsReport({
+        sectionId: section.id,
+        report,
+        period: { kind: 'custom', startDate: '2026-12-01', endDate: '2026-12-05' },
+      });
+      expect(empty.rowCount).toBe(0);
+      const emptyXml = unpackZip(empty.bytes).get('xl/worksheets/sheet1.xml')!;
+      expect(emptyXml).toContain('No ');
+    }
   });
 });

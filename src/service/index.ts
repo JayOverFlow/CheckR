@@ -7,12 +7,9 @@ import { createScannerService } from './scanner.ts';
 import { createSessionsService } from './sessions.ts';
 
 export type {
-  AnalyticsCsvReport,
   AnalyticsPeriod,
   AnalyticsXlsxReport,
   AttendanceKpis,
-  CsvExportResult,
-  ExportAnalyticsCsvInput,
   ExportAnalyticsReportInput,
   GetSectionAnalyticsInput,
   HallPassKpis,

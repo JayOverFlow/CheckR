@@ -208,7 +208,11 @@ export type CellStyleName =
   | 'totalsNumber'
   | 'totalsSummaryNumber'
   | 'totalsPercent'
-  | 'totalsNoSession';
+  | 'totalsNoSession'
+  | 'dataCenter'
+  | 'dataNumberGeneral'
+  | 'alertCenter'
+  | 'warningCenter';
 
 interface StyleDef {
   numFmtId: number;
@@ -519,6 +523,50 @@ const STYLE_DEFS: Array<[CellStyleName, StyleDef]> = [
       vertical: 'center',
     },
   ],
+  [
+    'dataCenter',
+    {
+      numFmtId: 0,
+      fontId: 0,
+      fillId: 0,
+      borderId: 1,
+      horizontal: 'center',
+      vertical: 'center',
+    },
+  ],
+  [
+    'dataNumberGeneral',
+    {
+      numFmtId: 0,
+      fontId: 0,
+      fillId: 0,
+      borderId: 1,
+      horizontal: 'right',
+      vertical: 'center',
+    },
+  ],
+  [
+    'alertCenter',
+    {
+      numFmtId: 0,
+      fontId: 6,
+      fillId: 8,
+      borderId: 1,
+      horizontal: 'center',
+      vertical: 'center',
+    },
+  ],
+  [
+    'warningCenter',
+    {
+      numFmtId: 0,
+      fontId: 5,
+      fillId: 7,
+      borderId: 1,
+      horizontal: 'center',
+      vertical: 'center',
+    },
+  ],
 ];
 
 const STYLE_INDEX_MAP = new Map<CellStyleName, number>(
@@ -638,6 +686,30 @@ export interface XlsxSheet {
   columnWidths?: number[];
   rows: XlsxRow[];
   merges?: XlsxMerge[];
+}
+
+/** Populate a contiguous rectangular range of cells and record a merge when size > 1x1. */
+export function setMergedRangeStyle(
+  rowsMap: Map<number, Record<number, XlsxCell>>,
+  merges: XlsxMerge[],
+  startRow: number,
+  startCol: number,
+  endRow: number,
+  endCol: number,
+  topLeftCell: XlsxCell,
+  fillStyle: CellStyleName,
+): void {
+  for (let r = startRow; r <= endRow; r += 1) {
+    const rowCells = rowsMap.get(r) ?? {};
+    for (let c = startCol; c <= endCol; c += 1) {
+      rowCells[c] =
+        r === startRow && c === startCol ? topLeftCell : { style: fillStyle };
+    }
+    rowsMap.set(r, rowCells);
+  }
+  if (endRow > startRow || endCol > startCol) {
+    merges.push({ startRow, startCol, endRow, endCol });
+  }
 }
 
 function renderCellXml(ref: string, cell: XlsxCell): string {

@@ -3,6 +3,7 @@ import {
   formatDateDisplay,
   formatDateIso,
   formatElapsed,
+  formatShortDateDisplay,
   formatTime12h,
   formatTime24h,
 } from '../src/utils/time.ts';
@@ -41,5 +42,9 @@ describe('time formatting utilities', () => {
     expect(formatDateDisplay('not-a-date')).toBe('not-a-date');
     expect(formatDateDisplay('2026-02-30')).toBe('2026-02-30');
     expect(formatDateDisplay('2026-13-01')).toBe('2026-13-01');
+
+    expect(formatShortDateDisplay('2026-10-14')).toBe('Oct 14, 2026');
+    expect(formatShortDateDisplay('2026-01-05')).toBe('Jan 5, 2026');
+    expect(formatShortDateDisplay('2026-02-30')).toBe('2026-02-30');
   });
 });
