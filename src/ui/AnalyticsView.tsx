@@ -52,7 +52,7 @@ interface AnalyticsViewProps {
 type PeriodKind = 'week' | 'month' | 'custom' | 'all';
 
 const XLSX_REPORTS: Array<{
-  id: AnalyticsXlsxReport;
+  id: Exclude<AnalyticsXlsxReport, 'full_workbook'>;
   label: string;
   hint: string;
 }> = [
@@ -275,17 +275,15 @@ export function AnalyticsView({
           text: `Export cancelled (${result.filename}).`,
         });
       } else {
-        const countLabel =
-          report === 'attendance_grid'
-            ? result.rowCount === 1
-              ? 'Student'
-              : 'Students'
-            : result.rowCount === 1
-              ? 'row'
-              : 'rows';
+        const countSummary =
+          report === 'full_workbook'
+            ? `${result.sheetNames.length} tabs`
+            : report === 'attendance_grid'
+              ? `${result.rowCount} ${result.rowCount === 1 ? 'Student' : 'Students'}`
+              : `${result.rowCount} ${result.rowCount === 1 ? 'row' : 'rows'}`;
         setExportNotice({
           tone: 'success',
-          text: `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${result.filename} (${result.rowCount} ${countLabel}).`,
+          text: `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${result.filename} (${countSummary}).`,
         });
         exportFeedback.trigger(report);
         onToast?.(
@@ -701,7 +699,31 @@ export function AnalyticsView({
             </div>
           )}
 
-          {/* 4 Report Export Rows */}
+          {/* Primary 4-Tab Workbook Action */}
+          <button
+            type="button"
+            disabled={exportingReport !== null}
+            onClick={() => {
+              void handleExportReport('full_workbook');
+            }}
+            className="ios-btn-primary w-full text-sm"
+          >
+            {exportFeedback.isConfirmed('full_workbook') &&
+            exportingReport !== 'full_workbook' ? (
+              <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            <span>
+              {exportingReport === 'full_workbook'
+                ? 'Exporting Full Report Workbook…'
+                : exportFeedback.isConfirmed('full_workbook')
+                  ? 'Exported Full Report Workbook'
+                  : 'Download Full Report Workbook (.xlsx)'}
+            </span>
+          </button>
+
+          {/* 4 Individual Report Export Rows */}
           <div className="ios-list">
             {XLSX_REPORTS.map((report) => {
               const busy = exportingReport === report.id;
@@ -710,7 +732,7 @@ export function AnalyticsView({
                 <button
                   key={report.id}
                   type="button"
-                  disabled={busy}
+                  disabled={exportingReport !== null}
                   onClick={() => {
                     void handleExportReport(report.id);
                   }}

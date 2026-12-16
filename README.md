@@ -9,7 +9,7 @@
 
 CheckR runs on your iPhone with no internet connection, user accounts, or cloud servers. Navigate across five tabs (`Sections · Roster · Scanner · Passes · Settings`), open **Analytics** from the top-right corner, or swipe right from the left edge of the screen to go back.
 
-You can set up **Sections** and rosters, print A4 QR **Scan Code** cards, scan **Students** at the door with your phone camera, monitor **Hall Passes** against a **Time Limit** with live app-wide **Over Time** alerts, and export Excel-ready CSV reports. Every **Section**, **Student**, **Class Session**, **Attendance Record**, and **Hall Pass** stays on your device unless you export a CSV report or a schema v2 JSON backup.
+You can set up **Sections** and rosters, print A4 QR **Scan Code** cards, scan **Students** at the door with your phone camera, monitor **Hall Passes** against a **Time Limit** with live app-wide **Over Time** alerts, and export formatted Excel (`.xlsx`) reports. Every **Section**, **Student**, **Class Session**, **Attendance Record**, and **Hall Pass** stays on your device unless you export an `.xlsx` workbook or a schema v2 JSON backup.
 
 ## Teacher User Manual
 
@@ -101,20 +101,20 @@ If you scan the same card within 30 seconds of starting a pass, CheckR treats it
 
 The **Passes** tab shows live timers under **Active** and completed passes under **Log**. When an `Active` pass goes past the **Class Session**'s **Time Limit**, its card turns red with an **Over Time** badge, the **Passes** tab badge turns red, and an app-wide **Over Time Hall Pass** alert banner appears at the top of the screen with a **View Passes** button (plus a warning chime when **Scan Audio Tone** is unmuted). If any **Hall Pass** is still `Active` when you tap **Close Session**, CheckR asks you to choose **Mark Returned Now** or **Leave Unreturned** for each one before closing.
 
-### 6. Review Analytics and export CSV reports
+### 6. Review Analytics and export Excel reports
 
-Tap the **Analytics** button in the top-right corner of the header to review trends and download spreadsheets.
+Tap the **Analytics** button in the top-right corner of the header to review trends and export Excel (`.xlsx`) spreadsheets.
 
-Switch between **This Week** (Monday to Friday), **This Month**, and **All Time**, and use the arrow buttons to step through earlier weeks or months. If you have multiple **Sections**, use the **Section** switcher at the top. The screen shows `Attendance Rate`, `Late Rate`, `Passes / Session`, `Avg Pass Time`, **Attendance Breakdown**, **Hall Passes & Pass Reasons**, **Class Session History**, and **Student Summaries**. Tap any **Student** row to inspect their records across each **Class Session** or open **Roster**.
+Switch between **Week** (Monday to Friday), **Month**, **Custom** (**From** and **To** dates), and **All Time**. Use the arrow buttons beside the title to step through earlier or later weeks or months when **Week** or **Month** is selected. If you edit a **Custom** date past the other bound, CheckR keeps **From** on or before **To**. If you have multiple **Sections**, use the **Section** switcher at the top. The screen shows `Attendance Rate`, `Late Rate`, `Passes / Session`, `Avg Pass Time`, **Attendance Breakdown**, **Hall Passes & Pass Reasons**, **Class Session History**, and **Student Summaries**. Tap any **Student** row to inspect their records across each **Class Session** or jump to **Roster**.
 
-Under **CSV Reports**, choose an **Export scope** (the current window or a single **Class Session**) and download any of four Excel-ready CSV reports using `YYYY-MM-DD` dates and 24-hour `HH:mm:ss` timestamps:
+Under **Reports**, set **Export scope** to the current window or a **Single Class Session**. Tap **Download Full Report Workbook (.xlsx)** to export one `.xlsx` file with all four sheets as tabs, or tap any individual report row below it. All reports use readable calendar dates and 12-hour AM/PM times, and keep inactive **Students** only when they have **Attendance Records** or **Hall Passes** during that window.
 
 | Report | What it includes |
 | --- | --- |
-| **Attendance Grid** | `Present`, `Late`, `Absent`, and `Excused` matrix per **Student** and **Class Session** |
-| **Attendance Log** | One row per **Attendance Record** with `YYYY-MM-DD` dates, 24-hour timestamps, and notes |
-| **Hall Pass Log** | Every **Hall Pass** with **Pass Reason**, time out, time back, duration, and **Hall Pass Status** |
-| **Session Summary** | Per-**Class Session** attendance counts and timing totals |
+| **Attendance Grid** | Color-coded calendar register (`P`, `L`, `A`, `E`, blank for **Unmarked** in Open **Class Sessions**) with live formulas, daily `Totals (Present)`, and stacked monthly blocks with an **Overall Summary** for multi-month windows |
+| **Attendance Log** | One row per **Attendance Record** with readable dates, 12-hour AM/PM recorded times, **Entry Method** (`QR Scan` or `Manual`), color-coded **Attendance Status**, and notes |
+| **Hall Pass Log** | Every **Hall Pass** with **Pass Reason**, 12-hour AM/PM time out and time back, duration, **Entry Method**, and flagged **Over Time** and `Unreturned` passes |
+| **Session Summary** | Per-**Class Session** attendance counts, `Attendance %`, **Hall Pass** counts, and 12-hour AM/PM scan times |
 
 ## Developer Quick Setup
 
