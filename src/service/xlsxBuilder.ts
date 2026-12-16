@@ -133,7 +133,7 @@ const INVALID_XML_CONTROL_CHARS_RE =
 /** Sanitize a worksheet tab name to Excel's <=31-char and forbidden-character limits. */
 export function sanitizeSheetName(
   name: string,
-  usedNames?: Set<string>,
+  usedNames: Set<string>,
 ): string {
   let base = name
     .replace(INVALID_SHEET_NAME_CHARS_RE, ' ')
@@ -144,10 +144,6 @@ export function sanitizeSheetName(
     base = 'Sheet';
   }
   base = base.slice(0, 31).replace(/'+$/g, '') || 'Sheet';
-
-  if (!usedNames) {
-    return base;
-  }
 
   let candidate = base;
   let suffix = 2;
@@ -195,7 +191,7 @@ export type CellStyleName =
   | 'summaryHeaderLate'
   | 'summaryHeaderAbsent'
   | 'summaryHeaderExcused'
-  | 'studentName'
+  | 'dataLeft'
   | 'statusPresent'
   | 'statusLate'
   | 'statusAbsent'
@@ -221,7 +217,6 @@ interface StyleDef {
   borderId: number;
   horizontal?: 'left' | 'center' | 'right';
   vertical?: 'center' | 'top' | 'bottom';
-  wrapText?: boolean;
 }
 
 const STYLE_DEFS: Array<[CellStyleName, StyleDef]> = [
@@ -370,7 +365,7 @@ const STYLE_DEFS: Array<[CellStyleName, StyleDef]> = [
     },
   ],
   [
-    'studentName',
+    'dataLeft',
     {
       numFmtId: 0,
       fontId: 0,
@@ -587,12 +582,11 @@ function buildStylesXml(): string {
     if (def.fillId !== 0) attrs.push('applyFill="1"');
     if (def.borderId !== 0) attrs.push('applyBorder="1"');
 
-    if (def.horizontal || def.vertical || def.wrapText) {
+    if (def.horizontal || def.vertical) {
       attrs.push('applyAlignment="1"');
       const alignAttrs: string[] = [];
       if (def.horizontal) alignAttrs.push(`horizontal="${def.horizontal}"`);
       if (def.vertical) alignAttrs.push(`vertical="${def.vertical}"`);
-      if (def.wrapText) alignAttrs.push('wrapText="1"');
       return `<xf ${attrs.join(' ')}><alignment ${alignAttrs.join(' ')}/></xf>`;
     }
     return `<xf ${attrs.join(' ')}/>`;
@@ -686,6 +680,40 @@ export interface XlsxSheet {
   columnWidths?: number[];
   rows: XlsxRow[];
   merges?: XlsxMerge[];
+}
+
+export interface SheetCanvas {
+  rowsMap: Map<number, Record<number, XlsxCell>>;
+  rowHeights: Map<number, number>;
+  merges: XlsxMerge[];
+  colWidths: number[];
+}
+
+/** Create a mutable worksheet canvas for assembling rows, heights, merges, and column widths. */
+export function createSheetCanvas(colWidths: number[] = []): SheetCanvas {
+  return {
+    rowsMap: new Map(),
+    rowHeights: new Map(),
+    merges: [],
+    colWidths,
+  };
+}
+
+/** Materialize a SheetCanvas into an XlsxSheet for workbook serialization. */
+export function canvasToXlsxSheet(
+  name: string,
+  canvas: SheetCanvas,
+): XlsxSheet {
+  return {
+    name,
+    columnWidths: canvas.colWidths,
+    rows: Array.from(canvas.rowsMap.entries()).map(([rowNumber, cells]) => ({
+      rowNumber,
+      height: canvas.rowHeights.get(rowNumber),
+      cells,
+    })),
+    merges: canvas.merges,
+  };
 }
 
 /** Populate a contiguous rectangular range of cells and record a merge when size > 1x1. */

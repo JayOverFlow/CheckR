@@ -600,7 +600,7 @@ describe('CheckR Analytics .xlsx Reports', () => {
         rows: [
           {
             rowNumber: 1,
-            cells: { 1: { value: 'Hello', style: 'studentName' } },
+            cells: { 1: { value: 'Hello', style: 'dataLeft' } },
           },
         ],
       },
