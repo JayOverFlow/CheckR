@@ -1,3 +1,37 @@
+import { formatDateIso, parseLocalDateTime } from '../utils/time.ts';
+
+export interface CustomDateRange {
+  startDate: string;
+  endDate: string;
+}
+
+/**
+ * Update a Custom date range while keeping `startDate <= endDate` and ignoring
+ * empty or invalid calendar inputs from native date pickers.
+ */
+export function syncCustomDateRange(
+  current: CustomDateRange,
+  field: keyof CustomDateRange,
+  nextValue: string,
+): CustomDateRange {
+  let normalized: string;
+  try {
+    normalized = formatDateIso(parseLocalDateTime(nextValue, '00:00'));
+  } catch {
+    return current;
+  }
+  if (field === 'startDate') {
+    return {
+      startDate: normalized,
+      endDate: normalized > current.endDate ? normalized : current.endDate,
+    };
+  }
+  return {
+    startDate: normalized < current.startDate ? normalized : current.startDate,
+    endDate: normalized,
+  };
+}
+
 export function computeLateRate(
   presentCount: number,
   lateCount: number,
