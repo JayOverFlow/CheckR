@@ -19,6 +19,7 @@ import {
   stepWeek,
   type AnalyticsCsvReport,
   type AnalyticsPeriod,
+  type AnalyticsXlsxReport,
   type CheckRService,
   type StudentAnalyticsSummary,
 } from '../service/index.ts';
@@ -50,30 +51,36 @@ interface AnalyticsViewProps {
 }
 
 type PeriodKind = 'week' | 'month' | 'custom' | 'all';
+type ExportReportId = AnalyticsXlsxReport | AnalyticsCsvReport;
 
-const CSV_REPORTS: Array<{
-  id: AnalyticsCsvReport;
+const EXPORT_REPORTS: Array<{
+  id: ExportReportId;
   label: string;
+  formatLabel: 'Excel .xlsx' | 'CSV';
   hint: string;
 }> = [
   {
     id: 'attendance_grid',
     label: 'Attendance Grid',
-    hint: 'Present / Late / Absent / Excused matrix',
+    formatLabel: 'Excel .xlsx',
+    hint: 'Color-coded calendar register with live formulas',
   },
   {
     id: 'attendance_log',
     label: 'Attendance Log',
+    formatLabel: 'CSV',
     hint: 'Per-record 24h timestamps & notes',
   },
   {
     id: 'hall_pass_log',
     label: 'Hall Pass Log',
+    formatLabel: 'CSV',
     hint: 'Time out, time back & durations',
   },
   {
     id: 'session_summary',
     label: 'Session Summary',
+    formatLabel: 'CSV',
     hint: 'Class Session attendance & timing metrics',
   },
 ];
@@ -120,7 +127,7 @@ export function AnalyticsView({
   });
   const [exportScope, setExportScope] = useState<string>('window');
   const [exportingReport, setExportingReport] =
-    useState<AnalyticsCsvReport | null>(null);
+    useState<ExportReportId | null>(null);
   const [exportNotice, setExportNotice] = useState<{
     tone: 'success' | 'error';
     text: string;
@@ -206,7 +213,7 @@ export function AnalyticsView({
           </div>
           <p className="text-sm text-[var(--ink-muted)]">
             Create a Section and run a Class Session to inspect attendance
-            trends, Hall Pass metrics, and CSV exports.
+            trends, Hall Pass metrics, and report exports.
           </p>
           <button
             type="button"
@@ -248,7 +255,7 @@ export function AnalyticsView({
     setCustomRange((prev) => syncCustomDateRange(prev, field, nextValue));
   }
 
-  async function handleExportCsv(report: AnalyticsCsvReport) {
+  async function handleExportReport(report: ExportReportId) {
     if (!activeSection) return;
     setExportNotice(null);
     exportFeedback.clear(report);
@@ -257,35 +264,66 @@ export function AnalyticsView({
       const targetPeriod: AnalyticsPeriod = effectiveExportSessionId
         ? { kind: 'session', classSessionId: effectiveExportSessionId }
         : activePeriod;
-      const result = await service.exportAnalyticsCsv({
-        sectionId: activeSection.id,
-        report,
-        period: targetPeriod,
-      });
-      const outcome = await shareOrDownloadFile(
-        result.filename,
-        result.csv,
-        result.mimeType,
-      );
+
+      let filename: string;
+      let rowCount: number;
+      let outcome: Awaited<ReturnType<typeof shareOrDownloadFile>>;
+
+      if (report === 'attendance_grid') {
+        const result = await service.exportAnalyticsReport({
+          sectionId: activeSection.id,
+          report: 'attendance_grid',
+          period: targetPeriod,
+        });
+        filename = result.filename;
+        rowCount = result.rowCount;
+        outcome = await shareOrDownloadFile(
+          result.filename,
+          new Blob([result.bytes.slice()], { type: result.mimeType }),
+          result.mimeType,
+        );
+      } else {
+        const result = await service.exportAnalyticsCsv({
+          sectionId: activeSection.id,
+          report,
+          period: targetPeriod,
+        });
+        filename = result.filename;
+        rowCount = result.rowCount;
+        outcome = await shareOrDownloadFile(
+          result.filename,
+          result.csv,
+          result.mimeType,
+        );
+      }
+
       if (outcome === 'cancelled') {
         setExportNotice({
           tone: 'error',
-          text: `Export cancelled (${result.filename}).`,
+          text: `Export cancelled (${filename}).`,
         });
       } else {
+        const countLabel =
+          report === 'attendance_grid'
+            ? rowCount === 1
+              ? 'Student'
+              : 'Students'
+            : rowCount === 1
+              ? 'row'
+              : 'rows';
         setExportNotice({
           tone: 'success',
-          text: `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${result.filename} (${result.rowCount} ${result.rowCount === 1 ? 'row' : 'rows'}).`,
+          text: `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${filename} (${rowCount} ${countLabel}).`,
         });
         exportFeedback.trigger(report);
         onToast?.(
-          `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${result.filename}.`,
+          `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${filename}.`,
         );
       }
     } catch (err) {
       setExportNotice({
         tone: 'error',
-        text: err instanceof Error ? err.message : 'Could not export CSV.',
+        text: err instanceof Error ? err.message : 'Could not export report.',
       });
     } finally {
       setExportingReport(null);
@@ -645,17 +683,17 @@ export function AnalyticsView({
         </div>
       </section>
 
-      {/* Excel-Safe CSV Exports */}
-      <section aria-labelledby="csv-reports-heading">
+      {/* Report Exports */}
+      <section aria-labelledby="analytics-reports-heading">
         <div className="mb-2 flex items-center justify-between px-1">
           <h2
-            id="csv-reports-heading"
+            id="analytics-reports-heading"
             className="ios-section-label !mb-0 !px-0"
           >
-            CSV Reports
+            Reports
           </h2>
           <span className="text-[11px] font-medium text-[var(--ink-muted)]">
-            UTF-8 BOM · 24h HH:mm:ss
+            Excel .xlsx · CSV
           </span>
         </div>
 
@@ -665,7 +703,7 @@ export function AnalyticsView({
               <label className="flex items-center justify-between gap-2 px-3.5 py-2 text-xs font-medium text-[var(--ink-muted)]">
                 <span className="shrink-0">Export scope</span>
                 <select
-                  aria-label="CSV export scope"
+                  aria-label="Report export scope"
                   value={effectiveExportSessionId ?? 'window'}
                   onChange={(e) => setExportScope(e.target.value)}
                   className="min-w-0 max-w-[68%] bg-transparent text-right text-xs font-semibold text-[var(--ink)]"
@@ -691,29 +729,41 @@ export function AnalyticsView({
             </div>
           )}
 
-          {/* 4 CSV Export Rows */}
+          {/* 4 Report Export Rows */}
           <div className="ios-list">
-            {CSV_REPORTS.map((report) => {
+            {EXPORT_REPORTS.map((report) => {
               const busy = exportingReport === report.id;
               const confirmed = exportFeedback.isConfirmed(report.id);
+              const isXlsx = report.formatLabel === 'Excel .xlsx';
               return (
                 <button
                   key={report.id}
                   type="button"
                   disabled={busy}
                   onClick={() => {
-                    void handleExportCsv(report.id);
+                    void handleExportReport(report.id);
                   }}
                   className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left hover:bg-[var(--surface-low)] disabled:opacity-50"
                 >
                   <div className="min-w-0">
-                    <p className="text-[15px] font-semibold text-[var(--ink)]">
-                      {busy
-                        ? `Exporting ${report.label}…`
-                        : confirmed
-                          ? 'Exported'
-                          : report.label}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-[15px] font-semibold text-[var(--ink)]">
+                        {busy
+                          ? `Exporting ${report.label}…`
+                          : confirmed
+                            ? 'Exported'
+                            : report.label}
+                      </p>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                          isXlsx
+                            ? 'bg-[var(--attendance-soft)] text-[var(--attendance-strong)]'
+                            : 'bg-[var(--surface-subtle)] text-[var(--ink-muted)]'
+                        }`}
+                      >
+                        {report.formatLabel}
+                      </span>
+                    </div>
                     <p className="text-xs text-[var(--ink-muted)]">
                       {report.hint}
                     </p>

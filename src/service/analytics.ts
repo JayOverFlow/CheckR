@@ -19,6 +19,8 @@ import {
   toNowMs,
 } from '../utils/time.ts';
 import { compareStudentsByName } from './roster.ts';
+import { buildAttendanceGridSheet } from './attendanceGridXlsx.ts';
+import { buildXlsxWorkbook } from './xlsxBuilder.ts';
 
 export type AnalyticsPeriod =
   | { kind: 'week'; referenceDate: string }
@@ -112,6 +114,26 @@ export interface GetSectionAnalyticsInput {
   sectionId: string;
   period: AnalyticsPeriod;
   now?: Date | string;
+}
+
+export const XLSX_MIME_TYPE =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' as const;
+
+export type AnalyticsXlsxReport = 'attendance_grid';
+
+export interface ExportAnalyticsReportInput {
+  sectionId: string;
+  report: AnalyticsXlsxReport;
+  period: AnalyticsPeriod;
+  now?: Date | string;
+}
+
+export interface XlsxExportResult {
+  bytes: Uint8Array;
+  filename: string;
+  mimeType: typeof XLSX_MIME_TYPE;
+  sheetNames: string[];
+  rowCount: number;
 }
 
 export type AnalyticsCsvReport =
@@ -727,6 +749,30 @@ export function createAnalyticsService(db: CheckRDatabase) {
         filename,
         mimeType: 'text/csv;charset=utf-8;',
         rowCount: rows.length,
+      };
+    },
+
+    async exportAnalyticsReport(
+      input: ExportAnalyticsReportInput,
+    ): Promise<XlsxExportResult> {
+      const dataset = await loadAnalyticsDataset(db, input);
+      const analytics = buildSectionAnalytics(dataset);
+      const sheet = buildAttendanceGridSheet({
+        sectionName: dataset.section.name,
+        sessionsChronological: dataset.sessionsChronological,
+        recordsBySession: dataset.recordsBySession,
+        analytics,
+      });
+      const workbook = buildXlsxWorkbook([sheet]);
+      const sectionSlug = slugifySegment(dataset.section.name, 'section');
+      const filename = `checkr_${sectionSlug}_${input.report}_${dataset.bounds.slug}.xlsx`;
+
+      return {
+        bytes: workbook.bytes,
+        filename,
+        mimeType: XLSX_MIME_TYPE,
+        sheetNames: workbook.sheetNames,
+        rowCount: analytics.studentSummaries.length,
       };
     },
   };

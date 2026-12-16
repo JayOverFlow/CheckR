@@ -9,9 +9,11 @@ import { createSessionsService } from './sessions.ts';
 export type {
   AnalyticsCsvReport,
   AnalyticsPeriod,
+  AnalyticsXlsxReport,
   AttendanceKpis,
   CsvExportResult,
   ExportAnalyticsCsvInput,
+  ExportAnalyticsReportInput,
   GetSectionAnalyticsInput,
   HallPassKpis,
   PeriodBounds,
@@ -19,8 +21,14 @@ export type {
   SessionAnalyticsSummary,
   StudentAnalyticsSummary,
   StudentSessionRecordDetail,
+  XlsxExportResult,
 } from './analytics.ts';
-export { getPeriodBounds, stepMonth, stepWeek } from './analytics.ts';
+export {
+  getPeriodBounds,
+  stepMonth,
+  stepWeek,
+  XLSX_MIME_TYPE,
+} from './analytics.ts';
 
 export type {
   BulkCreateStudentRow,
