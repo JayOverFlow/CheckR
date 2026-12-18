@@ -8,14 +8,7 @@ export const ERROR_TOAST_DURATION_MS = 5000;
 
 export type ToastTone = 'success' | 'info' | 'error';
 
-export type ToastInput =
-  | string
-  | {
-      readonly message: string;
-      readonly tone?: ToastTone;
-    };
-
-export type AppToastFn = (input: ToastInput, tone?: ToastTone) => void;
+export type AppToastFn = (message: string, tone?: ToastTone) => void;
 
 export interface ToastMessage {
   readonly id: number;
@@ -27,22 +20,6 @@ export interface ToastController {
   show: AppToastFn;
   dismiss: () => void;
   dispose: () => void;
-}
-
-function normalizeToastInput(
-  input: ToastInput,
-  explicitTone?: ToastTone,
-): { message: string; tone: ToastTone } {
-  if (typeof input === 'string') {
-    return {
-      message: input.trim(),
-      tone: explicitTone ?? 'success',
-    };
-  }
-  return {
-    message: input.message.trim(),
-    tone: input.tone ?? explicitTone ?? 'success',
-  };
 }
 
 export function createToastController(
@@ -60,8 +37,8 @@ export function createToastController(
   };
 
   return {
-    show(input: ToastInput, explicitTone?: ToastTone) {
-      const { message, tone } = normalizeToastInput(input, explicitTone);
+    show(rawMessage: string, tone: ToastTone = 'success') {
+      const message = rawMessage.trim();
       if (!message) return;
 
       clearTimer();
@@ -339,8 +316,8 @@ export function useAppToast(durationMs = DEFAULT_TOAST_DURATION_MS): {
     };
   }, []);
 
-  const showToast = useCallback<AppToastFn>((input, tone) => {
-    controllerRef.current?.show(input, tone);
+  const showToast = useCallback<AppToastFn>((message, tone) => {
+    controllerRef.current?.show(message, tone);
   }, []);
 
   const dismissToast = useCallback(() => {

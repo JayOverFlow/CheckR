@@ -6,6 +6,7 @@ import {
   formatShortDateDisplay,
   formatTime12h,
   formatTime24h,
+  validateScheduledEndTime,
 } from '../src/utils/time.ts';
 
 describe('time formatting utilities', () => {
@@ -46,5 +47,54 @@ describe('time formatting utilities', () => {
     expect(formatShortDateDisplay('2026-10-14')).toBe('Oct 14, 2026');
     expect(formatShortDateDisplay('2026-01-05')).toBe('Jan 5, 2026');
     expect(formatShortDateDisplay('2026-02-30')).toBe('2026-02-30');
+  });
+
+  it('validates optional Scheduled End against Scheduled Start and current time', () => {
+    const now = new Date(2026, 8, 10, 8, 15, 0);
+
+    expect(
+      validateScheduledEndTime({
+        date: '2026-09-10',
+        scheduledStartTime: '08:00',
+        scheduledEndTime: '   ',
+        now,
+      }),
+    ).toEqual({ ok: true });
+
+    expect(
+      validateScheduledEndTime({
+        date: '2026-09-10',
+        scheduledStartTime: '08:00',
+        scheduledEndTime: '24:00',
+        now,
+      }),
+    ).toEqual({ ok: false, error: 'Scheduled End must be a valid HH:mm time.' });
+
+    expect(
+      validateScheduledEndTime({
+        date: '2026-09-10',
+        scheduledStartTime: '08:30',
+        scheduledEndTime: '08:30',
+        now,
+      }),
+    ).toEqual({ ok: false, error: 'Scheduled End must be after Scheduled Start.' });
+
+    expect(
+      validateScheduledEndTime({
+        date: '2026-09-10',
+        scheduledStartTime: '08:00',
+        scheduledEndTime: '08:15',
+        now,
+      }),
+    ).toEqual({ ok: false, error: 'Scheduled End must be in the future.' });
+
+    expect(
+      validateScheduledEndTime({
+        date: '2026-09-10',
+        scheduledStartTime: '08:00',
+        scheduledEndTime: ' 09:30 ',
+        now,
+      }),
+    ).toEqual({ ok: true, scheduledEndTime: '09:30' });
   });
 });

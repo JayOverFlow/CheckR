@@ -136,7 +136,7 @@ describe('createToastController', () => {
     expect(onChange).toHaveBeenCalledTimes(3);
   });
 
-  it('supports info (3000ms) and error (5000ms) tones via object or argument forms and manual dismiss', () => {
+  it('supports info (3000ms) and error (5000ms) tones and manual dismiss', () => {
     const snapshots: Array<ToastMessage | null> = [];
     const controller = createToastController((toast) => {
       snapshots.push(toast);
@@ -144,7 +144,7 @@ describe('createToastController', () => {
 
     expect(ERROR_TOAST_DURATION_MS).toBe(5000);
 
-    // Info tone via (message, tone) auto-dismisses at 3000ms.
+    // Info tone auto-dismisses at 3000ms.
     controller.show('Restored 3 sections.', 'info');
     expect(snapshots[0]).toMatchObject({
       message: 'Restored 3 sections.',
@@ -156,8 +156,8 @@ describe('createToastController', () => {
     expect(snapshots).toHaveLength(2);
     expect(snapshots[1]).toBeNull();
 
-    // Error tone via { message, tone } stays visible past 3000ms and auto-dismisses at 5000ms.
-    controller.show({ message: 'Storage quota exceeded.', tone: 'error' });
+    // Error tone stays visible past 3000ms and auto-dismisses at 5000ms.
+    controller.show('Storage quota exceeded.', 'error');
     expect(snapshots[2]).toMatchObject({
       message: 'Storage quota exceeded.',
       tone: 'error',
@@ -170,10 +170,10 @@ describe('createToastController', () => {
     expect(snapshots).toHaveLength(4);
     expect(snapshots[3]).toBeNull();
 
-    // Blank object message is ignored without disturbing an active error toast,
+    // Blank message with explicit tone is ignored without disturbing an active error toast,
     // and manual dismiss cancels the 5000ms timer immediately.
     controller.show('Could not export report.', 'error');
-    controller.show({ message: '   ', tone: 'info' });
+    controller.show('   ', 'info');
     expect(snapshots).toHaveLength(5);
 
     controller.dismiss();

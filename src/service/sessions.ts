@@ -19,6 +19,7 @@ import {
   parseLocalDateTime,
   toIsoTimestamp,
   toNowMs,
+  validateScheduledEndTime,
 } from '../utils/time.ts';
 import { compareStudentsByName } from './roster.ts';
 
@@ -265,26 +266,20 @@ function getDueScheduledEnd(session: ClassSession, nowMs: number): Date | null {
 
 function validateOptionalScheduledEndTime(
   date: string,
-  scheduledStart: Date,
+  scheduledStartTime: string,
   rawScheduledEndTime: string | null | undefined,
   nowMs: number,
 ): string | undefined {
-  const scheduledEndTime = normalizeOptionalTimeHHmm(
-    rawScheduledEndTime,
-    'Scheduled End Time',
-  );
-  if (scheduledEndTime === undefined) return undefined;
-
-  const scheduledEnd = parseLocalDateTime(date, scheduledEndTime);
-  if (scheduledEnd.getTime() <= scheduledStart.getTime()) {
-    throw new Error(
-      'Scheduled End Time must be after Scheduled Start Time.',
-    );
+  const result = validateScheduledEndTime({
+    date,
+    scheduledStartTime,
+    scheduledEndTime: rawScheduledEndTime,
+    now: nowMs,
+  });
+  if (!result.ok) {
+    throw new Error(result.error);
   }
-  if (scheduledEnd.getTime() <= nowMs) {
-    throw new Error('Scheduled End Time must be in the future.');
-  }
-  return scheduledEndTime;
+  return result.scheduledEndTime;
 }
 
 export function createSessionsService(db: CheckRDatabase) {
@@ -292,16 +287,13 @@ export function createSessionsService(db: CheckRDatabase) {
     classifyArrivalStatus,
 
     async openClassSession(input: OpenClassSessionInput): Promise<ClassSession> {
-      const scheduledStart = parseLocalDateTime(
-        input.date,
-        input.scheduledStartTime,
-      );
+      parseLocalDateTime(input.date, input.scheduledStartTime);
       const date = input.date.trim();
       const scheduledStartTime = input.scheduledStartTime.trim();
       const nowMs = toNowMs(input.now);
       const scheduledEndTime = validateOptionalScheduledEndTime(
         date,
-        scheduledStart,
+        scheduledStartTime,
         input.scheduledEndTime,
         nowMs,
       );
@@ -359,7 +351,7 @@ export function createSessionsService(db: CheckRDatabase) {
     ): Promise<ClassSession> {
       const normalized = normalizeOptionalTimeHHmm(
         scheduledEndTime,
-        'Scheduled End Time',
+        'Scheduled End',
       );
       const nowMs = toNowMs(now);
 
@@ -376,7 +368,7 @@ export function createSessionsService(db: CheckRDatabase) {
 
         const validatedEndTime = validateOptionalScheduledEndTime(
           session.date,
-          parseLocalDateTime(session.date, session.scheduledStartTime),
+          session.scheduledStartTime,
           normalized,
           nowMs,
         );

@@ -6,6 +6,7 @@ import {
   formatTimeHHmm12h,
   isValidTimeHHmm,
   parseLocalDateTime,
+  validateScheduledEndTime,
 } from '../utils/time.ts';
 
 export interface OpenSessionSchedulePrompt {
@@ -63,29 +64,13 @@ export function validateScheduledEndTimeInput(
   scheduledEndTime: string,
   now: Date = new Date(),
 ): string | null {
-  const trimmedEnd = scheduledEndTime.trim();
-  if (!trimmedEnd) return null;
-  if (!isValidTimeHHmm(trimmedEnd)) {
-    return 'Scheduled End must be a valid HH:mm time.';
-  }
-  if (!date.trim() || !scheduledStartTime.trim()) return null;
-
-  let startDate: Date;
-  let endDate: Date;
-  try {
-    startDate = parseLocalDateTime(date, scheduledStartTime);
-    endDate = parseLocalDateTime(date, trimmedEnd);
-  } catch {
-    return null;
-  }
-
-  if (endDate.getTime() <= startDate.getTime()) {
-    return 'Scheduled End must be after Scheduled Start.';
-  }
-  if (endDate.getTime() <= now.getTime()) {
-    return 'Scheduled End must be in the future.';
-  }
-  return null;
+  const result = validateScheduledEndTime({
+    date,
+    scheduledStartTime,
+    scheduledEndTime,
+    now,
+  });
+  return result.ok ? null : result.error;
 }
 
 /**

@@ -58,6 +58,48 @@ interface SectionsViewProps {
   onToast?: AppToastFn;
 }
 
+function DefaultEndTimeField({
+  inputId,
+  value,
+  onChange,
+}: {
+  inputId: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-1.5 border-t border-[var(--border)] pt-3">
+      <label
+        htmlFor={inputId}
+        className="ios-section-label !mb-0 !px-0 block"
+      >
+        Default End Time (Optional)
+      </label>
+      <div className="flex items-center gap-2">
+        <input
+          id={inputId}
+          type="time"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="ios-input tabular min-w-0 flex-1"
+        />
+        {value !== '' && (
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            className="ios-btn-secondary shrink-0 px-3 text-xs"
+          >
+            Clear
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-[var(--ink-muted)]">
+        Changes apply to future Class Sessions only.
+      </p>
+    </div>
+  );
+}
+
 export function SectionsView({
   service,
   sections,
@@ -1063,35 +1105,11 @@ export function SectionsView({
                 </p>
               </div>
 
-              <div className="space-y-1.5 border-t border-[var(--border)] pt-3">
-                <label
-                  htmlFor="new-section-end-time-input"
-                  className="ios-section-label !mb-0 !px-0 block"
-                >
-                  Default End Time (Optional)
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="new-section-end-time-input"
-                    type="time"
-                    value={newSectionEndTime}
-                    onChange={(e) => setNewSectionEndTime(e.target.value)}
-                    className="ios-input tabular min-w-0 flex-1"
-                  />
-                  {newSectionEndTime !== '' && (
-                    <button
-                      type="button"
-                      onClick={() => setNewSectionEndTime('')}
-                      className="ios-btn-secondary shrink-0 px-3 text-xs"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                <p className="text-xs text-[var(--ink-muted)]">
-                  Changes apply to future Class Sessions only.
-                </p>
-              </div>
+              <DefaultEndTimeField
+                inputId="new-section-end-time-input"
+                value={newSectionEndTime}
+                onChange={setNewSectionEndTime}
+              />
             </div>
 
             <button type="submit" className="ios-btn-primary w-full">
@@ -1171,35 +1189,11 @@ export function SectionsView({
                 />
               </div>
 
-              <div className="space-y-1.5 border-t border-[var(--border)] pt-3">
-                <label
-                  htmlFor="edit-section-end-time-input"
-                  className="ios-section-label !mb-0 !px-0 block"
-                >
-                  Default End Time (Optional)
-                </label>
-                <div className="flex items-center gap-2">
-                  <input
-                    id="edit-section-end-time-input"
-                    type="time"
-                    value={editSectionEndTime}
-                    onChange={(e) => setEditSectionEndTime(e.target.value)}
-                    className="ios-input tabular min-w-0 flex-1"
-                  />
-                  {editSectionEndTime !== '' && (
-                    <button
-                      type="button"
-                      onClick={() => setEditSectionEndTime('')}
-                      className="ios-btn-secondary shrink-0 px-3 text-xs"
-                    >
-                      Clear
-                    </button>
-                  )}
-                </div>
-                <p className="text-xs text-[var(--ink-muted)]">
-                  Changes apply to future Class Sessions only.
-                </p>
-              </div>
+              <DefaultEndTimeField
+                inputId="edit-section-end-time-input"
+                value={editSectionEndTime}
+                onChange={setEditSectionEndTime}
+              />
             </div>
 
             <button type="submit" className="ios-btn-primary w-full">

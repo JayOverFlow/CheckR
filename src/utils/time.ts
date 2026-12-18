@@ -174,6 +174,55 @@ export function normalizeOptionalTimeHHmm(
   return trimmed;
 }
 
+export type ScheduledEndTimeValidationResult =
+  | { ok: true; scheduledEndTime?: string }
+  | { ok: false; error: string };
+
+/** Validate optional Scheduled End (HH:mm) against Scheduled Start and current time. */
+export function validateScheduledEndTime(input: {
+  date: string;
+  scheduledStartTime: string;
+  scheduledEndTime?: string | null;
+  now?: Date | string | number;
+}): ScheduledEndTimeValidationResult {
+  const trimmedEnd = input.scheduledEndTime?.trim() ?? '';
+  if (!trimmedEnd) {
+    return { ok: true };
+  }
+  if (!isValidTimeHHmm(trimmedEnd)) {
+    return {
+      ok: false,
+      error: 'Scheduled End must be a valid HH:mm time.',
+    };
+  }
+  if (!input.date.trim() || !input.scheduledStartTime.trim()) {
+    return { ok: true, scheduledEndTime: trimmedEnd };
+  }
+
+  let startDate: Date;
+  let endDate: Date;
+  try {
+    startDate = parseLocalDateTime(input.date, input.scheduledStartTime);
+    endDate = parseLocalDateTime(input.date, trimmedEnd);
+  } catch {
+    return { ok: true, scheduledEndTime: trimmedEnd };
+  }
+
+  if (endDate.getTime() <= startDate.getTime()) {
+    return {
+      ok: false,
+      error: 'Scheduled End must be after Scheduled Start.',
+    };
+  }
+  if (endDate.getTime() <= toNowMs(input.now)) {
+    return {
+      ok: false,
+      error: 'Scheduled End must be in the future.',
+    };
+  }
+  return { ok: true, scheduledEndTime: trimmedEnd };
+}
+
 /** Format an HH:mm time string in 12-hour standard time with AM/PM via formatTime12h. */
 export function formatTimeHHmm12h(timeHHmm: string): string {
   return formatTime12h(parseLocalDateTime('2000-01-01', timeHHmm));
