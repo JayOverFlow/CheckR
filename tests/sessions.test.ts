@@ -104,6 +104,105 @@ describe('CheckR Class Session & Manual Attendance Service', () => {
     ).rejects.toThrow(/section/i);
   });
 
+  it('validates optional scheduledEndTime as HH:mm strictly after scheduledStartTime and in the future', async () => {
+    const { service } = makeTestService();
+    const section = await service.createSection('Grade 10 - Rizal', '09:30');
+    const now = new Date(2026, 8, 1, 8, 15, 0);
+
+    // Valid scheduledEndTime (> start and > now) is stored
+    const valid = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-01',
+      scheduledStartTime: '08:00',
+      scheduledEndTime: '09:30',
+      now,
+    });
+    expect(valid.scheduledEndTime).toBe('09:30');
+
+    // Blank / omitted scheduledEndTime omits the property cleanly
+    const blank = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-01',
+      scheduledStartTime: '08:00',
+      scheduledEndTime: '   ',
+      now,
+    });
+    expect('scheduledEndTime' in blank).toBe(false);
+
+    // Invalid HH:mm rejected
+    await expect(
+      service.openClassSession({
+        sectionId: section.id,
+        date: '2026-09-01',
+        scheduledStartTime: '08:00',
+        scheduledEndTime: '9:30',
+        now,
+      }),
+    ).rejects.toThrow(/HH:mm/i);
+
+    await expect(
+      service.openClassSession({
+        sectionId: section.id,
+        date: '2026-09-01',
+        scheduledStartTime: '08:00',
+        scheduledEndTime: '24:00',
+        now,
+      }),
+    ).rejects.toThrow(/HH:mm/i);
+
+    // Equal to or earlier than scheduledStartTime rejected
+    await expect(
+      service.openClassSession({
+        sectionId: section.id,
+        date: '2026-09-01',
+        scheduledStartTime: '08:30',
+        scheduledEndTime: '08:30',
+        now,
+      }),
+    ).rejects.toThrow(/after/i);
+
+    await expect(
+      service.openClassSession({
+        sectionId: section.id,
+        date: '2026-09-01',
+        scheduledStartTime: '08:30',
+        scheduledEndTime: '08:20',
+        now,
+      }),
+    ).rejects.toThrow(/after/i);
+
+    // Equal to or earlier than now rejected (even if > start)
+    await expect(
+      service.openClassSession({
+        sectionId: section.id,
+        date: '2026-09-01',
+        scheduledStartTime: '08:00',
+        scheduledEndTime: '08:15',
+        now,
+      }),
+    ).rejects.toThrow(/future/i);
+
+    await expect(
+      service.openClassSession({
+        sectionId: section.id,
+        date: '2026-09-01',
+        scheduledStartTime: '08:00',
+        scheduledEndTime: '08:10',
+        now,
+      }),
+    ).rejects.toThrow(/future/i);
+
+    // Future date succeeds when end > start
+    const futureSession = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-02',
+      scheduledStartTime: '07:30',
+      scheduledEndTime: '08:30',
+      now,
+    });
+    expect(futureSession.scheduledEndTime).toBe('08:30');
+  });
+
   it('classifies arrival status against scheduledStartTime + Late Grace Period boundary', async () => {
     const { service } = makeTestService();
     const section = await service.createSection('Grade 10 - Rizal');

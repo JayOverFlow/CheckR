@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ClassSession, Section } from '../src/db/types.ts';
 import type { SessionRosterEntry } from '../src/service/sessions.ts';
 import {
   computeLateRate,
@@ -7,6 +8,11 @@ import {
   syncCustomDateRange,
 } from '../src/ui/analyticsMetrics.ts';
 import { filterRosterEntries } from '../src/ui/rosterFilter.ts';
+import {
+  evaluateOpenSessionSchedulePrompt,
+  shouldShowSaveAsDefaultEndTime,
+  validateScheduledEndTimeInput,
+} from '../src/ui/sessionSchedule.ts';
 import {
   createTransientFeedbackController,
   DEFAULT_FEEDBACK_DURATION_MS,
@@ -210,5 +216,135 @@ describe('createTransientFeedbackController', () => {
 
     vi.advanceTimersByTime(DEFAULT_FEEDBACK_DURATION_MS * 2);
     expect(onChange).toHaveBeenCalledTimes(2);
+  });
+});
+
+function makeSection(defaultEndTime?: string): Section {
+  return {
+    id: 'sec-1',
+    name: 'Grade 10 - Rizal',
+    ...(defaultEndTime !== undefined ? { defaultEndTime } : {}),
+    createdAt: '2026-09-01T00:00:00.000Z',
+    updatedAt: '2026-09-01T00:00:00.000Z',
+  };
+}
+
+function makeSession(
+  overrides: Partial<ClassSession> & Pick<ClassSession, 'id' | 'date' | 'status'>,
+): ClassSession {
+  return {
+    sectionId: 'sec-1',
+    scheduledStartTime: '08:00',
+    lateGracePeriodMinutes: 5,
+    passTimeLimitMinutes: 10,
+    openedAt: `${overrides.date}T08:00:00.000Z`,
+    ...overrides,
+  };
+}
+
+describe('sessionSchedule helpers', () => {
+  it('evaluateOpenSessionSchedulePrompt skips confirmation when Section has no defaultEndTime or neither trigger holds', () => {
+    const nowBefore = new Date(2026, 8, 10, 8, 30, 0);
+
+    expect(
+      evaluateOpenSessionSchedulePrompt(makeSection(), [], nowBefore),
+    ).toEqual({
+      shouldPrompt: false,
+      timePassed: false,
+      closedToday: false,
+      defaultEndTime: null,
+    });
+
+    // Before defaultEndTime (09:30), with only a yesterday Closed session and a today Open session
+    const sessions: ClassSession[] = [
+      makeSession({ id: 'yest', date: '2026-09-09', status: 'Closed' }),
+      makeSession({ id: 'open-today', date: '2026-09-10', status: 'Open' }),
+      makeSession({
+        id: 'other-sec-closed',
+        sectionId: 'sec-2',
+        date: '2026-09-10',
+        status: 'Closed',
+      }),
+    ];
+    expect(
+      evaluateOpenSessionSchedulePrompt(makeSection('09:30'), sessions, nowBefore),
+    ).toEqual({
+      shouldPrompt: false,
+      timePassed: false,
+      closedToday: false,
+      defaultEndTime: '09:30',
+    });
+  });
+
+  it('evaluateOpenSessionSchedulePrompt prompts when today defaultEndTime has passed or a session already closed today', () => {
+    // Exact defaultEndTime boundary (now === todayDefaultEnd)
+    expect(
+      evaluateOpenSessionSchedulePrompt(
+        makeSection('09:30'),
+        [],
+        new Date(2026, 8, 10, 9, 30, 0),
+      ),
+    ).toEqual({
+      shouldPrompt: true,
+      timePassed: true,
+      closedToday: false,
+      defaultEndTime: '09:30',
+    });
+
+    // Before defaultEndTime, but a Class Session for this Section already closed today
+    expect(
+      evaluateOpenSessionSchedulePrompt(
+        makeSection('09:30'),
+        [makeSession({ id: 'closed-today', date: '2026-09-10', status: 'Closed' })],
+        new Date(2026, 8, 10, 9, 0, 0),
+      ),
+    ).toEqual({
+      shouldPrompt: true,
+      timePassed: false,
+      closedToday: true,
+      defaultEndTime: '09:30',
+    });
+  });
+
+  it('validateScheduledEndTimeInput validates non-empty end time against start time and now', () => {
+    const now = new Date(2026, 8, 10, 8, 15, 0);
+
+    // Blank is optional / valid
+    expect(validateScheduledEndTimeInput('2026-09-10', '08:00', '', now)).toBeNull();
+    expect(
+      validateScheduledEndTimeInput('2026-09-10', '08:00', '   ', now),
+    ).toBeNull();
+
+    // <= Scheduled Start
+    expect(
+      validateScheduledEndTimeInput('2026-09-10', '08:30', '08:30', now),
+    ).toMatch(/after/i);
+    expect(
+      validateScheduledEndTimeInput('2026-09-10', '08:30', '08:20', now),
+    ).toMatch(/after/i);
+
+    // <= now (today or past date)
+    expect(
+      validateScheduledEndTimeInput('2026-09-10', '08:00', '08:15', now),
+    ).toMatch(/future/i);
+    expect(
+      validateScheduledEndTimeInput('2026-09-09', '08:00', '09:30', now),
+    ).toMatch(/future/i);
+
+    // Valid (> start and > now)
+    expect(
+      validateScheduledEndTimeInput('2026-09-10', '08:00', '09:30', now),
+    ).toBeNull();
+    expect(
+      validateScheduledEndTimeInput('2026-09-11', '07:30', '08:00', now),
+    ).toBeNull();
+  });
+
+  it('shouldShowSaveAsDefaultEndTime appears only when Scheduled End is set and differs from Section default', () => {
+    expect(shouldShowSaveAsDefaultEndTime('', undefined)).toBe(false);
+    expect(shouldShowSaveAsDefaultEndTime('', '09:30')).toBe(false);
+    expect(shouldShowSaveAsDefaultEndTime('09:30', '09:30')).toBe(false);
+    expect(shouldShowSaveAsDefaultEndTime('09:30', undefined)).toBe(true);
+    expect(shouldShowSaveAsDefaultEndTime('10:00', '09:30')).toBe(true);
   });
 });

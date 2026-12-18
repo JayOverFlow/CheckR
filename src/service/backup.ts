@@ -5,7 +5,12 @@ import {
   type BackupEnvelope,
   type PreferredCamera,
 } from '../db/types.ts';
-import { formatDateIso, toNowMs, toTimestampDate } from '../utils/time.ts';
+import {
+  formatDateIso,
+  isValidTimeHHmm,
+  toNowMs,
+  toTimestampDate,
+} from '../utils/time.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const BACKUP_REMINDER_DAYS = 7;
@@ -53,11 +58,16 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
+function isOptionalTimeHHmm(value: unknown): boolean {
+  return value === undefined || isValidTimeHHmm(value);
+}
+
 function isValidSection(item: unknown): boolean {
   return (
     isPlainObject(item) &&
     isNonEmptyString(item.id) &&
     isNonEmptyString(item.name) &&
+    isOptionalTimeHHmm(item.defaultEndTime) &&
     isNonEmptyString(item.createdAt) &&
     isNonEmptyString(item.updatedAt)
   );
@@ -85,6 +95,7 @@ function isValidClassSession(item: unknown): boolean {
     isNonEmptyString(item.sectionId) &&
     isNonEmptyString(item.date) &&
     isNonEmptyString(item.scheduledStartTime) &&
+    isOptionalTimeHHmm(item.scheduledEndTime) &&
     isOptionalString(item.label) &&
     isNonNegativeNumber(item.lateGracePeriodMinutes) &&
     isNonNegativeNumber(item.passTimeLimitMinutes) &&

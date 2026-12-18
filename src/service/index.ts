@@ -32,6 +32,7 @@ export type {
   BulkRosterPreviewRow,
   CreateStudentInput,
   StudentImportTemplateCsv,
+  UpdateSectionInput,
   UpdateStudentInput,
 } from './roster.ts';
 export {
