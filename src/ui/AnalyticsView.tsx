@@ -26,7 +26,6 @@ import {
   formatDateDisplay,
   formatDateIso,
   formatTime12h,
-  parseLocalDateTime,
 } from '../utils/time.ts';
 import {
   computeLateRate,
@@ -37,6 +36,7 @@ import {
 } from './analyticsMetrics.ts';
 import type { AppToastFn } from './appFeedback.ts';
 import { STATUS_BADGE_CLASSES } from './attendanceStatusStyles.ts';
+import { formatSessionScheduleRange } from './sessionSchedule.ts';
 import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
 import { useTransientFeedback } from './useTransientFeedback.ts';
 
@@ -681,16 +681,13 @@ export function AnalyticsView({
                 >
                   <option value="window">Window: {bounds.label}</option>
                   {analytics.sessionHistory.map((item) => {
-                    const start12h = formatTime12h(
-                      parseLocalDateTime(
-                        item.session.date,
-                        item.session.scheduledStartTime,
-                      ),
+                    const scheduleRange = formatSessionScheduleRange(
+                      item.session,
                     );
                     return (
                       <option key={item.session.id} value={item.session.id}>
                         Single Class Session:{' '}
-                        {formatDateDisplay(item.session.date)} · {start12h}
+                        {formatDateDisplay(item.session.date)} · {scheduleRange}
                         {item.session.label ? ` (${item.session.label})` : ''}
                       </option>
                     );
@@ -825,9 +822,7 @@ export function AnalyticsView({
           <ul className="ios-list">
             {analytics.sessionHistory.map((item) => {
               const { session } = item;
-              const start12h = formatTime12h(
-                parseLocalDateTime(session.date, session.scheduledStartTime),
-              );
+              const scheduleRange = formatSessionScheduleRange(session);
               return (
                 <li key={session.id}>
                   <button
@@ -838,7 +833,7 @@ export function AnalyticsView({
                     <div className="min-w-0 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="tabular text-sm font-semibold text-[var(--ink)]">
-                          {formatDateDisplay(session.date)} · {start12h}
+                          {formatDateDisplay(session.date)} · {scheduleRange}
                         </span>
                         {session.label && (
                           <span className="text-xs font-medium text-[var(--ink-muted)]">
@@ -857,6 +852,11 @@ export function AnalyticsView({
                           )}
                           {session.status}
                         </span>
+                        {session.status === 'Closed' && session.autoClosed && (
+                          <span className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-low)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
+                            Auto-closed
+                          </span>
+                        )}
                       </div>
                       <p className="tabular text-xs text-[var(--ink-muted)]">
                         {formatRatePercent(item.attendanceRate)} · P:{' '}
@@ -1048,11 +1048,8 @@ export function AnalyticsView({
                 </p>
               ) : (
                 renderedStudentSummary.records.map((detail) => {
-                  const start12h = formatTime12h(
-                    parseLocalDateTime(
-                      detail.session.date,
-                      detail.session.scheduledStartTime,
-                    ),
+                  const scheduleRange = formatSessionScheduleRange(
+                    detail.session,
                   );
                   return (
                     <div
@@ -1063,7 +1060,7 @@ export function AnalyticsView({
                         <div className="min-w-0">
                           <p className="tabular text-xs font-semibold text-[var(--ink)]">
                             {formatDateDisplay(detail.session.date)} ·{' '}
-                            {start12h}
+                            {scheduleRange}
                             {detail.session.label
                               ? ` (${detail.session.label})`
                               : ''}

@@ -55,6 +55,7 @@ export type {
 } from './scanner.ts';
 export { EARLY_RETURN_GUARD_SECONDS, SCAN_COOLDOWN_MS } from './scanner.ts';
 export type {
+  AutoClosedSessionSummary,
   HallPassView,
   SessionRosterEntry,
   UpdateHallPassInput,

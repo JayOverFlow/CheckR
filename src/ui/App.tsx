@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -70,6 +71,10 @@ import {
 import { PwaUpdateBanner } from './PwaUpdateBanner.tsx';
 import { ScannerView } from './ScannerView.tsx';
 import { SectionsView } from './SectionsView.tsx';
+import {
+  formatAutoClosedToastMessage,
+  getNextAutoCloseDelayMs,
+} from './sessionSchedule.ts';
 import { resolveActiveClassSession } from './sessionSelection.ts';
 import { SessionRosterView } from './SessionRosterView.tsx';
 import { SettingsView } from './SettingsView.tsx';
@@ -195,10 +200,78 @@ export function App() {
     DEFAULT_APP_SETTINGS,
   );
 
+  const allClassSessions = useLiveQuery(
+    () => checkRService.listClassSessions(),
+    [],
+    [] as ClassSession[],
+  );
+
+  const autoCloseInFlightRef = useRef(false);
+  const runAutoCloseCheck = useCallback(async () => {
+    if (autoCloseInFlightRef.current) return;
+    autoCloseInFlightRef.current = true;
+    try {
+      const closed = await checkRService.autoCloseDueSessions();
+      if (closed.length > 0) {
+        showToast(formatAutoClosedToastMessage(closed), 'info');
+      }
+    } catch {
+      // Best-effort background auto-close; manual Close Session remains available.
+    } finally {
+      autoCloseInFlightRef.current = false;
+    }
+  }, [showToast]);
+
   useEffect(() => {
     void requestPersistentStorage();
     setShowInstallWarning(!isStandalonePwa());
   }, []);
+
+  useEffect(() => {
+    void runAutoCloseCheck();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void runAutoCloseCheck();
+      }
+    };
+    const handleFocus = () => {
+      void runAutoCloseCheck();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [runAutoCloseCheck]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timerId: number | null = null;
+
+    const scheduleNext = (minDelayMs = 0) => {
+      if (cancelled) return;
+      const delayMs = getNextAutoCloseDelayMs(allClassSessions, Date.now());
+      if (delayMs === null) return;
+      timerId = window.setTimeout(() => {
+        void runAutoCloseCheck().finally(() => {
+          if (!cancelled) {
+            scheduleNext(1_000);
+          }
+        });
+      }, Math.max(delayMs, minDelayMs));
+    };
+
+    scheduleNext();
+    return () => {
+      cancelled = true;
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, [allClassSessions, runAutoCloseCheck]);
 
   useEffect(() => {
     if (sections.length === 0) {

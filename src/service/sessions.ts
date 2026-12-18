@@ -14,6 +14,7 @@ import {
 import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import { normalizeOptionalText } from '../utils/text.ts';
 import {
+  isValidTimeHHmm,
   normalizeOptionalTimeHHmm,
   parseLocalDateTime,
   toIsoTimestamp,
@@ -56,6 +57,16 @@ export interface RecordManualAttendanceInput {
 export interface CloseClassSessionOptions {
   now?: Date | string;
   passResolutions?: Record<string, HallPassCloseResolution>;
+}
+
+export interface AutoClosedSessionSummary {
+  classSession: ClassSession;
+  sectionId: string;
+  sectionName: string;
+  label?: string;
+  scheduledEndTime: string;
+  absentMarkedCount: number;
+  unreturnedPassCount: number;
 }
 
 export interface OpenClassSessionInput {
@@ -139,6 +150,117 @@ async function hydrateHallPassViews(
       return student ? toHallPassView(session, hallPass, student, nowMs) : null;
     })
     .filter((entry): entry is HallPassView => entry !== null);
+}
+
+async function closeSessionInTx(
+  db: CheckRDatabase,
+  session: ClassSession,
+  closedAt: string,
+  options?: {
+    passResolutions?: Record<string, HallPassCloseResolution>;
+    autoClosed?: boolean;
+  },
+): Promise<{
+  classSession: ClassSession;
+  absentMarkedCount: number;
+  unreturnedPassCount: number;
+}> {
+  if (session.status === 'Closed') {
+    return {
+      classSession: session,
+      absentMarkedCount: 0,
+      unreturnedPassCount: 0,
+    };
+  }
+
+  const classSessionId = session.id;
+  const passResolutions = options?.passResolutions;
+  const [sectionStudents, existingRecords, activePasses] = await Promise.all([
+    db.students.where('sectionId').equals(session.sectionId).toArray(),
+    db.attendanceRecords
+      .where('classSessionId')
+      .equals(classSessionId)
+      .toArray(),
+    db.hallPasses
+      .where('[classSessionId+status]')
+      .equals([classSessionId, 'Active'])
+      .toArray(),
+  ]);
+
+  const markedStudentIds = new Set(
+    existingRecords.map((record) => record.studentId),
+  );
+  const absentRecords: AttendanceRecord[] = sectionStudents
+    .filter((student) => student.active && !markedStudentIds.has(student.id))
+    .map((student) => ({
+      id: crypto.randomUUID(),
+      classSessionId,
+      studentId: student.id,
+      status: 'Absent',
+      recordedAt: closedAt,
+      entryMethod: 'manual',
+      updatedAt: closedAt,
+    }));
+
+  if (absentRecords.length > 0) {
+    await db.attendanceRecords.bulkAdd(absentRecords);
+  }
+
+  let unreturnedPassCount = 0;
+  if (activePasses.length > 0) {
+    const resolvedPasses: HallPass[] = activePasses.map((pass) => {
+      const choice = passResolutions?.[pass.id] ?? 'unreturned';
+      if (choice === 'returnNow') {
+        return {
+          ...pass,
+          status: 'Returned',
+          timeBack: closedAt,
+          returnEntryMethod: 'manual',
+          updatedAt: closedAt,
+        };
+      }
+      unreturnedPassCount += 1;
+      const unreturned: HallPass = {
+        ...pass,
+        status: 'Unreturned',
+        updatedAt: closedAt,
+      };
+      delete unreturned.timeBack;
+      delete unreturned.returnEntryMethod;
+      return unreturned;
+    });
+    await db.hallPasses.bulkPut(resolvedPasses);
+  }
+
+  const closedSession: ClassSession = {
+    ...session,
+    status: 'Closed',
+    closedAt,
+    ...(options?.autoClosed ? { autoClosed: true } : {}),
+  };
+  await db.classSessions.put(closedSession);
+
+  return {
+    classSession: closedSession,
+    absentMarkedCount: absentRecords.length,
+    unreturnedPassCount,
+  };
+}
+
+function getDueScheduledEnd(session: ClassSession, nowMs: number): Date | null {
+  if (
+    session.status !== 'Open' ||
+    !session.scheduledEndTime ||
+    !isValidTimeHHmm(session.scheduledEndTime)
+  ) {
+    return null;
+  }
+  try {
+    const endDate = parseLocalDateTime(session.date, session.scheduledEndTime);
+    return endDate.getTime() <= nowMs ? endDate : null;
+  } catch {
+    return null;
+  }
 }
 
 export function createSessionsService(db: CheckRDatabase) {
@@ -369,75 +491,85 @@ export function createSessionsService(db: CheckRDatabase) {
           if (!session) {
             throw new Error('Class Session not found.');
           }
-          if (session.status === 'Closed') {
-            return session;
-          }
+          const result = await closeSessionInTx(db, session, closedAt, {
+            passResolutions,
+          });
+          return result.classSession;
+        },
+      );
+    },
 
-          const [sectionStudents, existingRecords, activePasses] =
-            await Promise.all([
-              db.students.where('sectionId').equals(session.sectionId).toArray(),
-              db.attendanceRecords
-                .where('classSessionId')
-                .equals(classSessionId)
-                .toArray(),
-              db.hallPasses
-                .where('[classSessionId+status]')
-                .equals([classSessionId, 'Active'])
-                .toArray(),
-            ]);
+    async autoCloseDueSessions(
+      now?: Date | string,
+    ): Promise<AutoClosedSessionSummary[]> {
+      const nowMs = toNowMs(now);
+      const openSessions = await db.classSessions
+        .where('status')
+        .equals('Open')
+        .toArray();
+      if (!openSessions.some((session) => getDueScheduledEnd(session, nowMs) !== null)) {
+        return [];
+      }
 
-          const markedStudentIds = new Set(
-            existingRecords.map((record) => record.studentId),
-          );
-          const absentRecords: AttendanceRecord[] = sectionStudents
+      return runAtomicWrite(
+        db,
+        [
+          db.sections,
+          db.classSessions,
+          db.students,
+          db.attendanceRecords,
+          db.hallPasses,
+        ],
+        async () => {
+          const currentOpen = await db.classSessions
+            .where('status')
+            .equals('Open')
+            .toArray();
+          const due = currentOpen
+            .map((session) => {
+              const endDate = getDueScheduledEnd(session, nowMs);
+              return endDate ? { session, endDate } : null;
+            })
             .filter(
-              (student) => student.active && !markedStudentIds.has(student.id),
+              (entry): entry is { session: ClassSession; endDate: Date } =>
+                entry !== null,
             )
-            .map((student) => ({
-              id: crypto.randomUUID(),
-              classSessionId,
-              studentId: student.id,
-              status: 'Absent',
-              recordedAt: closedAt,
-              entryMethod: 'manual',
-              updatedAt: closedAt,
-            }));
+            .sort(
+              (a, b) =>
+                a.endDate.getTime() - b.endDate.getTime() ||
+                a.session.openedAt.localeCompare(b.session.openedAt),
+            );
 
-          if (absentRecords.length > 0) {
-            await db.attendanceRecords.bulkAdd(absentRecords);
+          if (due.length === 0) return [];
+
+          const sectionIds = Array.from(
+            new Set(due.map((entry) => entry.session.sectionId)),
+          );
+          const sections = await db.sections.bulkGet(sectionIds);
+          const sectionNameById = new Map<string, string>();
+          for (const section of sections) {
+            if (section) {
+              sectionNameById.set(section.id, section.name);
+            }
           }
 
-          if (activePasses.length > 0) {
-            const resolvedPasses: HallPass[] = activePasses.map((pass) => {
-              const choice = passResolutions?.[pass.id] ?? 'unreturned';
-              if (choice === 'returnNow') {
-                return {
-                  ...pass,
-                  status: 'Returned',
-                  timeBack: closedAt,
-                  returnEntryMethod: 'manual',
-                  updatedAt: closedAt,
-                };
-              }
-              const unreturned: HallPass = {
-                ...pass,
-                status: 'Unreturned',
-                updatedAt: closedAt,
-              };
-              delete unreturned.timeBack;
-              delete unreturned.returnEntryMethod;
-              return unreturned;
+          const summaries: AutoClosedSessionSummary[] = [];
+          for (const { session, endDate } of due) {
+            const closedAt = endDate.toISOString();
+            const result = await closeSessionInTx(db, session, closedAt, {
+              autoClosed: true,
             });
-            await db.hallPasses.bulkPut(resolvedPasses);
+            summaries.push({
+              classSession: result.classSession,
+              sectionId: session.sectionId,
+              sectionName: sectionNameById.get(session.sectionId) ?? 'Section',
+              ...(session.label ? { label: session.label } : {}),
+              scheduledEndTime: session.scheduledEndTime!,
+              absentMarkedCount: result.absentMarkedCount,
+              unreturnedPassCount: result.unreturnedPassCount,
+            });
           }
-
-          const closedSession: ClassSession = {
-            ...session,
-            status: 'Closed',
-            closedAt,
-          };
-          await db.classSessions.put(closedSession);
-          return closedSession;
+          return summaries;
         },
       );
     },
