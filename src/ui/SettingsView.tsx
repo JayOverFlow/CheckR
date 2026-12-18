@@ -8,11 +8,9 @@ import {
 } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
-  AlertCircle,
   BookOpen,
   Camera,
   Check,
-  CheckCircle2,
   ChevronRight,
   Download,
   QrCode,
@@ -99,10 +97,6 @@ export function SettingsView({
   const [storageStatus, setStorageStatus] = useState<StorageStatus | null>(
     null,
   );
-  const [statusNotice, setStatusNotice] = useState<{
-    tone: 'success' | 'error';
-    text: string;
-  } | null>(null);
 
   // Restore preview dialog state
   const [restorePreview, setRestorePreview] = useState<{
@@ -174,7 +168,6 @@ export function SettingsView({
 
   async function handleSaveDefaults(e: FormEvent) {
     e.preventDefault();
-    setStatusNotice(null);
     feedback.clear('save-defaults');
     const grace = Number(graceInput);
     const timeLimit = Number(timeLimitInput);
@@ -184,10 +177,10 @@ export function SettingsView({
       !Number.isFinite(timeLimit) ||
       timeLimit < 0
     ) {
-      setStatusNotice({
-        tone: 'error',
-        text: 'Late Grace Period and Time Limit must be 0 or more minutes.',
-      });
+      onToast?.(
+        'Late Grace Period and Time Limit must be 0 or more minutes.',
+        'error',
+      );
       return;
     }
 
@@ -196,19 +189,14 @@ export function SettingsView({
         defaultLateGracePeriodMinutes: grace,
         defaultPassTimeLimitMinutes: timeLimit,
       });
-      setStatusNotice({ tone: 'success', text: 'Default thresholds saved.' });
       feedback.trigger('save-defaults');
       onToast?.('Default thresholds saved.');
     } catch (error) {
-      setStatusNotice({
-        tone: 'error',
-        text: getErrorMessage(error, 'Could not save settings.'),
-      });
+      onToast?.(getErrorMessage(error, 'Could not save settings.'), 'error');
     }
   }
 
   async function handleToggleAudio() {
-    setStatusNotice(null);
     const nextMuted = !settings.soundMuted;
     if (!nextMuted) {
       unlockScanAudio();
@@ -217,15 +205,14 @@ export function SettingsView({
       await service.updateSettings({ soundMuted: nextMuted });
       onToast?.(nextMuted ? 'Scan audio muted.' : 'Scan audio unmuted.');
     } catch (error) {
-      setStatusNotice({
-        tone: 'error',
-        text: getErrorMessage(error, 'Could not update audio setting.'),
-      });
+      onToast?.(
+        getErrorMessage(error, 'Could not update audio setting.'),
+        'error',
+      );
     }
   }
 
   async function handleToggleCamera() {
-    setStatusNotice(null);
     const nextCamera: PreferredCamera =
       settings.preferredCamera === 'environment' ? 'user' : 'environment';
     try {
@@ -236,33 +223,30 @@ export function SettingsView({
         }.`,
       );
     } catch (error) {
-      setStatusNotice({
-        tone: 'error',
-        text: getErrorMessage(error, 'Could not update preferred camera.'),
-      });
+      onToast?.(
+        getErrorMessage(error, 'Could not update preferred camera.'),
+        'error',
+      );
     }
   }
 
   async function handleRequestPersistence() {
-    setStatusNotice(null);
     const granted = await requestPersistentStorage();
     const updated = await getStorageStatus();
     setStorageStatus(updated);
-    setStatusNotice({
-      tone: granted ? 'success' : 'error',
-      text: granted
-        ? 'Persistent storage enabled.'
-        : 'Browser kept storage as best-effort. Keep using CheckR from your Home Screen and export weekly JSON backups.',
-    });
     if (granted) {
       onToast?.('Persistent storage enabled.');
+    } else {
+      onToast?.(
+        'Browser kept storage as best-effort. Keep using CheckR from your Home Screen and export weekly JSON backups.',
+        'info',
+      );
     }
   }
 
   async function handleExportBackup(
     feedbackKey: 'export-backup' | 'export-backup-wipe' = 'export-backup',
   ): Promise<boolean> {
-    setStatusNotice(null);
     feedback.clear(feedbackKey);
     setIsWorking(true);
     try {
@@ -272,16 +256,9 @@ export function SettingsView({
         json,
         'application/json',
       );
-      setStatusNotice({
-        tone: 'success',
-        text:
-          outcome === 'shared'
-            ? 'JSON backup shared.'
-            : outcome === 'cancelled'
-              ? 'Backup saved to device history; share sheet closed.'
-              : `Downloaded ${filename}.`,
-      });
-      if (outcome !== 'cancelled') {
+      if (outcome === 'cancelled') {
+        onToast?.('Backup saved to device history; share sheet closed.', 'info');
+      } else {
         feedback.trigger(feedbackKey);
         onToast?.(
           outcome === 'shared'
@@ -291,10 +268,7 @@ export function SettingsView({
       }
       return true;
     } catch (error) {
-      setStatusNotice({
-        tone: 'error',
-        text: getErrorMessage(error, 'Could not export JSON backup.'),
-      });
+      onToast?.(getErrorMessage(error, 'Could not export JSON backup.'), 'error');
       return false;
     } finally {
       setIsWorking(false);
@@ -306,45 +280,39 @@ export function SettingsView({
     e.target.value = '';
     if (!file) return;
 
-    setStatusNotice(null);
     try {
       const rawJson = await file.text();
       const preview = service.validateAndPreviewBackup(rawJson);
       setRestorePreview({ rawJson, preview });
     } catch (error) {
-      setStatusNotice({
-        tone: 'error',
-        text: getErrorMessage(
+      onToast?.(
+        getErrorMessage(
           error,
           'Selected file is not a valid CheckR JSON backup.',
         ),
-      });
+        'error',
+      );
     }
   }
 
   async function handleConfirmRestore() {
     if (!restorePreview) return;
     setIsWorking(true);
-    setStatusNotice(null);
     try {
       const result = await service.restoreJsonBackup(restorePreview.rawJson);
       setRestorePreview(null);
-      setStatusNotice({
-        tone: 'success',
-        text: `Restored ${result.counts.sections} Section(s), ${result.counts.students} Student(s), and ${result.counts.classSessions} Class Session(s).`,
-      });
       onToast?.(
-        `Restored ${result.counts.sections} Section(s) and ${result.counts.students} Student(s).`,
+        `Restored ${result.counts.sections} Section(s), ${result.counts.students} Student(s), and ${result.counts.classSessions} Class Session(s).`,
       );
     } catch (error) {
       setRestorePreview(null);
-      setStatusNotice({
-        tone: 'error',
-        text: getErrorMessage(
+      onToast?.(
+        getErrorMessage(
           error,
           'Restore failed. Existing data is unchanged.',
         ),
-      });
+        'error',
+      );
     } finally {
       setIsWorking(false);
     }
@@ -353,31 +321,19 @@ export function SettingsView({
   async function handleExecuteWipe() {
     if (!wipeModal) return;
     setIsWorking(true);
-    setStatusNotice(null);
     try {
       if (wipeModal.action.kind === 'section') {
         const name = wipeModal.action.section.name;
         await service.deleteSection(wipeModal.action.section.id);
-        setStatusNotice({
-          tone: 'success',
-          text: `Deleted Section "${name}" and all of its records.`,
-        });
-        onToast?.(`Deleted Section "${name}".`);
+        onToast?.(`Deleted Section "${name}" and all of its records.`);
       } else {
         await service.clearAllAppData();
-        setStatusNotice({
-          tone: 'success',
-          text: 'All CheckR data was cleared and settings reset.',
-        });
-        onToast?.('All CheckR data cleared.');
+        onToast?.('All CheckR data was cleared and settings reset.');
       }
       setWipeModal(null);
     } catch (error) {
       setWipeModal(null);
-      setStatusNotice({
-        tone: 'error',
-        text: getErrorMessage(error, 'Delete failed.'),
-      });
+      onToast?.(getErrorMessage(error, 'Delete failed.'), 'error');
     } finally {
       setIsWorking(false);
     }
@@ -390,40 +346,6 @@ export function SettingsView({
   return (
     <div className="space-y-5 p-4 pb-6">
       <h1 className="ios-title">Settings</h1>
-
-      {statusNotice && (
-        <div
-          role={statusNotice.tone === 'error' ? 'alert' : 'status'}
-          className={
-            statusNotice.tone === 'error'
-              ? 'ios-reveal flex items-start justify-between gap-3 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3.5 py-2.5 text-sm text-[var(--alert-ink)]'
-              : 'ios-reveal flex items-start justify-between gap-3 rounded-[10px] border border-[var(--attendance)]/35 bg-[var(--attendance-soft)] px-3.5 py-2.5 text-sm text-[var(--attendance-strong)]'
-          }
-        >
-          <div className="flex items-start gap-2 pt-0.5">
-            {statusNotice.tone === 'error' ? (
-              <AlertCircle
-                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
-                aria-hidden="true"
-              />
-            ) : (
-              <CheckCircle2
-                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--attendance)]"
-                aria-hidden="true"
-              />
-            )}
-            <span>{statusNotice.text}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setStatusNotice(null)}
-            aria-label="Dismiss message"
-            className="inline-flex items-center justify-center rounded-lg px-2 hover:bg-[var(--ink)]/10"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
 
       {/* 1. Class Session & Scanner Defaults */}
       <section aria-labelledby="session-defaults-heading">

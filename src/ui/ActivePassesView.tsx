@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
-  AlertCircle,
   Clock,
   Lock,
   Pencil,
   Plus,
-  X,
 } from 'lucide-react';
 import type {
   ClassSession,
@@ -63,7 +61,6 @@ export function ActivePassesView({
   const [submittingPass, setSubmittingPass] = useState(false);
   const [editingPass, setEditingPass] = useState<HallPassView | null>(null);
   const [returningId, setReturningId] = useState<string | null>(null);
-  const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   const sectionSessions = useLiveQuery(
@@ -200,7 +197,6 @@ export function ActivePassesView({
   }
 
   async function handleReturnPass(hallPassId: string) {
-    setErrorBanner(null);
     setReturningId(hallPassId);
     try {
       const returned = await service.markHallPassReturned({
@@ -211,8 +207,9 @@ export function ActivePassesView({
         `Returned Hall Pass for ${returned.student.lastName}, ${returned.student.firstName}.`,
       );
     } catch (err) {
-      setErrorBanner(
+      onToast?.(
         err instanceof Error ? err.message : 'Could not return Hall Pass.',
+        'error',
       );
     } finally {
       setReturningId(null);
@@ -367,29 +364,6 @@ export function ActivePassesView({
                 View Active
               </button>
             )}
-          </div>
-        )}
-
-        {errorBanner && (
-          <div
-            role="alert"
-            className="ios-reveal flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
-          >
-            <div className="flex items-start gap-2 pt-0.5">
-              <AlertCircle
-                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
-                aria-hidden="true"
-              />
-              <span>{errorBanner}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setErrorBanner(null)}
-              aria-label="Dismiss error"
-              className="inline-flex items-center justify-center rounded-lg px-2 text-[var(--alert-ink)]"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
           </div>
         )}
       </div>

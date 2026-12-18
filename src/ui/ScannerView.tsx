@@ -248,9 +248,6 @@ export function ScannerView({
             undoToken: result.undoToken,
           });
         } else {
-          onToast?.(
-            `Returned Hall Pass for ${result.student.lastName}, ${result.student.firstName}.`,
-          );
           setBanner({
             id,
             tone: 'green',
@@ -455,9 +452,6 @@ export function ScannerView({
         entryMethod: passPrompt.entryMethod,
       });
       setPassPrompt(null);
-      onToast?.(
-        `Started Hall Pass for ${res.student.lastName}, ${res.student.firstName} (${res.hallPass.reason}).`,
-      );
       if (res.autoAttendanceRecord) {
         playScanTone('warning', settings.soundMuted);
         setBanner({
@@ -493,9 +487,6 @@ export function ScannerView({
       const res = await service.confirmEarlyHallPassReturn({ hallPassId });
       playScanTone('logged', settings.soundMuted);
       setBannerFocusHeld(false);
-      onToast?.(
-        `Returned Hall Pass for ${res.student.lastName}, ${res.student.firstName}.`,
-      );
       setBanner({
         id: Date.now() + Math.random(),
         tone: 'green',

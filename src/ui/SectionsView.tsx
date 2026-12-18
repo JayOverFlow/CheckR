@@ -4,7 +4,6 @@ import {
   AlertCircle,
   ArrowRightLeft,
   CalendarClock,
-  CheckCircle2,
   ChevronDown,
   ClipboardList,
   Pencil,
@@ -62,8 +61,6 @@ export function SectionsView({
   onPrintReplacementCard,
   onToast,
 }: SectionsViewProps) {
-  const [errorBanner, setErrorBanner] = useState<string | null>(null);
-
   // Create Section sheet state
   const [showNewSection, setShowNewSection] = useState(false);
   const [newSectionName, setNewSectionName] = useState('');
@@ -91,7 +88,6 @@ export function SectionsView({
   const [newLastName, setNewLastName] = useState('');
   const [newFirstName, setNewFirstName] = useState('');
   const [addStudentError, setAddStudentError] = useState<string | null>(null);
-  const [addStudentNotice, setAddStudentNotice] = useState<string | null>(null);
   const [addingStudent, setAddingStudent] = useState(false);
 
   // Import Students dialog state
@@ -280,7 +276,6 @@ export function SectionsView({
   async function handleCreateSection(e: FormEvent) {
     e.preventDefault();
     setNewSectionError(null);
-    setErrorBanner(null);
     try {
       const created = await service.createSection(newSectionName);
       closeNewSection();
@@ -310,7 +305,6 @@ export function SectionsView({
     e.preventDefault();
     if (!activeSection) return;
     setRenameSectionError(null);
-    setErrorBanner(null);
     try {
       const updated = await service.renameSection(activeSection.id, renameValue);
       closeRenameSection();
@@ -324,7 +318,6 @@ export function SectionsView({
     setNewLastName('');
     setNewFirstName('');
     setAddStudentError(null);
-    setAddStudentNotice(null);
     setAddingStudent(false);
   }
 
@@ -340,7 +333,6 @@ export function SectionsView({
   async function submitAddStudent(mode: 'addNext' | 'close') {
     if (!activeSection || addingStudent) return;
     setAddStudentError(null);
-    setErrorBanner(null);
     setAddingStudent(true);
     try {
       const created = await service.createStudent({
@@ -352,13 +344,11 @@ export function SectionsView({
       if (mode === 'addNext') {
         setNewLastName('');
         setNewFirstName('');
-        setAddStudentNotice(`Added ${created.lastName}, ${created.firstName}.`);
         requestAnimationFrame(() => addStudentLastNameRef.current?.focus());
       } else {
         closeAddStudent();
       }
     } catch (err) {
-      setAddStudentNotice(null);
       setAddStudentError(getErrorMessage(err));
     } finally {
       setAddingStudent(false);
@@ -379,7 +369,6 @@ export function SectionsView({
   }
 
   function openEditStudent(student: Student) {
-    setErrorBanner(null);
     setSheetError(null);
     setConfirmRegenerate(false);
     setRegenerating(false);
@@ -462,7 +451,6 @@ export function SectionsView({
   }
 
   async function handleStartOpenSession() {
-    setErrorBanner(null);
     const settings = await service.getSettings();
     const now = new Date();
     setSessionDate(formatDateIso(now));
@@ -476,7 +464,6 @@ export function SectionsView({
   async function handleCreateClassSession(e: FormEvent) {
     e.preventDefault();
     if (!activeSection) return;
-    setErrorBanner(null);
     unlockScanAudio();
     try {
       const created = await service.openClassSession({
@@ -491,7 +478,7 @@ export function SectionsView({
       onToast?.(`Opened Class Session for ${activeSection.name}.`);
       onOpenSessionScanner(created);
     } catch (err) {
-      setErrorBanner(getErrorMessage(err));
+      onToast?.(getErrorMessage(err), 'error');
     }
   }
 
@@ -509,29 +496,6 @@ export function SectionsView({
           New Section
         </button>
       </div>
-
-      {errorBanner && (
-        <div
-          role="alert"
-          className="ios-reveal flex items-start justify-between gap-3 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3.5 py-2.5 text-sm text-[var(--alert-ink)]"
-        >
-          <div className="flex items-start gap-2 pt-0.5">
-            <AlertCircle
-              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
-              aria-hidden="true"
-            />
-            <span>{errorBanner}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setErrorBanner(null)}
-            aria-label="Dismiss error"
-            className="inline-flex items-center justify-center rounded-lg px-2 text-[var(--alert-ink)] hover:bg-[var(--ink)]/10"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
 
       {/* Empty State when no Sections exist */}
       {sections.length === 0 && (
@@ -1118,19 +1082,6 @@ export function SectionsView({
                 aria-hidden="true"
               />
               <span>{addStudentError}</span>
-            </div>
-          )}
-
-          {addStudentNotice && (
-            <div
-              role="status"
-              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--attendance)]/35 bg-[var(--attendance-soft)] px-3 py-2 text-xs font-medium text-[var(--attendance-strong)]"
-            >
-              <CheckCircle2
-                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--attendance)]"
-                aria-hidden="true"
-              />
-              <span>{addStudentNotice}</span>
             </div>
           )}
 
