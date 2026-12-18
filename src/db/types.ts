@@ -28,6 +28,7 @@ export type PreferredCamera = 'environment' | 'user';
 export interface Section {
   id: string;
   name: string;
+  defaultEndTime?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -49,6 +50,7 @@ export interface ClassSession {
   sectionId: string;
   date: string;
   scheduledStartTime: string;
+  scheduledEndTime?: string;
   label?: string;
   lateGracePeriodMinutes: number;
   passTimeLimitMinutes: number;
