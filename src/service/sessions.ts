@@ -14,6 +14,7 @@ import {
 import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import { normalizeOptionalText } from '../utils/text.ts';
 import {
+  normalizeOptionalTimeHHmm,
   parseLocalDateTime,
   toIsoTimestamp,
   toNowMs,
@@ -61,6 +62,7 @@ export interface OpenClassSessionInput {
   sectionId: string;
   date: string;
   scheduledStartTime: string;
+  scheduledEndTime?: string;
   label?: string;
   lateGracePeriodMinutes?: number;
   passTimeLimitMinutes?: number;
@@ -144,11 +146,30 @@ export function createSessionsService(db: CheckRDatabase) {
     classifyArrivalStatus,
 
     async openClassSession(input: OpenClassSessionInput): Promise<ClassSession> {
-      parseLocalDateTime(input.date, input.scheduledStartTime);
+      const scheduledStart = parseLocalDateTime(
+        input.date,
+        input.scheduledStartTime,
+      );
       const date = input.date.trim();
       const scheduledStartTime = input.scheduledStartTime.trim();
+      const scheduledEndTime = normalizeOptionalTimeHHmm(
+        input.scheduledEndTime,
+        'Scheduled End Time',
+      );
+      const nowMs = toNowMs(input.now);
+      if (scheduledEndTime !== undefined) {
+        const scheduledEnd = parseLocalDateTime(date, scheduledEndTime);
+        if (scheduledEnd.getTime() <= scheduledStart.getTime()) {
+          throw new Error(
+            'Scheduled End Time must be after Scheduled Start Time.',
+          );
+        }
+        if (scheduledEnd.getTime() <= nowMs) {
+          throw new Error('Scheduled End Time must be in the future.');
+        }
+      }
       const label = normalizeOptionalText(input.label);
-      const openedAt = toIsoTimestamp(input.now);
+      const openedAt = new Date(nowMs).toISOString();
 
       return runAtomicWrite(
         db,
@@ -174,6 +195,7 @@ export function createSessionsService(db: CheckRDatabase) {
             sectionId: input.sectionId,
             date,
             scheduledStartTime,
+            ...(scheduledEndTime !== undefined ? { scheduledEndTime } : {}),
             ...(label !== undefined ? { label } : {}),
             lateGracePeriodMinutes,
             passTimeLimitMinutes,
