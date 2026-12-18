@@ -12,6 +12,7 @@ import {
   formatTime24h,
   parseLocalDateTime,
 } from '../utils/time.ts';
+import type { AppToastFn } from './appFeedback.ts';
 import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
 
 const HALL_PASS_STATUSES: readonly HallPassStatus[] = [
@@ -25,7 +26,7 @@ interface HallPassEditDialogProps {
   sessionDate: string;
   service: CheckRService;
   onClose: () => void;
-  onToast?: (message: string) => void;
+  onToast?: AppToastFn;
 }
 
 export function HallPassEditDialog({

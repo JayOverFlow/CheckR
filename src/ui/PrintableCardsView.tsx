@@ -10,6 +10,7 @@ import {
   CARDS_PER_PAGE,
   renderPrintableCardsPdf,
 } from '../service/printableCardsPdf.ts';
+import type { AppToastFn } from './appFeedback.ts';
 import { CheckRCardLogo } from './CheckRCardLogo.tsx';
 import { matchesStudentQuery } from './rosterFilter.ts';
 import { useTransientFeedback } from './useTransientFeedback.ts';
@@ -27,7 +28,7 @@ interface PrintableCardsViewProps {
   onSelectSection: (sectionId: string) => void;
   preset?: CardPrintPreset | null;
   onConsumePreset?: () => void;
-  onToast?: (message: string) => void;
+  onToast?: AppToastFn;
 }
 
 function chunkCards(cards: PrintableCard[], size: number): PrintableCard[][] {

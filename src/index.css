@@ -547,6 +547,30 @@ dialog.bottom-sheet[open]:where(:not([data-closing]))::backdrop {
   animation: iosTabEnter 170ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.ios-snackbar-host {
+  position: fixed;
+  inset: auto 16px calc(68px + max(6px, env(safe-area-inset-bottom, 0px))) 16px;
+  width: auto;
+  max-width: 448px;
+  height: fit-content;
+  margin: 0 auto;
+  padding: 0;
+  border: none;
+  overflow: visible;
+  color: inherit;
+  background: transparent;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 60;
+}
+
+@media (min-width: 640px) {
+  .ios-snackbar-host {
+    bottom: calc(84px + max(6px, env(safe-area-inset-bottom, 0px)));
+  }
+}
+
 .ios-toast-pill {
   animation: iosToastEnter 170ms cubic-bezier(0.22, 1, 0.36, 1);
 }

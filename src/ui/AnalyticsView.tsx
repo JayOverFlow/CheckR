@@ -35,6 +35,7 @@ import {
   syncCustomDateRange,
   type CustomDateRange,
 } from './analyticsMetrics.ts';
+import type { AppToastFn } from './appFeedback.ts';
 import { STATUS_BADGE_CLASSES } from './attendanceStatusStyles.ts';
 import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
 import { useTransientFeedback } from './useTransientFeedback.ts';
@@ -46,7 +47,7 @@ interface AnalyticsViewProps {
   onSelectSection: (sectionId: string) => void;
   onOpenSessionRoster: (classSessionId: string) => void;
   onOpenSections: () => void;
-  onToast?: (message: string) => void;
+  onToast?: AppToastFn;
 }
 
 type PeriodKind = 'week' | 'month' | 'custom' | 'all';
