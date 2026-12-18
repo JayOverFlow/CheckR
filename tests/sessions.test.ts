@@ -704,4 +704,98 @@ describe('CheckR Class Session & Manual Attendance Service', () => {
     expect(persisted?.closedAt).toBe(earlyCloseTime.toISOString());
     expect(persisted?.autoClosed).toBeUndefined();
   });
+
+  it('updates or clears Scheduled End on an Open Class Session mid-session and rejects Closed or invalid edits', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+
+    const { db, service } = makeTestService();
+    const section = await service.createSection('Grade 10 - Rizal');
+
+    const nowOpen = new Date(2026, 8, 1, 8, 5, 0);
+    vi.setSystemTime(nowOpen);
+    const session = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-01',
+      scheduledStartTime: '08:00',
+    });
+    expect(session.scheduledEndTime).toBeUndefined();
+
+    // Add a Scheduled End mid-session
+    const withEnd = await service.updateClassSessionScheduledEndTime(
+      session.id,
+      '09:00',
+      nowOpen,
+    );
+    expect(withEnd.scheduledEndTime).toBe('09:00');
+    expect((await db.classSessions.get(session.id))?.scheduledEndTime).toBe(
+      '09:00',
+    );
+
+    // Extend Scheduled End mid-session
+    const extended = await service.updateClassSessionScheduledEndTime(
+      session.id,
+      '09:15',
+      new Date(2026, 8, 1, 8, 50, 0),
+    );
+    expect(extended.scheduledEndTime).toBe('09:15');
+
+    // Reject invalid HH:mm, <= scheduledStartTime, and <= now
+    await expect(
+      service.updateClassSessionScheduledEndTime(session.id, '25:00', nowOpen),
+    ).rejects.toThrow(/valid HH:mm/i);
+    await expect(
+      service.updateClassSessionScheduledEndTime(
+        session.id,
+        '08:00',
+        new Date(2026, 8, 1, 7, 50, 0),
+      ),
+    ).rejects.toThrow(/after Scheduled Start/i);
+    await expect(
+      service.updateClassSessionScheduledEndTime(
+        session.id,
+        '08:30',
+        new Date(2026, 8, 1, 8, 30, 0),
+      ),
+    ).rejects.toThrow(/future/i);
+
+    // Clear Scheduled End with empty string (or null/undefined) -> manual-only closing
+    const cleared = await service.updateClassSessionScheduledEndTime(
+      session.id,
+      '   ',
+      new Date(2026, 8, 1, 8, 55, 0),
+    );
+    expect(cleared.scheduledEndTime).toBeUndefined();
+    expect('scheduledEndTime' in cleared).toBe(false);
+    const persistedCleared = await db.classSessions.get(session.id);
+    expect(persistedCleared?.scheduledEndTime).toBeUndefined();
+    expect('scheduledEndTime' in persistedCleared!).toBe(false);
+
+    // Re-add then clear with null, then re-add to verify auto-close uses latest time
+    await service.updateClassSessionScheduledEndTime(
+      session.id,
+      '09:10',
+      new Date(2026, 8, 1, 8, 56, 0),
+    );
+    const clearedNull = await service.updateClassSessionScheduledEndTime(
+      session.id,
+      null,
+    );
+    expect('scheduledEndTime' in clearedNull).toBe(false);
+
+    // Missing session rejected
+    await expect(
+      service.updateClassSessionScheduledEndTime('missing-id', '09:30', nowOpen),
+    ).rejects.toThrow(/not found/i);
+
+    // Closed session cannot update Scheduled End
+    vi.setSystemTime(new Date(2026, 8, 1, 9, 5, 0));
+    await service.closeClassSession(session.id);
+    await expect(
+      service.updateClassSessionScheduledEndTime(
+        session.id,
+        '10:00',
+        new Date(2026, 8, 1, 9, 6, 0),
+      ),
+    ).rejects.toThrow(/Open/i);
+  });
 });

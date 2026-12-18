@@ -263,6 +263,30 @@ function getDueScheduledEnd(session: ClassSession, nowMs: number): Date | null {
   }
 }
 
+function validateOptionalScheduledEndTime(
+  date: string,
+  scheduledStart: Date,
+  rawScheduledEndTime: string | null | undefined,
+  nowMs: number,
+): string | undefined {
+  const scheduledEndTime = normalizeOptionalTimeHHmm(
+    rawScheduledEndTime,
+    'Scheduled End Time',
+  );
+  if (scheduledEndTime === undefined) return undefined;
+
+  const scheduledEnd = parseLocalDateTime(date, scheduledEndTime);
+  if (scheduledEnd.getTime() <= scheduledStart.getTime()) {
+    throw new Error(
+      'Scheduled End Time must be after Scheduled Start Time.',
+    );
+  }
+  if (scheduledEnd.getTime() <= nowMs) {
+    throw new Error('Scheduled End Time must be in the future.');
+  }
+  return scheduledEndTime;
+}
+
 export function createSessionsService(db: CheckRDatabase) {
   return {
     classifyArrivalStatus,
@@ -274,22 +298,13 @@ export function createSessionsService(db: CheckRDatabase) {
       );
       const date = input.date.trim();
       const scheduledStartTime = input.scheduledStartTime.trim();
-      const scheduledEndTime = normalizeOptionalTimeHHmm(
-        input.scheduledEndTime,
-        'Scheduled End Time',
-      );
       const nowMs = toNowMs(input.now);
-      if (scheduledEndTime !== undefined) {
-        const scheduledEnd = parseLocalDateTime(date, scheduledEndTime);
-        if (scheduledEnd.getTime() <= scheduledStart.getTime()) {
-          throw new Error(
-            'Scheduled End Time must be after Scheduled Start Time.',
-          );
-        }
-        if (scheduledEnd.getTime() <= nowMs) {
-          throw new Error('Scheduled End Time must be in the future.');
-        }
-      }
+      const scheduledEndTime = validateOptionalScheduledEndTime(
+        date,
+        scheduledStart,
+        input.scheduledEndTime,
+        nowMs,
+      );
       const label = normalizeOptionalText(input.label);
       const openedAt = new Date(nowMs).toISOString();
 
@@ -335,6 +350,46 @@ export function createSessionsService(db: CheckRDatabase) {
       classSessionId: string,
     ): Promise<ClassSession | undefined> {
       return db.classSessions.get(classSessionId);
+    },
+
+    async updateClassSessionScheduledEndTime(
+      classSessionId: string,
+      scheduledEndTime?: string | null,
+      now?: Date | string,
+    ): Promise<ClassSession> {
+      const normalized = normalizeOptionalTimeHHmm(
+        scheduledEndTime,
+        'Scheduled End Time',
+      );
+      const nowMs = toNowMs(now);
+
+      return runAtomicWrite(db, [db.classSessions], async () => {
+        const session = await db.classSessions.get(classSessionId);
+        if (!session) {
+          throw new Error('Class Session not found.');
+        }
+        if (session.status !== 'Open') {
+          throw new Error(
+            'Only Open Class Sessions can update Scheduled End Time.',
+          );
+        }
+
+        const validatedEndTime = validateOptionalScheduledEndTime(
+          session.date,
+          parseLocalDateTime(session.date, session.scheduledStartTime),
+          normalized,
+          nowMs,
+        );
+
+        const updated: ClassSession = { ...session };
+        if (validatedEndTime !== undefined) {
+          updated.scheduledEndTime = validatedEndTime;
+        } else {
+          delete updated.scheduledEndTime;
+        }
+        await db.classSessions.put(updated);
+        return updated;
+      });
     },
 
     async listClassSessions(sectionId?: string): Promise<ClassSession[]> {

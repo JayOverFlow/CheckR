@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  AlertCircle,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -21,11 +22,13 @@ import type {
 } from '../db/types.ts';
 import type { CheckRService, HallPassView } from '../service/index.ts';
 import type { SessionRosterEntry } from '../service/sessions.ts';
+import { getErrorMessage } from '../utils/errors.ts';
 import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import {
   formatDateDisplay,
   formatElapsed,
   formatTime12h,
+  formatTimeHHmm12h,
 } from '../utils/time.ts';
 import type { AppToastFn } from './appFeedback.ts';
 import { HallPassEditDialog } from './HallPassEditDialog.tsx';
@@ -38,7 +41,10 @@ import {
   filterRosterEntries,
   type RosterStatusFilter,
 } from './rosterFilter.ts';
-import { formatSessionScheduleRange } from './sessionSchedule.ts';
+import {
+  formatSessionScheduleRange,
+  validateScheduledEndTimeInput,
+} from './sessionSchedule.ts';
 import { useModalDialog } from './useModalDialog.ts';
 import { useTransientFeedback } from './useTransientFeedback.ts';
 
@@ -76,6 +82,12 @@ export function SessionRosterView({
     Record<string, HallPassCloseResolution>
   >({});
   const [closingSession, setClosingSession] = useState(false);
+  const [editScheduleOpen, setEditScheduleOpen] = useState(false);
+  const [editScheduledEndTime, setEditScheduledEndTime] = useState('');
+  const [editScheduleError, setEditScheduleError] = useState<string | null>(
+    null,
+  );
+  const [savingSchedule, setSavingSchedule] = useState(false);
   const [editingPass, setEditingPass] = useState<HallPassView | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<RosterStatusFilter>('All');
@@ -91,11 +103,19 @@ export function SessionRosterView({
 
   const closeDialogRef = useRef<HTMLDialogElement | null>(null);
   const closeTitleId = useId();
+  const editScheduleDialogRef = useRef<HTMLDialogElement | null>(null);
+  const editScheduleTitleId = useId();
   useModalDialog(
     closeDialogRef,
     confirmCloseOpen,
     () => setConfirmCloseOpen(false),
     false,
+  );
+  useModalDialog(
+    editScheduleDialogRef,
+    editScheduleOpen,
+    () => setEditScheduleOpen(false),
+    true,
   );
 
   const sectionSessions = useLiveQuery(
@@ -134,10 +154,11 @@ export function SessionRosterView({
     [] as HallPassView[],
   );
 
-  // Reset stale Unmarked filter and close dialog when a Class Session closes (including auto-close).
+  // Reset stale Unmarked filter and open session dialogs when a Class Session closes (including auto-close).
   useEffect(() => {
     if (activeSession?.status === 'Closed') {
       setConfirmCloseOpen(false);
+      setEditScheduleOpen(false);
       if (statusFilter === 'Unmarked') {
         setStatusFilter('All');
       }
@@ -260,6 +281,56 @@ export function SessionRosterView({
   const closedDisplay = activeSession.closedAt
     ? formatTime12h(activeSession.closedAt, true)
     : null;
+  const scheduleInlineError =
+    editScheduleOpen && activeSession.status === 'Open'
+      ? validateScheduledEndTimeInput(
+          activeSession.date,
+          activeSession.scheduledStartTime,
+          editScheduledEndTime,
+        )
+      : null;
+
+  function handleOpenEditSchedule() {
+    if (!activeSession || activeSession.status !== 'Open') return;
+    setEditScheduledEndTime(activeSession.scheduledEndTime ?? '');
+    setEditScheduleError(null);
+    setEditScheduleOpen(true);
+  }
+
+  async function handleSaveSchedule(e: FormEvent) {
+    e.preventDefault();
+    if (!activeSession || savingSchedule) return;
+    const inlineError = validateScheduledEndTimeInput(
+      activeSession.date,
+      activeSession.scheduledStartTime,
+      editScheduledEndTime,
+    );
+    if (inlineError) {
+      setEditScheduleError(inlineError);
+      return;
+    }
+
+    setSavingSchedule(true);
+    setEditScheduleError(null);
+    try {
+      const updated = await service.updateClassSessionScheduledEndTime(
+        activeSession.id,
+        editScheduledEndTime.trim() === '' ? null : editScheduledEndTime,
+      );
+      setEditScheduleOpen(false);
+      onToast?.(
+        updated.scheduledEndTime
+          ? `Scheduled End set to ${formatTimeHHmm12h(updated.scheduledEndTime)}.`
+          : 'Scheduled End cleared.',
+      );
+    } catch (err) {
+      const message = getErrorMessage(err, 'Could not update Scheduled End.');
+      setEditScheduleError(message);
+      onToast?.(message, 'error');
+    } finally {
+      setSavingSchedule(false);
+    }
+  }
 
   async function handleStatusTap(studentId: string, status: AttendanceStatus) {
     if (!activeSession) return;
@@ -385,6 +456,26 @@ export function SessionRosterView({
               Opened {openedDisplay}
               {closedDisplay ? ` · Closed ${closedDisplay}` : ''}
             </p>
+            {activeSession.status === 'Open' && (
+              <div className="mt-2">
+                <button
+                  type="button"
+                  onClick={handleOpenEditSchedule}
+                  className="ios-btn-secondary px-3 text-xs"
+                >
+                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {activeSession.scheduledEndTime
+                      ? `Scheduled End ${formatTimeHHmm12h(activeSession.scheduledEndTime)}`
+                      : 'Set Scheduled End'}
+                  </span>
+                  <Pencil
+                    className="h-3 w-3 text-[var(--ink-muted)]"
+                    aria-hidden="true"
+                  />
+                </button>
+              </div>
+            )}
           </div>
 
           {activeSession.status === 'Open' && (
@@ -841,6 +932,109 @@ export function SessionRosterView({
         onClose={() => setEditingPass(null)}
         onToast={onToast}
       />
+
+      {/* Edit Scheduled End Dialog */}
+      <dialog
+        ref={editScheduleDialogRef}
+        className="bottom-sheet"
+        aria-labelledby={editScheduleTitleId}
+        {...({ closedby: 'any' } as Record<string, string>)}
+        onCancel={(e) => {
+          e.preventDefault();
+          setEditScheduleOpen(false);
+        }}
+        onClose={() => {
+          if (editScheduleOpen) setEditScheduleOpen(false);
+        }}
+      >
+        <div className="sheet-grabber" aria-hidden="true" />
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h1
+                id={editScheduleTitleId}
+                className="font-display text-lg font-bold text-[var(--ink)]"
+              >
+                Scheduled End
+              </h1>
+              <p className="tabular text-xs text-[var(--ink-muted)]">
+                {activeSession.label ? `${activeSession.label} · ` : ''}
+                {formatDateDisplay(activeSession.date)} · Start{' '}
+                {formatTimeHHmm12h(activeSession.scheduledStartTime)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setEditScheduleOpen(false)}
+              aria-label="Cancel Scheduled End edit"
+              className="ios-btn-secondary px-3 text-xs"
+            >
+              Cancel
+            </button>
+          </div>
+
+          {(editScheduleError || scheduleInlineError) && (
+            <div
+              role="alert"
+              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
+            >
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
+                aria-hidden="true"
+              />
+              <span>{editScheduleError ?? scheduleInlineError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSaveSchedule} className="space-y-4">
+            <div className="ios-card p-3.5 space-y-2">
+              <label
+                htmlFor="roster-scheduled-end-input"
+                className="ios-section-label !mb-0 !px-0 block"
+              >
+                Scheduled End (Optional)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="roster-scheduled-end-input"
+                  type="time"
+                  value={editScheduledEndTime}
+                  onChange={(e) => {
+                    setEditScheduledEndTime(e.target.value);
+                    setEditScheduleError(null);
+                  }}
+                  className="ios-input tabular min-w-0 flex-1"
+                />
+                {editScheduledEndTime !== '' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditScheduledEndTime('');
+                      setEditScheduleError(null);
+                    }}
+                    aria-label="Clear Scheduled End"
+                    className="ios-btn-secondary shrink-0 px-3 text-xs"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+              <p className="text-xs text-[var(--ink-muted)]">
+                CheckR closes the Class Session automatically at Scheduled End,
+                or leave blank to close manually.
+              </p>
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingSchedule || Boolean(scheduleInlineError)}
+              className="ios-btn-primary w-full"
+            >
+              {savingSchedule ? 'Saving…' : 'Save'}
+            </button>
+          </form>
+        </div>
+      </dialog>
 
       {/* Close Session Confirmation Dialog */}
       <dialog

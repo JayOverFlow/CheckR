@@ -27,7 +27,7 @@ Open CheckR from your iPhone Home Screen. Regular Safari tabs can drop camera pe
 
 #### Move around CheckR
 
-The bottom bar holds five tabs in order: `Sections · Roster · Scanner · Passes · Settings`. Tap the **Section** name in the top-left header to jump back to **Sections**, or tap the **Analytics** chart button in the top-right corner. On secondary screens, swipe right from the left edge of the screen to go back, and look for the short confirmation pill at the bottom after saving, editing, transferring, backing up, or exporting.
+The bottom bar holds five tabs in order: `Sections · Roster · Scanner · Passes · Settings`. Tap the **Section** name in the top-left header to jump back to **Sections**, or tap the **Analytics** chart button in the top-right corner. On secondary screens, swipe right from the left edge of the screen to go back. When you save, edit, transfer, back up, export, or hit an error, a snackbar notice appears at the bottom (including over open sheets). Success notices clear on their own, and error notices include a dismiss button.
 
 #### Back up and configure Settings
 
@@ -49,9 +49,9 @@ CheckR also shows a banner if 7 days pass with new records that have not been ba
 
 Open the **Sections** tab at the bottom left to set up your **Sections** and rosters.
 
-1. Tap **New Section** in the top-right corner and enter a name such as `Grade 10 - Rizal`.
+1. Tap **New Section** in the top-right corner, enter a name such as `Grade 10 - Rizal`, and optionally set a **Default End Time** (or tap **Clear** to leave it unset).
 2. Under **Your Sections**, use the **Section** dropdown switcher to pick a **Section**.
-3. Tap the pencil button beside the **Section** dropdown to rename it, or tap **Open New Class Session** directly underneath when you are ready to take attendance.
+3. Tap the pencil button beside the **Section** dropdown to open **Edit Section** and change the name or **Default End Time** (changes apply to future **Class Sessions** only), or tap **Open New Class Session** directly underneath when you are ready to take attendance.
 
 To add one **Student** at a time under **Section Roster**, tap **Add Student to Roster** and enter their **Last name** and **First name**. Tap **Save & Add Next** to keep adding **Students** in a row, or tap **Save** to close the sheet.
 
@@ -75,17 +75,17 @@ Each card shows the QR code, the **Student**'s name, the **Section** name, and t
 
 Before scanning at the door, open a **Class Session** for the active **Section**:
 
-1. On the **Sections** tab, tap **Open New Class Session** directly under the **Section** dropdown.
-2. Check the **Date** (shown inside the app in `Month DD, YYYY` format, such as `December 10, 2026`), **Scheduled Start** time, and optional **Period / Label** (for example, `Period 2`).
+1. On the **Sections** tab, tap **Open New Class Session** directly under the **Section** dropdown. If today's **Default End Time** has already passed or a **Class Session** for that **Section** already closed today, CheckR asks you to confirm and lets you tap **Open Without End Time** to continue to **Start Class Session** with **Scheduled End** cleared.
+2. Check the **Date** (shown inside the app in `Month DD, YYYY` format, such as `December 10, 2026`), **Scheduled Start** time, optional **Scheduled End** time (pre-filled from the **Section**'s **Default End Time**, with a **Clear** button if you want to close manually), and optional **Period / Label** (for example, `Period 2`). If you enter a new **Scheduled End**, you can check **Save as default end time** to update the **Section** for future **Class Sessions**.
 3. Confirm the **Late Grace Period** (default `5` minutes) and **Time Limit** (default `10` minutes), then tap **Open Class Session**.
 
 CheckR opens the **Scanner** tab in **Attendance** mode. Hold a **Student**'s QR card about 20 cm (8 inches) from the camera. Scans within the **Late Grace Period** record `Present`; scans after it record `Late`.
 
 Above the bottom action row, switch between **Auto**, **Force Present**, and **Force Late** if you want every scan in line to receive a specific **Attendance Status**. Tap **Undo** on the confirmation banner within 5 seconds to reverse an accidental scan, tap **Flip** to switch cameras, or tap **Audio** / **Muted** to toggle scan tones. If a **Student** forgot their card, tap **Manual Lookup** to search by name or **Scan Code** and mark `Present`, `Late`, `Absent`, or `Excused` with an optional note.
 
-On the **Roster** tab, filter **Students** by `All`, `Unmarked`, `Present`, `Late`, `Absent`, or `Excused`, search by name or **Scan Code**, or switch **Class Sessions** for that **Section**. Tap any **Student** row to expand the quick-edit tray, change their **Attendance Status**, or add or edit an attendance note.
+On the **Roster** tab, filter **Students** by `All`, `Unmarked`, `Present`, `Late`, `Absent`, or `Excused`, search by name or **Scan Code**, or switch **Class Sessions** for that **Section**. While a **Class Session** is `Open`, tap the **Scheduled End** button (or **Set Scheduled End**) under the title to change its end time or tap **Clear** and **Save** to switch back to manual closing. Tap any **Student** row to expand the quick-edit tray, change their **Attendance Status**, or add or edit an attendance note.
 
-When the **Class Session** ends, open the **Roster** tab and tap **Close Session**. CheckR marks any active **Student** who is still **Unmarked** as `Absent` using the close time. You can still edit **Attendance Records** and **Hall Passes** on the **Roster** or **Passes** tab after a **Class Session** is closed.
+If a **Scheduled End** time is set, CheckR closes the **Class Session** automatically when that time arrives (or when you reopen the app after it has passed), marking any **Unmarked** active **Students** as `Absent` and any `Active` **Hall Passes** as `Unreturned` at the **Scheduled End** time. To end a **Class Session** early or resolve `Active` **Hall Passes** yourself, tap **Close Session** on the **Roster** tab. You can still edit **Attendance Records** and **Hall Passes** on the **Roster** or **Passes** tab after a **Class Session** is closed.
 
 ### 5. Track Hall Passes
 
@@ -114,7 +114,7 @@ Under **Reports**, set **Export scope** to the current window or a **Single Clas
 | **Attendance Grid** | Color-coded calendar register (`P`, `L`, `A`, `E`, blank for **Unmarked** in Open **Class Sessions**) with live formulas, daily `Totals (Present)`, and stacked monthly blocks with an **Overall Summary** for multi-month windows |
 | **Attendance Log** | One row per **Attendance Record** with readable dates, 12-hour AM/PM recorded times, **Entry Method** (`QR Scan` or `Manual`), color-coded **Attendance Status**, and notes |
 | **Hall Pass Log** | Every **Hall Pass** with **Pass Reason**, 12-hour AM/PM time out and time back, duration, **Entry Method**, and flagged **Over Time** and `Unreturned` passes |
-| **Session Summary** | Per-**Class Session** attendance counts, `Attendance %`, **Hall Pass** counts, and 12-hour AM/PM scan times |
+| **Session Summary** | Per-**Class Session** `Scheduled Start`, `Scheduled End`, `Session Opened`, `Session Closed`, attendance counts, `Attendance %`, **Hall Pass** counts, and 12-hour AM/PM scan times |
 
 ## Developer Quick Setup
 

@@ -11,6 +11,7 @@ import {
   formatDateDisplay,
   formatShortDateDisplay,
   formatTime12h,
+  isValidTimeHHmm,
   parseLocalDateTime,
 } from '../utils/time.ts';
 import type { SectionAnalyticsResult } from './analytics.ts';
@@ -359,6 +360,15 @@ export function buildSessionSummarySheet(
         ),
         style: 'dataCenter',
       },
+      {
+        value:
+          sess.scheduledEndTime && isValidTimeHHmm(sess.scheduledEndTime)
+            ? formatTime12h(
+                parseLocalDateTime(sess.date, sess.scheduledEndTime),
+              )
+            : '',
+        style: 'dataCenter',
+      },
       { value: formatTime12h(sess.openedAt), style: 'dataCenter' },
       {
         value: sess.closedAt ? formatTime12h(sess.closedAt) : '',
@@ -407,6 +417,7 @@ export function buildSessionSummarySheet(
       { header: 'Session Label', width: 18, headerStyle: 'colHeaderLeft' },
       { header: 'Status', width: 11, headerStyle: 'colHeader' },
       { header: 'Scheduled Start', width: 16, headerStyle: 'colHeader' },
+      { header: 'Scheduled End', width: 16, headerStyle: 'colHeader' },
       { header: 'Session Opened', width: 16, headerStyle: 'colHeader' },
       { header: 'Session Closed', width: 16, headerStyle: 'colHeader' },
       { header: 'Present', width: 10, headerStyle: 'summaryHeaderPresent' },
