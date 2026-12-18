@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
-  AlertCircle,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -78,7 +77,6 @@ export function SessionRosterView({
   >({});
   const [closingSession, setClosingSession] = useState(false);
   const [editingPass, setEditingPass] = useState<HallPassView | null>(null);
-  const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<RosterStatusFilter>('All');
   const [expandedStudentId, setExpandedStudentId] = useState<string | null>(
@@ -265,7 +263,6 @@ export function SessionRosterView({
 
   async function handleStatusTap(studentId: string, status: AttendanceStatus) {
     if (!activeSession) return;
-    setErrorBanner(null);
     try {
       await service.recordManualAttendance({
         classSessionId: activeSession.id,
@@ -279,10 +276,11 @@ export function SessionRosterView({
           : `Marked ${status}.`,
       );
     } catch (err) {
-      setErrorBanner(
+      onToast?.(
         err instanceof Error
           ? err.message
           : 'Could not save Attendance Record.',
+        'error',
       );
     }
   }
@@ -294,7 +292,6 @@ export function SessionRosterView({
   ) {
     e.preventDefault();
     if (!activeSession) return;
-    setErrorBanner(null);
     noteFeedback.clear(studentId);
     try {
       await service.recordManualAttendance({
@@ -313,15 +310,15 @@ export function SessionRosterView({
           : 'Saved attendance note.',
       );
     } catch (err) {
-      setErrorBanner(
+      onToast?.(
         err instanceof Error ? err.message : 'Could not update note.',
+        'error',
       );
     }
   }
 
   async function handleOpenCloseDialog() {
     if (!activeSession) return;
-    setErrorBanner(null);
     const openPasses = await service.listActiveHallPasses(activeSession.id);
     const initialResolutions: Record<string, HallPassCloseResolution> = {};
     for (const entry of openPasses) {
@@ -334,7 +331,6 @@ export function SessionRosterView({
 
   async function handleConfirmClose() {
     if (!activeSession) return;
-    setErrorBanner(null);
     setClosingSession(true);
     try {
       await service.closeClassSession(activeSession.id, { passResolutions });
@@ -342,8 +338,9 @@ export function SessionRosterView({
       setOpenPassesForClose([]);
       onToast?.('Class Session closed.');
     } catch (err) {
-      setErrorBanner(
+      onToast?.(
         err instanceof Error ? err.message : 'Could not close Class Session.',
+        'error',
       );
     } finally {
       setClosingSession(false);
@@ -486,29 +483,6 @@ export function SessionRosterView({
             Class Session is Closed. Attendance Records and Hall Passes remain
             editable below.
           </p>
-        )}
-
-        {errorBanner && (
-          <div
-            role="alert"
-            className="ios-reveal flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
-          >
-            <div className="flex items-start gap-2 pt-0.5">
-              <AlertCircle
-                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
-                aria-hidden="true"
-              />
-              <span>{errorBanner}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setErrorBanner(null)}
-              aria-label="Dismiss error"
-              className="inline-flex items-center justify-center rounded-lg px-2 text-[var(--alert-ink)]"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
         )}
 
         {/* Search & Status Filter Pills */}

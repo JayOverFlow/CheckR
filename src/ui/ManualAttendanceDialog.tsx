@@ -157,10 +157,13 @@ export function ManualAttendanceDialog({
         hallPassId: view.hallPass.id,
         entryMethod: 'manual',
       });
-      onHallPassReturned?.(result.student, result.hallPass, result.undoToken);
-      onToast?.(
-        `Returned Hall Pass for ${result.student.lastName}, ${result.student.firstName}.`,
-      );
+      if (onHallPassReturned) {
+        onHallPassReturned(result.student, result.hallPass, result.undoToken);
+      } else {
+        onToast?.(
+          `Returned Hall Pass for ${result.student.lastName}, ${result.student.firstName}.`,
+        );
+      }
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : 'Could not return Hall Pass.',
