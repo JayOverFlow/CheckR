@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClassSession, Section } from '../src/db/types.ts';
-import type { SessionRosterEntry } from '../src/service/sessions.ts';
+import type {
+  AutoClosedSessionSummary,
+  SessionRosterEntry,
+} from '../src/service/sessions.ts';
 import {
   computeLateRate,
   computePassReasonPercent,
@@ -10,6 +13,9 @@ import {
 import { filterRosterEntries } from '../src/ui/rosterFilter.ts';
 import {
   evaluateOpenSessionSchedulePrompt,
+  formatAutoClosedToastMessage,
+  formatSessionScheduleRange,
+  getNextAutoCloseDelayMs,
   shouldShowSaveAsDefaultEndTime,
   validateScheduledEndTimeInput,
 } from '../src/ui/sessionSchedule.ts';
@@ -346,5 +352,128 @@ describe('sessionSchedule helpers', () => {
     expect(shouldShowSaveAsDefaultEndTime('09:30', '09:30')).toBe(false);
     expect(shouldShowSaveAsDefaultEndTime('09:30', undefined)).toBe(true);
     expect(shouldShowSaveAsDefaultEndTime('10:00', '09:30')).toBe(true);
+  });
+
+  it('formatSessionScheduleRange displays start – end when scheduledEndTime is set and start alone otherwise', () => {
+    expect(
+      formatSessionScheduleRange({
+        date: '2026-09-10',
+        scheduledStartTime: '08:00',
+        scheduledEndTime: '09:00',
+      }),
+    ).toBe('8:00 AM – 9:00 AM');
+
+    expect(
+      formatSessionScheduleRange({
+        date: '2026-09-10',
+        scheduledStartTime: '13:15',
+      }),
+    ).toBe('1:15 PM');
+  });
+
+  it('formatAutoClosedToastMessage summarizes one or multiple auto-closed Class Sessions concisely', () => {
+    expect(formatAutoClosedToastMessage([])).toBe('');
+
+    const baseSession = makeSession({
+      id: 's1',
+      date: '2026-09-10',
+      status: 'Closed',
+      scheduledEndTime: '09:00',
+      autoClosed: true,
+    });
+    const singleWithLabel: AutoClosedSessionSummary = {
+      classSession: baseSession,
+      sectionId: 'sec-1',
+      sectionName: 'Grade 10 - Rizal',
+      label: 'Period 1',
+      scheduledEndTime: '09:00',
+      absentMarkedCount: 2,
+      unreturnedPassCount: 1,
+    };
+    expect(formatAutoClosedToastMessage([singleWithLabel])).toBe(
+      'Auto-closed Grade 10 - Rizal (Period 1) at 9:00 AM.',
+    );
+
+    const singleNoLabel: AutoClosedSessionSummary = {
+      ...singleWithLabel,
+      label: undefined,
+    };
+    expect(formatAutoClosedToastMessage([singleNoLabel])).toBe(
+      'Auto-closed Grade 10 - Rizal Class Session at 9:00 AM.',
+    );
+
+    expect(
+      formatAutoClosedToastMessage([singleWithLabel, singleNoLabel]),
+    ).toBe('Auto-closed 2 Class Sessions at Scheduled End.');
+  });
+
+  it('getNextAutoCloseDelayMs computes next due wait time across Open sessions with scheduledEndTime', () => {
+    const nowMs = new Date(2026, 8, 10, 8, 59, 45).getTime();
+
+    expect(
+      getNextAutoCloseDelayMs(
+        [
+          makeSession({ id: 'open-no-end', date: '2026-09-10', status: 'Open' }),
+          makeSession({
+            id: 'closed-with-end',
+            date: '2026-09-10',
+            status: 'Closed',
+            scheduledEndTime: '09:00',
+          }),
+        ],
+        nowMs,
+      ),
+    ).toBeNull();
+
+    // Exact 15s remaining -> 15_000ms
+    expect(
+      getNextAutoCloseDelayMs(
+        [
+          makeSession({
+            id: 'open-due-soon',
+            date: '2026-09-10',
+            status: 'Open',
+            scheduledEndTime: '09:00',
+          }),
+          makeSession({
+            id: 'open-later',
+            date: '2026-09-10',
+            status: 'Open',
+            scheduledEndTime: '11:00',
+          }),
+        ],
+        nowMs,
+      ),
+    ).toBe(15_000);
+
+    // Far future capped at maxWaitMs (30_000ms)
+    expect(
+      getNextAutoCloseDelayMs(
+        [
+          makeSession({
+            id: 'open-later',
+            date: '2026-09-10',
+            status: 'Open',
+            scheduledEndTime: '11:00',
+          }),
+        ],
+        nowMs,
+      ),
+    ).toBe(30_000);
+
+    // Already due -> 0ms
+    expect(
+      getNextAutoCloseDelayMs(
+        [
+          makeSession({
+            id: 'open-past',
+            date: '2026-09-10',
+            status: 'Open',
+            scheduledEndTime: '08:30',
+          }),
+        ],
+        nowMs,
+      ),
+    ).toBe(0);
   });
 });

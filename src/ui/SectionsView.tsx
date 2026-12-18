@@ -34,12 +34,12 @@ import {
   formatTime12h,
   formatTime24h,
   formatTimeHHmm12h,
-  parseLocalDateTime,
 } from '../utils/time.ts';
 import type { AppToastFn } from './appFeedback.ts';
 import { BulkImportDialog } from './BulkImportDialog.tsx';
 import {
   evaluateOpenSessionSchedulePrompt,
+  formatSessionScheduleRange,
   shouldShowSaveAsDefaultEndTime,
   validateScheduledEndTimeInput,
   type OpenSessionSchedulePrompt,
@@ -629,13 +629,9 @@ export function SectionsView({
                       : formatDateDisplay(openSession.date)}
                   </p>
                   <p className="tabular mt-0.5 text-xs text-[var(--ink-muted)]">
-                    Start{' '}
-                    {formatTime12h(
-                      parseLocalDateTime(
-                        openSession.date,
-                        openSession.scheduledStartTime,
-                      ),
-                    )}{' '}
+                    {openSession.scheduledEndTime
+                      ? formatSessionScheduleRange(openSession)
+                      : `Start ${formatSessionScheduleRange(openSession)}`}{' '}
                     · {openSession.lateGracePeriodMinutes}m grace ·{' '}
                     {openSession.passTimeLimitMinutes}m Time Limit
                   </p>
@@ -809,9 +805,7 @@ export function SectionsView({
           ) : (
             <ul className="ios-list">
               {classSessions.slice(0, 5).map((session) => {
-                const start12h = formatTime12h(
-                  parseLocalDateTime(session.date, session.scheduledStartTime),
-                );
+                const scheduleRange = formatSessionScheduleRange(session);
                 const isSelected = session.id === activeClassSessionId;
                 return (
                   <li
@@ -821,7 +815,7 @@ export function SectionsView({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="tabular text-sm font-semibold text-[var(--ink)]">
-                          {formatDateDisplay(session.date)} · {start12h}
+                          {formatDateDisplay(session.date)} · {scheduleRange}
                         </span>
                         <span
                           className={
@@ -832,6 +826,11 @@ export function SectionsView({
                         >
                           {session.status}
                         </span>
+                        {session.status === 'Closed' && session.autoClosed && (
+                          <span className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-low)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
+                            Auto-closed
+                          </span>
+                        )}
                       </div>
                       <p className="tabular truncate text-xs text-[var(--ink-muted)]">
                         {session.label ? `${session.label} · ` : ''}

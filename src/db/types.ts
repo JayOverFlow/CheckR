@@ -57,6 +57,7 @@ export interface ClassSession {
   status: ClassSessionStatus;
   openedAt: string;
   closedAt?: string;
+  autoClosed?: boolean;
 }
 
 export interface AttendanceRecord {

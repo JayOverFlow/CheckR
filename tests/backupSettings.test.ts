@@ -435,12 +435,58 @@ describe('CheckR Settings & Backup Service', () => {
     }
     for (const ses of legacyV2Backup.data.classSessions) {
       delete ses.scheduledEndTime;
+      delete ses.autoClosed;
     }
     const legacyPreview = await target.service.restoreJsonBackup(
       JSON.stringify(legacyV2Backup),
     );
     expect(legacyPreview.counts.sections).toBe(2);
     expect(legacyPreview.counts.classSessions).toBe(2);
+  });
+
+  it('preserves ClassSession autoClosed boolean in backups while accepting v2 backups without it and rejecting non-booleans', async () => {
+    const source = makeTestService();
+    const section = await source.service.createSection('Grade 10 - Rizal', '09:00');
+    const session = await source.service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-01',
+      scheduledStartTime: '08:00',
+      scheduledEndTime: '09:00',
+      now: new Date(2026, 8, 1, 7, 55),
+    });
+    await source.db.classSessions.put({
+      ...session,
+      status: 'Closed',
+      closedAt: new Date(2026, 8, 1, 9, 0).toISOString(),
+      autoClosed: true,
+    });
+
+    const exported = await source.service.exportJsonBackup(
+      new Date('2026-09-01T10:00:00.000Z'),
+    );
+
+    const target = makeTestService();
+    await target.service.restoreJsonBackup(exported.json);
+    const restored = await target.service.getClassSession(session.id);
+    expect(restored?.autoClosed).toBe(true);
+
+    // Rejects non-boolean autoClosed
+    const badAutoClosed = JSON.parse(exported.json);
+    badAutoClosed.data.classSessions[0].autoClosed = 'true';
+    expect(() =>
+      target.service.validateAndPreviewBackup(JSON.stringify(badAutoClosed)),
+    ).toThrow(/classSessions/i);
+
+    // Backward compatible with v2 backups lacking autoClosed
+    const withoutAutoClosed = JSON.parse(exported.json);
+    delete withoutAutoClosed.data.classSessions[0].autoClosed;
+    const preview = await target.service.restoreJsonBackup(
+      JSON.stringify(withoutAutoClosed),
+    );
+    expect(preview.counts.classSessions).toBe(1);
+    expect('autoClosed' in ((await target.service.getClassSession(session.id)) ?? {})).toBe(
+      false,
+    );
   });
 
   it('cascade-deletes a Section and its related records while preserving other Sections', async () => {

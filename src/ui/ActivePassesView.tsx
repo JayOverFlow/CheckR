@@ -22,7 +22,6 @@ import {
   formatDateDisplay,
   formatElapsed,
   formatTime12h,
-  parseLocalDateTime,
 } from '../utils/time.ts';
 import type { AppToastFn } from './appFeedback.ts';
 import { HallPassEditDialog } from './HallPassEditDialog.tsx';
@@ -32,6 +31,7 @@ import {
   PassReasonDialog,
   type PassReasonPromptData,
 } from './PassReasonDialog.tsx';
+import { formatSessionScheduleRange } from './sessionSchedule.ts';
 
 interface ActivePassesViewProps {
   service: CheckRService;
@@ -274,10 +274,16 @@ export function ActivePassesView({
                 )}
                 {activeSession.status}
               </span>
+              {activeSession.status === 'Closed' && activeSession.autoClosed && (
+                <span className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-low)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
+                  Auto-closed
+                </span>
+              )}
             </div>
             <p className="tabular mt-0.5 text-xs text-[var(--ink-muted)]">
               {activeSession.label ? `${activeSession.label} · ` : ''}
-              {formatDateDisplay(activeSession.date)} · Time Limit &gt;{' '}
+              {formatDateDisplay(activeSession.date)} ·{' '}
+              {formatSessionScheduleRange(activeSession)} · Time Limit &gt;{' '}
               {activeSession.passTimeLimitMinutes}m
             </p>
           </div>
@@ -305,12 +311,10 @@ export function ActivePassesView({
               className="min-w-0 flex-1 bg-transparent text-right text-xs font-semibold text-[var(--ink)]"
             >
               {sectionSessions.map((session) => {
-                const start12h = formatTime12h(
-                  parseLocalDateTime(session.date, session.scheduledStartTime),
-                );
+                const scheduleRange = formatSessionScheduleRange(session);
                 return (
                   <option key={session.id} value={session.id}>
-                    {formatDateDisplay(session.date)} · {start12h}
+                    {formatDateDisplay(session.date)} · {scheduleRange}
                     {session.label ? ` (${session.label})` : ''} —{' '}
                     {session.status}
                   </option>

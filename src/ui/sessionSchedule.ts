@@ -1,6 +1,9 @@
 import type { ClassSession, Section } from '../db/types.ts';
+import type { AutoClosedSessionSummary } from '../service/sessions.ts';
 import {
   formatDateIso,
+  formatTime12h,
+  formatTimeHHmm12h,
   isValidTimeHHmm,
   parseLocalDateTime,
 } from '../utils/time.ts';
@@ -96,4 +99,73 @@ export function shouldShowSaveAsDefaultEndTime(
   const trimmed = scheduledEndTime.trim();
   if (!trimmed || !isValidTimeHHmm(trimmed)) return false;
   return trimmed !== (sectionDefaultEndTime ?? '');
+}
+
+/**
+ * Format a Class Session's scheduled time as "8:00 AM – 9:00 AM" when Scheduled End
+ * is set, or "8:00 AM" when only Scheduled Start is present.
+ */
+export function formatSessionScheduleRange(
+  session: Pick<ClassSession, 'date' | 'scheduledStartTime' | 'scheduledEndTime'>,
+): string {
+  const start12h = formatTime12h(
+    parseLocalDateTime(session.date, session.scheduledStartTime),
+  );
+  if (session.scheduledEndTime && isValidTimeHHmm(session.scheduledEndTime)) {
+    const end12h = formatTime12h(
+      parseLocalDateTime(session.date, session.scheduledEndTime),
+    );
+    return `${start12h} – ${end12h}`;
+  }
+  return start12h;
+}
+
+/** Format a concise snackbar message for newly auto-closed Class Sessions. */
+export function formatAutoClosedToastMessage(
+  closed: readonly AutoClosedSessionSummary[],
+): string {
+  if (closed.length === 0) return '';
+  if (closed.length === 1) {
+    const item = closed[0];
+    const end12h = formatTimeHHmm12h(item.scheduledEndTime);
+    return item.label
+      ? `Auto-closed ${item.sectionName} (${item.label}) at ${end12h}.`
+      : `Auto-closed ${item.sectionName} Class Session at ${end12h}.`;
+  }
+  return `Auto-closed ${closed.length} Class Sessions at Scheduled End.`;
+}
+
+/**
+ * Compute ms until the earliest Open Class Session with a scheduledEndTime becomes due,
+ * capped at maxWaitMs so clock drift / device sleep recovers promptly, or null if none.
+ */
+export function getNextAutoCloseDelayMs(
+  sessions: readonly Pick<ClassSession, 'status' | 'date' | 'scheduledEndTime'>[],
+  nowMs: number,
+  maxWaitMs = 30_000,
+): number | null {
+  let earliestEndMs: number | null = null;
+  for (const session of sessions) {
+    if (
+      session.status !== 'Open' ||
+      !session.scheduledEndTime ||
+      !isValidTimeHHmm(session.scheduledEndTime)
+    ) {
+      continue;
+    }
+    try {
+      const endMs = parseLocalDateTime(
+        session.date,
+        session.scheduledEndTime,
+      ).getTime();
+      if (earliestEndMs === null || endMs < earliestEndMs) {
+        earliestEndMs = endMs;
+      }
+    } catch {
+      // Ignore malformed session dates.
+    }
+  }
+  if (earliestEndMs === null) return null;
+  if (earliestEndMs <= nowMs) return 0;
+  return Math.min(earliestEndMs - nowMs, maxWaitMs);
 }

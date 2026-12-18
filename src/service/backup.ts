@@ -58,6 +58,10 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
+function isOptionalBoolean(value: unknown): boolean {
+  return value === undefined || typeof value === 'boolean';
+}
+
 function isOptionalTimeHHmm(value: unknown): boolean {
   return value === undefined || isValidTimeHHmm(value);
 }
@@ -101,7 +105,8 @@ function isValidClassSession(item: unknown): boolean {
     isNonNegativeNumber(item.passTimeLimitMinutes) &&
     (item.status === 'Open' || item.status === 'Closed') &&
     isNonEmptyString(item.openedAt) &&
-    isOptionalString(item.closedAt)
+    isOptionalString(item.closedAt) &&
+    isOptionalBoolean(item.autoClosed)
   );
 }
 

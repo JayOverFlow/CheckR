@@ -524,4 +524,184 @@ describe('CheckR Class Session & Manual Attendance Service', () => {
     expect(edited.recordedAt).toBe(closeTime.toISOString());
     expect(edited.updatedAt).toBe(postEditTime.toISOString());
   });
+
+  it('autoCloseDueSessions closes due Open Class Sessions live and retroactively with Scheduled End timestamps, Unmarked->Absent, Active->Unreturned, and is idempotent', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+
+    const { db, service } = makeTestService();
+    const sectionA = await service.createSection('Grade 10 - Rizal', '09:00');
+    const sectionB = await service.createSection('Grade 10 - Bonifacio');
+
+    const presentStudent = await service.createStudent({
+      sectionId: sectionA.id,
+      lastName: 'Alvarez',
+      firstName: 'Ana',
+    });
+    const unmarkedStudent = await service.createStudent({
+      sectionId: sectionA.id,
+      lastName: 'Bautista',
+      firstName: 'Carlo',
+    });
+    const passStudent = await service.createStudent({
+      sectionId: sectionA.id,
+      lastName: 'Cruz',
+      firstName: 'Elena',
+    });
+    const inactiveStudent = await service.createStudent({
+      sectionId: sectionA.id,
+      lastName: 'Diaz',
+      firstName: 'Leo',
+    });
+    await service.setStudentActive(inactiveStudent.id, false);
+
+    // Open session in Section A at 07:55 ending at 09:00
+    vi.setSystemTime(new Date(2026, 8, 1, 7, 55, 0));
+    const dueSession = await service.openClassSession({
+      sectionId: sectionA.id,
+      date: '2026-09-01',
+      scheduledStartTime: '08:00',
+      scheduledEndTime: '09:00',
+      label: 'Period 1',
+    });
+
+    // Open session in Section B without scheduledEndTime (must stay Open)
+    const noEndSession = await service.openClassSession({
+      sectionId: sectionB.id,
+      date: '2026-09-01',
+      scheduledStartTime: '08:00',
+    });
+
+    // Open another session in Section B ending in the future (10:30, must stay Open)
+    const futureSession = await service.openClassSession({
+      sectionId: sectionB.id,
+      date: '2026-09-01',
+      scheduledStartTime: '09:30',
+      scheduledEndTime: '10:30',
+    });
+
+    // Mark Ana Present and start an Active Hall Pass for Elena (auto-marks Elena Late at 08:10)
+    vi.setSystemTime(new Date(2026, 8, 1, 8, 2, 0));
+    await service.recordManualAttendance({
+      classSessionId: dueSession.id,
+      studentId: presentStudent.id,
+      status: 'Present',
+    });
+    const passDeparture = new Date(2026, 8, 1, 8, 10, 0);
+    vi.setSystemTime(passDeparture);
+    const dep = await service.confirmHallPassDeparture({
+      classSessionId: dueSession.id,
+      studentId: passStudent.id,
+      reason: 'Restroom',
+      timeOut: passDeparture,
+      entryMethod: 'qr',
+    });
+    const activePassId = dep.hallPass.id;
+
+    // Before Scheduled End (08:59:59): nothing auto-closes
+    vi.setSystemTime(new Date(2026, 8, 1, 8, 59, 59));
+    expect(await service.autoCloseDueSessions()).toEqual([]);
+    expect((await service.getClassSession(dueSession.id))?.status).toBe('Open');
+
+    // Retroactive catch-up 2 hours later (11:00 AM, wait — make it 10:15 AM so futureSession 10:30 stays Open!)
+    const catchUpTime = new Date(2026, 8, 1, 10, 15, 0);
+    const expectedScheduledEnd = new Date(2026, 8, 1, 9, 0, 0);
+    vi.setSystemTime(catchUpTime);
+
+    const summaries = await service.autoCloseDueSessions();
+    expect(summaries).toHaveLength(1);
+    expect(summaries[0]).toMatchObject({
+      sectionId: sectionA.id,
+      sectionName: 'Grade 10 - Rizal',
+      label: 'Period 1',
+      scheduledEndTime: '09:00',
+      absentMarkedCount: 1,
+      unreturnedPassCount: 1,
+    });
+    expect(summaries[0].classSession.status).toBe('Closed');
+    expect(summaries[0].classSession.autoClosed).toBe(true);
+    expect(summaries[0].classSession.closedAt).toBe(
+      expectedScheduledEnd.toISOString(),
+    );
+
+    // Unmarked active student -> Absent stamped with Scheduled End (not catchUpTime)
+    const roster = await service.getSessionRoster(dueSession.id);
+    const carloEntry = roster.find((e) => e.student.id === unmarkedStudent.id);
+    expect(carloEntry?.attendanceRecord?.status).toBe('Absent');
+    expect(carloEntry?.attendanceRecord?.recordedAt).toBe(
+      expectedScheduledEnd.toISOString(),
+    );
+    expect(carloEntry?.attendanceRecord?.updatedAt).toBe(
+      expectedScheduledEnd.toISOString(),
+    );
+    // Present student keeps original Present record
+    const anaEntry = roster.find((e) => e.student.id === presentStudent.id);
+    expect(anaEntry?.attendanceRecord?.status).toBe('Present');
+
+    // Active Hall Pass -> Unreturned stamped with Scheduled End
+    const passes = await service.listSessionHallPasses(dueSession.id);
+    const elenaPass = passes.find((p) => p.hallPass.id === activePassId)?.hallPass;
+    expect(elenaPass?.status).toBe('Unreturned');
+    expect(elenaPass?.updatedAt).toBe(expectedScheduledEnd.toISOString());
+    expect(elenaPass?.timeBack).toBeUndefined();
+
+    // Sessions without scheduledEndTime or with future scheduledEndTime stay Open
+    expect((await service.getClassSession(noEndSession.id))?.status).toBe('Open');
+    expect((await service.getClassSession(futureSession.id))?.status).toBe('Open');
+
+    // Idempotent on subsequent calls
+    expect(await service.autoCloseDueSessions()).toEqual([]);
+
+    // Exact boundary (now === Scheduled End) triggers live auto-close
+    const exactEnd = new Date(2026, 8, 1, 10, 30, 0);
+    vi.setSystemTime(exactEnd);
+    const liveSummaries = await service.autoCloseDueSessions();
+    expect(liveSummaries).toHaveLength(1);
+    expect(liveSummaries[0].classSession.id).toBe(futureSession.id);
+    expect(liveSummaries[0].classSession.autoClosed).toBe(true);
+    expect(liveSummaries[0].classSession.closedAt).toBe(exactEnd.toISOString());
+
+    // Post-close edits remain allowed on auto-closed sessions without clearing autoClosed
+    const editTime = new Date(2026, 8, 1, 12, 0, 0);
+    vi.setSystemTime(editTime);
+    const excused = await service.recordManualAttendance({
+      classSessionId: dueSession.id,
+      studentId: unmarkedStudent.id,
+      status: 'Excused',
+      note: 'Late excuse slip',
+    });
+    expect(excused.status).toBe('Excused');
+    const persistedDue = await db.classSessions.get(dueSession.id);
+    expect(persistedDue?.autoClosed).toBe(true);
+    expect(persistedDue?.closedAt).toBe(expectedScheduledEnd.toISOString());
+  });
+
+  it('allows manual early close on a Class Session with scheduledEndTime without marking autoClosed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+
+    const { service } = makeTestService();
+    const section = await service.createSection('Grade 10 - Rizal', '09:30');
+
+    vi.setSystemTime(new Date(2026, 8, 1, 7, 55, 0));
+    const session = await service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-01',
+      scheduledStartTime: '08:00',
+      scheduledEndTime: '09:30',
+    });
+
+    const earlyCloseTime = new Date(2026, 8, 1, 8, 45, 0);
+    vi.setSystemTime(earlyCloseTime);
+    const closed = await service.closeClassSession(session.id);
+
+    expect(closed.status).toBe('Closed');
+    expect(closed.closedAt).toBe(earlyCloseTime.toISOString());
+    expect(closed.autoClosed).toBeUndefined();
+
+    // Past 09:30, autoCloseDueSessions ignores the manually closed session
+    vi.setSystemTime(new Date(2026, 8, 1, 9, 45, 0));
+    expect(await service.autoCloseDueSessions()).toEqual([]);
+    const persisted = await service.getClassSession(session.id);
+    expect(persisted?.closedAt).toBe(earlyCloseTime.toISOString());
+    expect(persisted?.autoClosed).toBeUndefined();
+  });
 });
