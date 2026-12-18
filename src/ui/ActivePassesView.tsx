@@ -26,6 +26,7 @@ import {
   formatTime12h,
   parseLocalDateTime,
 } from '../utils/time.ts';
+import type { AppToastFn } from './appFeedback.ts';
 import { HallPassEditDialog } from './HallPassEditDialog.tsx';
 import { ManualAttendanceDialog } from './ManualAttendanceDialog.tsx';
 import {
@@ -40,7 +41,7 @@ interface ActivePassesViewProps {
   classSessionId: string | null;
   onSelectSession: (classSessionId: string) => void;
   onOpenSections: () => void;
-  onToast?: (message: string) => void;
+  onToast?: AppToastFn;
 }
 
 type PassesSegment = 'active' | 'log';

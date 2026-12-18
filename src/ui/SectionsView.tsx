@@ -35,6 +35,7 @@ import {
   formatTime24h,
   parseLocalDateTime,
 } from '../utils/time.ts';
+import type { AppToastFn } from './appFeedback.ts';
 import { BulkImportDialog } from './BulkImportDialog.tsx';
 import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
 
@@ -47,7 +48,7 @@ interface SectionsViewProps {
   onOpenSessionScanner: (classSession: ClassSession) => void;
   onOpenSessionRoster: (classSessionId: string) => void;
   onPrintReplacementCard?: (sectionId: string, studentId: string) => void;
-  onToast?: (message: string) => void;
+  onToast?: AppToastFn;
 }
 
 export function SectionsView({

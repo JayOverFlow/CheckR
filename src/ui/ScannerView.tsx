@@ -45,6 +45,7 @@ import {
   formatTime12h,
   parseLocalDateTime,
 } from '../utils/time.ts';
+import type { AppToastFn } from './appFeedback.ts';
 import { ManualAttendanceDialog } from './ManualAttendanceDialog.tsx';
 import {
   buildManualPassReasonPrompt,
@@ -64,7 +65,7 @@ interface ScannerViewProps {
   onOpenRoster: () => void;
   onOpenPasses: () => void;
   onOpenSections: () => void;
-  onToast?: (message: string) => void;
+  onToast?: AppToastFn;
 }
 
 interface ScanBannerState {

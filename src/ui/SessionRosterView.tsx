@@ -29,6 +29,7 @@ import {
   formatTime12h,
   parseLocalDateTime,
 } from '../utils/time.ts';
+import type { AppToastFn } from './appFeedback.ts';
 import { HallPassEditDialog } from './HallPassEditDialog.tsx';
 import {
   ATTENDANCE_STATUSES,
@@ -48,7 +49,7 @@ interface SessionRosterViewProps {
   classSessionId: string | null;
   onSelectSession: (classSessionId: string) => void;
   onOpenSections: () => void;
-  onToast?: (message: string) => void;
+  onToast?: AppToastFn;
 }
 
 const FILTER_OPTIONS: readonly RosterStatusFilter[] = [

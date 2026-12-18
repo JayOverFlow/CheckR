@@ -44,6 +44,7 @@ import {
   formatDateIso,
   formatTime12h,
 } from '../utils/time.ts';
+import type { AppToastFn } from './appFeedback.ts';
 import { THEME_OPTIONS, type AppTheme } from './theme.ts';
 import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
 import { useTransientFeedback } from './useTransientFeedback.ts';
@@ -56,7 +57,7 @@ interface SettingsViewProps {
   onChangeTheme: (theme: AppTheme) => void;
   onOpenPrintableCards: () => void;
   onOpenUserManual: () => void;
-  onToast?: (message: string) => void;
+  onToast?: AppToastFn;
 }
 
 type WipeAction =

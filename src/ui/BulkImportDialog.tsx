@@ -13,6 +13,7 @@ import type {
   CheckRService,
 } from '../service/index.ts';
 import { getErrorMessage } from '../utils/errors.ts';
+import type { AppToastFn } from './appFeedback.ts';
 import { useModalDialog } from './useModalDialog.ts';
 
 interface BulkImportDialogProps {
@@ -22,7 +23,7 @@ interface BulkImportDialogProps {
   service: CheckRService;
   onClose: () => void;
   onImported?: (created: Student[]) => void;
-  onToast?: (message: string) => void;
+  onToast?: AppToastFn;
 }
 
 export function BulkImportDialog({
