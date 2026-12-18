@@ -1459,11 +1459,12 @@ describe('CheckR Analytics .xlsx Reports', () => {
       firstName: 'Cara',
     });
 
-    // Session 1 (Closed): Morning Sep 10
+    // Session 1 (Closed): Morning Sep 10 (with Scheduled End 09:00)
     const s1 = await service.openClassSession({
       sectionId: section.id,
       date: '2026-09-10',
       scheduledStartTime: '08:00',
+      scheduledEndTime: '09:00',
       label: 'Morning',
       lateGracePeriodMinutes: 5,
       passTimeLimitMinutes: 10,
@@ -1558,80 +1559,86 @@ describe('CheckR Analytics .xlsx Reports', () => {
       'Scheduled Start',
     );
     expect(getCellInlineText(getCellXml(sheetXml, 'E4'))).toBe(
-      'Session Opened',
+      'Scheduled End',
     );
     expect(getCellInlineText(getCellXml(sheetXml, 'F4'))).toBe(
+      'Session Opened',
+    );
+    expect(getCellInlineText(getCellXml(sheetXml, 'G4'))).toBe(
       'Session Closed',
     );
-    expect(getCellInlineText(getCellXml(sheetXml, 'G4'))).toBe('Present');
-    expect(getCellInlineText(getCellXml(sheetXml, 'H4'))).toBe('Late');
-    expect(getCellInlineText(getCellXml(sheetXml, 'I4'))).toBe('Absent');
-    expect(getCellInlineText(getCellXml(sheetXml, 'J4'))).toBe('Excused');
-    expect(getCellInlineText(getCellXml(sheetXml, 'K4'))).toBe('Unmarked');
-    expect(getCellInlineText(getCellXml(sheetXml, 'L4'))).toBe('Attendance %');
-    expect(getCellInlineText(getCellXml(sheetXml, 'U4'))).toBe('Manual Count');
+    expect(getCellInlineText(getCellXml(sheetXml, 'H4'))).toBe('Present');
+    expect(getCellInlineText(getCellXml(sheetXml, 'I4'))).toBe('Late');
+    expect(getCellInlineText(getCellXml(sheetXml, 'J4'))).toBe('Absent');
+    expect(getCellInlineText(getCellXml(sheetXml, 'K4'))).toBe('Excused');
+    expect(getCellInlineText(getCellXml(sheetXml, 'L4'))).toBe('Unmarked');
+    expect(getCellInlineText(getCellXml(sheetXml, 'M4'))).toBe('Attendance %');
+    expect(getCellInlineText(getCellXml(sheetXml, 'V4'))).toBe('Manual Count');
 
-    // Header-only colors on Present(G4), Late(H4), Absent(I4), Excused(J4)
+    // Header-only colors on Present(H4), Late(I4), Absent(J4), Excused(K4)
     const pHeadFill = getStyleFillId(
-      stylesXml,
-      getCellStyleIndex(getCellXml(sheetXml, 'G4')),
-    );
-    const lHeadFill = getStyleFillId(
       stylesXml,
       getCellStyleIndex(getCellXml(sheetXml, 'H4')),
     );
-    const aHeadFill = getStyleFillId(
+    const lHeadFill = getStyleFillId(
       stylesXml,
       getCellStyleIndex(getCellXml(sheetXml, 'I4')),
     );
-    const eHeadFill = getStyleFillId(
+    const aHeadFill = getStyleFillId(
       stylesXml,
       getCellStyleIndex(getCellXml(sheetXml, 'J4')),
+    );
+    const eHeadFill = getStyleFillId(
+      stylesXml,
+      getCellStyleIndex(getCellXml(sheetXml, 'K4')),
     );
     expect(new Set([pHeadFill, lHeadFill, aHeadFill, eHeadFill]).size).toBe(4);
     expect(pHeadFill).toBeGreaterThan(1);
 
-    // Row 5: Morning Closed session
+    // Row 5: Morning Closed session (Scheduled End populated)
     expect(getCellInlineText(getCellXml(sheetXml, 'A5'))).toBe('Sep 10, 2026');
     expect(getCellInlineText(getCellXml(sheetXml, 'B5'))).toBe('Morning');
     expect(getCellInlineText(getCellXml(sheetXml, 'C5'))).toBe('Closed');
     expect(getCellInlineText(getCellXml(sheetXml, 'D5'))).toBe('8:00 AM');
-    expect(getCellInlineText(getCellXml(sheetXml, 'E5'))).toBe('7:50 AM');
-    expect(getCellInlineText(getCellXml(sheetXml, 'F5'))).toBe('8:45 AM');
-    expect(getCellXml(sheetXml, 'G5')).toContain('<v>2</v>');
-    expect(getCellXml(sheetXml, 'H5')).toContain('<v>1</v>');
-    expect(getCellXml(sheetXml, 'I5')).toContain('<v>0</v>');
+    expect(getCellInlineText(getCellXml(sheetXml, 'E5'))).toBe('9:00 AM');
+    expect(getCellInlineText(getCellXml(sheetXml, 'F5'))).toBe('7:50 AM');
+    expect(getCellInlineText(getCellXml(sheetXml, 'G5'))).toBe('8:45 AM');
+    expect(getCellXml(sheetXml, 'H5')).toContain('<v>2</v>');
+    expect(getCellXml(sheetXml, 'I5')).toContain('<v>1</v>');
     expect(getCellXml(sheetXml, 'J5')).toContain('<v>0</v>');
     expect(getCellXml(sheetXml, 'K5')).toContain('<v>0</v>');
-    expect(getCellXml(sheetXml, 'L5')).toContain('<v>1</v>'); // 100.0%
-    expect(getCellXml(sheetXml, 'M5')).toContain('<v>2</v>');
-    expect(getCellXml(sheetXml, 'N5')).toContain('<v>1</v>');
+    expect(getCellXml(sheetXml, 'L5')).toContain('<v>0</v>');
+    expect(getCellXml(sheetXml, 'M5')).toContain('<v>1</v>'); // 100.0%
+    expect(getCellXml(sheetXml, 'N5')).toContain('<v>2</v>');
     expect(getCellXml(sheetXml, 'O5')).toContain('<v>1</v>');
-    expect(getCellInlineText(getCellXml(sheetXml, 'P5'))).toBe('7:58 AM');
-    expect(getCellInlineText(getCellXml(sheetXml, 'Q5'))).toBe('7:59 AM');
-    expect(getCellInlineText(getCellXml(sheetXml, 'R5'))).toBe('8:07 AM');
-    expect(getCellXml(sheetXml, 'S5')).toContain('<v>75</v>');
-    expect(getCellXml(sheetXml, 'T5')).toContain('<v>3</v>');
-    expect(getCellXml(sheetXml, 'U5')).toContain('<v>0</v>');
+    expect(getCellXml(sheetXml, 'P5')).toContain('<v>1</v>');
+    expect(getCellInlineText(getCellXml(sheetXml, 'Q5'))).toBe('7:58 AM');
+    expect(getCellInlineText(getCellXml(sheetXml, 'R5'))).toBe('7:59 AM');
+    expect(getCellInlineText(getCellXml(sheetXml, 'S5'))).toBe('8:07 AM');
+    expect(getCellXml(sheetXml, 'T5')).toContain('<v>75</v>');
+    expect(getCellXml(sheetXml, 'U5')).toContain('<v>3</v>');
+    expect(getCellXml(sheetXml, 'V5')).toContain('<v>0</v>');
 
     // Numeric cells under Present/Late/Absent/Excused remain neutral (fillId 0)
-    for (const ref of ['G5', 'H5', 'I5', 'J5', 'K5', 'L5', 'M5', 'S5', 'T5']) {
+    for (const ref of ['H5', 'I5', 'J5', 'K5', 'L5', 'M5', 'N5', 'T5', 'U5']) {
       expect(
         getStyleFillId(stylesXml, getCellStyleIndex(getCellXml(sheetXml, ref))),
       ).toBe(0);
     }
 
-    // Row 6: Afternoon Open session
+    // Row 6: Afternoon Open session (Scheduled End unset -> blank)
     expect(getCellInlineText(getCellXml(sheetXml, 'A6'))).toBe('Sep 11, 2026');
     expect(getCellInlineText(getCellXml(sheetXml, 'C6'))).toBe('Open');
     expect(getCellInlineText(getCellXml(sheetXml, 'D6'))).toBe('1:00 PM');
-    expect(getCellInlineText(getCellXml(sheetXml, 'E6'))).toBe('12:55 PM');
-    expect(getCellInlineText(getCellXml(sheetXml, 'F6'))).toBe('');
-    expect(getCellXml(sheetXml, 'J6')).toContain('<v>1</v>');
-    expect(getCellXml(sheetXml, 'K6')).toContain('<v>2</v>');
-    expect(getCellInlineText(getCellXml(sheetXml, 'L6'))).toBe('');
-    expect(getCellXml(sheetXml, 'U6')).toContain('<v>1</v>');
+    expect(getCellInlineText(getCellXml(sheetXml, 'E6'))).toBe('');
+    expect(getCellInlineText(getCellXml(sheetXml, 'F6'))).toBe('12:55 PM');
+    expect(getCellInlineText(getCellXml(sheetXml, 'G6'))).toBe('');
+    expect(getCellXml(sheetXml, 'K6')).toContain('<v>1</v>');
+    expect(getCellXml(sheetXml, 'L6')).toContain('<v>2</v>');
+    expect(getCellInlineText(getCellXml(sheetXml, 'M6'))).toBe('');
+    expect(getCellXml(sheetXml, 'V6')).toContain('<v>1</v>');
     expect(sheetXml).not.toContain('13:00');
+    expect(sheetXml).not.toContain('09:00');
     expect(sheetXml).not.toContain('07:50');
 
     // Empty period across all three tabular reports returns rowCount 0 and clean empty message

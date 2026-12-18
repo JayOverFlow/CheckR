@@ -4,14 +4,20 @@ import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import { formatElapsed } from '../utils/time.ts';
 
 export const DEFAULT_TOAST_DURATION_MS = 3000;
+export const ERROR_TOAST_DURATION_MS = 5000;
+
+export type ToastTone = 'success' | 'info' | 'error';
+
+export type AppToastFn = (message: string, tone?: ToastTone) => void;
 
 export interface ToastMessage {
   readonly id: number;
   readonly message: string;
+  readonly tone: ToastTone;
 }
 
 export interface ToastController {
-  show: (message: string) => void;
+  show: AppToastFn;
   dismiss: () => void;
   dispose: () => void;
 }
@@ -31,17 +37,19 @@ export function createToastController(
   };
 
   return {
-    show(rawMessage: string) {
+    show(rawMessage: string, tone: ToastTone = 'success') {
       const message = rawMessage.trim();
       if (!message) return;
 
       clearTimer();
       const id = ++nextId;
+      const resolvedDurationMs =
+        tone === 'error' ? ERROR_TOAST_DURATION_MS : durationMs;
       timer = setTimeout(() => {
         timer = null;
         onChange(null);
-      }, durationMs);
-      onChange({ id, message });
+      }, resolvedDurationMs);
+      onChange({ id, message, tone });
     },
     dismiss() {
       if (timer === null) return;
@@ -264,9 +272,36 @@ export function triggerOverTimeBrowserNotification(
   }
 }
 
+export interface ToastPopoverLike {
+  showPopover?: () => void;
+  hidePopover?: () => void;
+  matches?: (selector: string) => boolean;
+}
+
+export function syncToastPopover(
+  host: ToastPopoverLike | null,
+  open: boolean,
+): void {
+  if (!host) return;
+  try {
+    const isOpen = host.matches?.(':popover-open') ?? false;
+    if (open) {
+      if (isOpen) {
+        host.hidePopover?.();
+      }
+      host.showPopover?.();
+    } else if (isOpen || !host.matches) {
+      host.hidePopover?.();
+    }
+  } catch {
+    // Fallback to fixed z-index positioning when Popover API is unavailable.
+  }
+}
+
 export function useAppToast(durationMs = DEFAULT_TOAST_DURATION_MS): {
   toast: ToastMessage | null;
-  showToast: (message: string) => void;
+  showToast: AppToastFn;
+  dismissToast: () => void;
 } {
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const controllerRef = useRef<ToastController | null>(null);
@@ -281,9 +316,13 @@ export function useAppToast(durationMs = DEFAULT_TOAST_DURATION_MS): {
     };
   }, []);
 
-  const showToast = useCallback((message: string) => {
-    controllerRef.current?.show(message);
+  const showToast = useCallback<AppToastFn>((message, tone) => {
+    controllerRef.current?.show(message, tone);
   }, []);
 
-  return { toast, showToast };
+  const dismissToast = useCallback(() => {
+    controllerRef.current?.dismiss();
+  }, []);
+
+  return { toast, showToast, dismissToast };
 }

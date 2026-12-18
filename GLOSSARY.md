@@ -10,6 +10,10 @@ Classroom attendance and hall pass tracking for a single-teacher high school pil
 A class group of **Students** that meets together (for example, "Grade 10 - Rizal").
 _Avoid_: Class, cohort, group
 
+**Default End Time**:
+The optional recurring end time configured on a **Section** to pre-fill new **Class Sessions** and automatically close them when reached.
+_Avoid_: Default schedule, bell time, auto-close time
+
 **Student**:
 An individual enrolled in one **Section** at a time, identified by full name and a unique **Scan Code**, and marked active or inactive.
 _Avoid_: Learner, pupil, member
@@ -19,7 +23,7 @@ A short, unique, opaque code assigned to a **Student** for QR scanning, containi
 _Avoid_: QR token, badge code, student code
 
 **Class Session**:
-A single meeting of one **Section** on a specific date, with a scheduled start time, an optional period or label, and a lifecycle state of Open or Closed.
+A single meeting of one **Section** on a specific date, with a scheduled start time, an optional scheduled end time, an optional period or label, and a lifecycle state of Open or Closed.
 _Avoid_: Meeting, period, day, attendance sheet
 
 ### Attendance

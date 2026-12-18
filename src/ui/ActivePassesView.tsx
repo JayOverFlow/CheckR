@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
-  AlertCircle,
   Clock,
   Lock,
   Pencil,
   Plus,
-  X,
 } from 'lucide-react';
 import type {
   ClassSession,
@@ -24,8 +22,8 @@ import {
   formatDateDisplay,
   formatElapsed,
   formatTime12h,
-  parseLocalDateTime,
 } from '../utils/time.ts';
+import type { AppToastFn } from './appFeedback.ts';
 import { HallPassEditDialog } from './HallPassEditDialog.tsx';
 import { ManualAttendanceDialog } from './ManualAttendanceDialog.tsx';
 import {
@@ -33,6 +31,7 @@ import {
   PassReasonDialog,
   type PassReasonPromptData,
 } from './PassReasonDialog.tsx';
+import { formatSessionScheduleRange } from './sessionSchedule.ts';
 
 interface ActivePassesViewProps {
   service: CheckRService;
@@ -40,7 +39,7 @@ interface ActivePassesViewProps {
   classSessionId: string | null;
   onSelectSession: (classSessionId: string) => void;
   onOpenSections: () => void;
-  onToast?: (message: string) => void;
+  onToast?: AppToastFn;
 }
 
 type PassesSegment = 'active' | 'log';
@@ -62,7 +61,6 @@ export function ActivePassesView({
   const [submittingPass, setSubmittingPass] = useState(false);
   const [editingPass, setEditingPass] = useState<HallPassView | null>(null);
   const [returningId, setReturningId] = useState<string | null>(null);
-  const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
 
   const sectionSessions = useLiveQuery(
@@ -199,7 +197,6 @@ export function ActivePassesView({
   }
 
   async function handleReturnPass(hallPassId: string) {
-    setErrorBanner(null);
     setReturningId(hallPassId);
     try {
       const returned = await service.markHallPassReturned({
@@ -210,8 +207,9 @@ export function ActivePassesView({
         `Returned Hall Pass for ${returned.student.lastName}, ${returned.student.firstName}.`,
       );
     } catch (err) {
-      setErrorBanner(
+      onToast?.(
         err instanceof Error ? err.message : 'Could not return Hall Pass.',
+        'error',
       );
     } finally {
       setReturningId(null);
@@ -276,10 +274,16 @@ export function ActivePassesView({
                 )}
                 {activeSession.status}
               </span>
+              {activeSession.status === 'Closed' && activeSession.autoClosed && (
+                <span className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-low)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
+                  Auto-closed
+                </span>
+              )}
             </div>
             <p className="tabular mt-0.5 text-xs text-[var(--ink-muted)]">
               {activeSession.label ? `${activeSession.label} · ` : ''}
-              {formatDateDisplay(activeSession.date)} · Time Limit &gt;{' '}
+              {formatDateDisplay(activeSession.date)} ·{' '}
+              {formatSessionScheduleRange(activeSession)} · Time Limit &gt;{' '}
               {activeSession.passTimeLimitMinutes}m
             </p>
           </div>
@@ -307,12 +311,10 @@ export function ActivePassesView({
               className="min-w-0 flex-1 bg-transparent text-right text-xs font-semibold text-[var(--ink)]"
             >
               {sectionSessions.map((session) => {
-                const start12h = formatTime12h(
-                  parseLocalDateTime(session.date, session.scheduledStartTime),
-                );
+                const scheduleRange = formatSessionScheduleRange(session);
                 return (
                   <option key={session.id} value={session.id}>
-                    {formatDateDisplay(session.date)} · {start12h}
+                    {formatDateDisplay(session.date)} · {scheduleRange}
                     {session.label ? ` (${session.label})` : ''} —{' '}
                     {session.status}
                   </option>
@@ -366,29 +368,6 @@ export function ActivePassesView({
                 View Active
               </button>
             )}
-          </div>
-        )}
-
-        {errorBanner && (
-          <div
-            role="alert"
-            className="ios-reveal flex items-start justify-between gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
-          >
-            <div className="flex items-start gap-2 pt-0.5">
-              <AlertCircle
-                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
-                aria-hidden="true"
-              />
-              <span>{errorBanner}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setErrorBanner(null)}
-              aria-label="Dismiss error"
-              className="inline-flex items-center justify-center rounded-lg px-2 text-[var(--alert-ink)]"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
           </div>
         )}
       </div>

@@ -1,5 +1,7 @@
 import {
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -7,12 +9,14 @@ import {
 } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  AlertCircle,
   AlertTriangle,
   BarChart3,
   CheckCircle2,
   ClipboardList,
   Download,
   Footprints,
+  Info,
   ScanLine,
   Settings,
   Smartphone,
@@ -43,9 +47,11 @@ import {
   dismissOverTimePasses,
   evaluateOverTimeAlerts,
   formatOverTimeBannerText,
+  syncToastPopover,
   triggerOverTimeBrowserNotification,
   useAppToast,
   type OverTimeAlertState,
+  type ToastTone,
 } from './appFeedback.ts';
 import {
   type AppView,
@@ -65,6 +71,10 @@ import {
 import { PwaUpdateBanner } from './PwaUpdateBanner.tsx';
 import { ScannerView } from './ScannerView.tsx';
 import { SectionsView } from './SectionsView.tsx';
+import {
+  formatAutoClosedToastMessage,
+  getNextAutoCloseDelayMs,
+} from './sessionSchedule.ts';
 import { resolveActiveClassSession } from './sessionSelection.ts';
 import { SessionRosterView } from './SessionRosterView.tsx';
 import { SettingsView } from './SettingsView.tsx';
@@ -72,6 +82,34 @@ import { initAppTheme, setAppTheme, type AppTheme } from './theme.ts';
 import { UserManualView } from './UserManualView.tsx';
 
 export type { AppView };
+
+const TOAST_TONE_STYLES: Record<
+  ToastTone,
+  {
+    containerClass: string;
+    iconClass: string;
+    Icon: typeof CheckCircle2;
+  }
+> = {
+  success: {
+    containerClass:
+      'border-[var(--on-primary)]/15 bg-[var(--primary)] text-[var(--on-primary)]',
+    iconClass: 'text-[var(--toast-icon)]',
+    Icon: CheckCircle2,
+  },
+  info: {
+    containerClass:
+      'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink)]',
+    iconClass: 'text-[var(--ink-muted)]',
+    Icon: Info,
+  },
+  error: {
+    containerClass:
+      'border-[var(--alert)]/60 bg-[var(--alert-soft)] text-[var(--alert-ink)]',
+    iconClass: 'text-[var(--alert)]',
+    Icon: AlertCircle,
+  },
+};
 
 export function App() {
   const [navState, setNavState] = useState(() =>
@@ -90,7 +128,8 @@ export function App() {
   const [showInstallWarning, setShowInstallWarning] = useState(false);
   const [nowTick, setNowTick] = useState(() => Date.now());
   const [theme, setTheme] = useState<AppTheme>(() => initAppTheme());
-  const { toast, showToast } = useAppToast();
+  const { toast, showToast, dismissToast } = useAppToast();
+  const toastHostRef = useRef<HTMLDivElement | null>(null);
   const [overTimeState, setOverTimeState] = useState<OverTimeAlertState>(() =>
     createOverTimeAlertState(null),
   );
@@ -161,10 +200,78 @@ export function App() {
     DEFAULT_APP_SETTINGS,
   );
 
+  const allClassSessions = useLiveQuery(
+    () => checkRService.listClassSessions(),
+    [],
+    [] as ClassSession[],
+  );
+
+  const autoCloseInFlightRef = useRef(false);
+  const runAutoCloseCheck = useCallback(async () => {
+    if (autoCloseInFlightRef.current) return;
+    autoCloseInFlightRef.current = true;
+    try {
+      const closed = await checkRService.autoCloseDueSessions();
+      if (closed.length > 0) {
+        showToast(formatAutoClosedToastMessage(closed), 'info');
+      }
+    } catch {
+      // Best-effort background auto-close; manual Close Session remains available.
+    } finally {
+      autoCloseInFlightRef.current = false;
+    }
+  }, [showToast]);
+
   useEffect(() => {
     void requestPersistentStorage();
     setShowInstallWarning(!isStandalonePwa());
   }, []);
+
+  useEffect(() => {
+    void runAutoCloseCheck();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void runAutoCloseCheck();
+      }
+    };
+    const handleFocus = () => {
+      void runAutoCloseCheck();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [runAutoCloseCheck]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let timerId: number | null = null;
+
+    const scheduleNext = (minDelayMs = 0) => {
+      if (cancelled) return;
+      const delayMs = getNextAutoCloseDelayMs(allClassSessions, Date.now());
+      if (delayMs === null) return;
+      timerId = window.setTimeout(() => {
+        void runAutoCloseCheck().finally(() => {
+          if (!cancelled) {
+            scheduleNext(1_000);
+          }
+        });
+      }, Math.max(delayMs, minDelayMs));
+    };
+
+    scheduleNext();
+    return () => {
+      cancelled = true;
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+      }
+    };
+  }, [allClassSessions, runAutoCloseCheck]);
 
   useEffect(() => {
     if (sections.length === 0) {
@@ -321,7 +428,7 @@ export function App() {
         );
       }
     } catch {
-      showToast('Could not export JSON backup.');
+      showToast('Could not export JSON backup.', 'error');
     }
   }
 
@@ -391,6 +498,15 @@ export function App() {
       swipeRef.current = null;
     }
   }
+
+  useLayoutEffect(() => {
+    const host = toastHostRef.current;
+    if (!toast || !host) return;
+    syncToastPopover(host, true);
+    return () => {
+      syncToastPopover(host, false);
+    };
+  }, [toast]);
 
   const isLiveScannerLayout =
     activeView === 'sessionScanner' && activeClassSession?.status === 'Open';
@@ -696,24 +812,44 @@ export function App() {
           </div>
         </main>
 
-        {toast && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="pointer-events-none absolute inset-x-4 bottom-[calc(68px+max(6px,env(safe-area-inset-bottom,0px)))] z-40 flex justify-center"
-          >
+        {toast && (() => {
+          const toneStyle = TOAST_TONE_STYLES[toast.tone];
+          const ToneIcon = toneStyle.Icon;
+          const isError = toast.tone === 'error';
+          return (
             <div
+              ref={toastHostRef}
               key={toast.id}
-              className="ios-toast-pill inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--on-primary)]/15 bg-[var(--primary)] px-3.5 py-2 text-[13px] font-medium text-[var(--on-primary)] shadow-[0_8px_24px_var(--sheet-shadow)]"
+              popover="manual"
+              role={isError ? 'alert' : 'status'}
+              aria-live={isError ? 'assertive' : 'polite'}
+              aria-atomic="true"
+              className="ios-snackbar-host"
             >
-              <CheckCircle2
-                className="h-4 w-4 shrink-0 text-[var(--toast-icon)]"
-                aria-hidden="true"
-              />
-              <span className="truncate">{toast.message}</span>
+              <div
+                className={`ios-toast-pill pointer-events-auto flex w-fit max-w-full items-start gap-2.5 rounded-2xl border px-3.5 py-2.5 text-[13px] font-medium leading-[1.35] shadow-[0_8px_24px_var(--sheet-shadow)] ${toneStyle.containerClass}`}
+              >
+                <ToneIcon
+                  className={`mt-[1px] h-4 w-4 shrink-0 ${toneStyle.iconClass}`}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 flex-1 break-words line-clamp-3">
+                  {toast.message}
+                </span>
+                {isError && (
+                  <button
+                    type="button"
+                    onClick={dismissToast}
+                    aria-label="Dismiss notification"
+                    className="-my-1.5 -mr-1.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--alert-ink)] transition-colors hover:bg-[var(--alert)]/15 active:scale-95"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         <nav
           aria-label="Primary"

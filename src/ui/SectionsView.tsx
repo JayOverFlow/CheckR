@@ -4,9 +4,9 @@ import {
   AlertCircle,
   ArrowRightLeft,
   CalendarClock,
-  CheckCircle2,
   ChevronDown,
   ClipboardList,
+  Clock,
   Pencil,
   Play,
   Plus,
@@ -33,9 +33,17 @@ import {
   formatDateIso,
   formatTime12h,
   formatTime24h,
-  parseLocalDateTime,
+  formatTimeHHmm12h,
 } from '../utils/time.ts';
+import type { AppToastFn } from './appFeedback.ts';
 import { BulkImportDialog } from './BulkImportDialog.tsx';
+import {
+  evaluateOpenSessionSchedulePrompt,
+  formatSessionScheduleRange,
+  shouldShowSaveAsDefaultEndTime,
+  validateScheduledEndTimeInput,
+  type OpenSessionSchedulePrompt,
+} from './sessionSchedule.ts';
 import { useModalDialog, useRetainedValue } from './useModalDialog.ts';
 
 interface SectionsViewProps {
@@ -47,7 +55,49 @@ interface SectionsViewProps {
   onOpenSessionScanner: (classSession: ClassSession) => void;
   onOpenSessionRoster: (classSessionId: string) => void;
   onPrintReplacementCard?: (sectionId: string, studentId: string) => void;
-  onToast?: (message: string) => void;
+  onToast?: AppToastFn;
+}
+
+function DefaultEndTimeField({
+  inputId,
+  value,
+  onChange,
+}: {
+  inputId: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-1.5 border-t border-[var(--border)] pt-3">
+      <label
+        htmlFor={inputId}
+        className="ios-section-label !mb-0 !px-0 block"
+      >
+        Default End Time (Optional)
+      </label>
+      <div className="flex items-center gap-2">
+        <input
+          id={inputId}
+          type="time"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className="ios-input tabular min-w-0 flex-1"
+        />
+        {value !== '' && (
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            className="ios-btn-secondary shrink-0 px-3 text-xs"
+          >
+            Clear
+          </button>
+        )}
+      </div>
+      <p className="text-xs text-[var(--ink-muted)]">
+        Changes apply to future Class Sessions only.
+      </p>
+    </div>
+  );
 }
 
 export function SectionsView({
@@ -61,17 +111,17 @@ export function SectionsView({
   onPrintReplacementCard,
   onToast,
 }: SectionsViewProps) {
-  const [errorBanner, setErrorBanner] = useState<string | null>(null);
-
   // Create Section sheet state
   const [showNewSection, setShowNewSection] = useState(false);
   const [newSectionName, setNewSectionName] = useState('');
+  const [newSectionEndTime, setNewSectionEndTime] = useState('');
   const [newSectionError, setNewSectionError] = useState<string | null>(null);
 
-  // Rename Section sheet state
-  const [renamingSection, setRenamingSection] = useState(false);
-  const [renameValue, setRenameValue] = useState('');
-  const [renameSectionError, setRenameSectionError] = useState<string | null>(
+  // Edit Section sheet state
+  const [editingSection, setEditingSection] = useState(false);
+  const [editSectionName, setEditSectionName] = useState('');
+  const [editSectionEndTime, setEditSectionEndTime] = useState('');
+  const [editSectionError, setEditSectionError] = useState<string | null>(
     null,
   );
 
@@ -81,16 +131,23 @@ export function SectionsView({
   const [sessionStartTime, setSessionStartTime] = useState(() =>
     formatTime24h(new Date()).slice(0, 5),
   );
+  const [sessionEndTime, setSessionEndTime] = useState('');
+  const [saveAsDefaultEndTime, setSaveAsDefaultEndTime] = useState(false);
   const [sessionLabel, setSessionLabel] = useState('');
   const [sessionLateGrace, setSessionLateGrace] = useState('5');
   const [sessionTimeLimit, setSessionTimeLimit] = useState('10');
+  const [sessionError, setSessionError] = useState<string | null>(null);
+
+  // Already-ended confirmation dialog state
+  const [endTimePrompt, setEndTimePrompt] =
+    useState<OpenSessionSchedulePrompt | null>(null);
+  const renderedEndTimePrompt = useRetainedValue(endTimePrompt);
 
   // Add Student sheet state
   const [showAddStudent, setShowAddStudent] = useState(false);
   const [newLastName, setNewLastName] = useState('');
   const [newFirstName, setNewFirstName] = useState('');
   const [addStudentError, setAddStudentError] = useState<string | null>(null);
-  const [addStudentNotice, setAddStudentNotice] = useState<string | null>(null);
   const [addingStudent, setAddingStudent] = useState(false);
 
   // Import Students dialog state
@@ -113,18 +170,20 @@ export function SectionsView({
 
   const newSectionDialogRef = useRef<HTMLDialogElement | null>(null);
   const newSectionInputRef = useRef<HTMLInputElement | null>(null);
-  const renameSectionDialogRef = useRef<HTMLDialogElement | null>(null);
-  const renameSectionInputRef = useRef<HTMLInputElement | null>(null);
+  const editSectionDialogRef = useRef<HTMLDialogElement | null>(null);
+  const editSectionInputRef = useRef<HTMLInputElement | null>(null);
   const addStudentDialogRef = useRef<HTMLDialogElement | null>(null);
   const addStudentFormRef = useRef<HTMLFormElement | null>(null);
   const addStudentLastNameRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const sessionDialogRef = useRef<HTMLDialogElement | null>(null);
+  const endTimePromptDialogRef = useRef<HTMLDialogElement | null>(null);
   const newSectionTitleId = useId();
-  const renameSectionTitleId = useId();
+  const editSectionTitleId = useId();
   const addStudentTitleId = useId();
   const editStudentTitleId = useId();
   const sessionTitleId = useId();
+  const endTimePromptTitleId = useId();
 
   useModalDialog(
     newSectionDialogRef,
@@ -134,9 +193,9 @@ export function SectionsView({
   );
 
   useModalDialog(
-    renameSectionDialogRef,
-    renamingSection,
-    closeRenameSection,
+    editSectionDialogRef,
+    editingSection,
+    closeEditSection,
     true,
   );
 
@@ -161,6 +220,13 @@ export function SectionsView({
     true,
   );
 
+  useModalDialog(
+    endTimePromptDialogRef,
+    endTimePrompt !== null,
+    () => setEndTimePrompt(null),
+    true,
+  );
+
   useEffect(() => {
     if (!showNewSection) return;
     const id = requestAnimationFrame(() => newSectionInputRef.current?.focus());
@@ -168,12 +234,12 @@ export function SectionsView({
   }, [showNewSection]);
 
   useEffect(() => {
-    if (!renamingSection) return;
+    if (!editingSection) return;
     const id = requestAnimationFrame(() =>
-      renameSectionInputRef.current?.focus(),
+      editSectionInputRef.current?.focus(),
     );
     return () => cancelAnimationFrame(id);
-  }, [renamingSection]);
+  }, [editingSection]);
 
   useEffect(() => {
     if (!showAddStudent) return;
@@ -251,11 +317,13 @@ export function SectionsView({
       : 0;
 
   useEffect(() => {
-    setRenamingSection(false);
-    resetRenameSectionFields();
+    setEditingSection(false);
+    resetEditSectionFields();
     setShowAddStudent(false);
     resetAddStudentFields();
     setShowImportStudents(false);
+    setEndTimePrompt(null);
+    setShowOpenSession(false);
   }, [activeSectionId]);
 
   const activeStudents = students.filter((s) => s.active);
@@ -264,6 +332,7 @@ export function SectionsView({
 
   function resetNewSectionFields() {
     setNewSectionName('');
+    setNewSectionEndTime('');
     setNewSectionError(null);
   }
 
@@ -279,9 +348,11 @@ export function SectionsView({
   async function handleCreateSection(e: FormEvent) {
     e.preventDefault();
     setNewSectionError(null);
-    setErrorBanner(null);
     try {
-      const created = await service.createSection(newSectionName);
+      const created = await service.createSection(
+        newSectionName,
+        newSectionEndTime || undefined,
+      );
       closeNewSection();
       onSelectSection(created.id);
       onToast?.(`Created Section "${created.name}".`);
@@ -290,32 +361,37 @@ export function SectionsView({
     }
   }
 
-  function resetRenameSectionFields() {
-    setRenameValue('');
-    setRenameSectionError(null);
+  function resetEditSectionFields() {
+    setEditSectionName('');
+    setEditSectionEndTime('');
+    setEditSectionError(null);
   }
 
-  function closeRenameSection() {
-    setRenamingSection(false);
+  function closeEditSection() {
+    setEditingSection(false);
   }
 
-  function openRenameSection(sectionName: string) {
-    setRenameValue(sectionName);
-    setRenameSectionError(null);
-    setRenamingSection(true);
+  function openEditSection(section: Section) {
+    setEditSectionName(section.name);
+    setEditSectionEndTime(section.defaultEndTime ?? '');
+    setEditSectionError(null);
+    setEditingSection(true);
   }
 
-  async function handleRenameSection(e: FormEvent) {
+  async function handleEditSection(e: FormEvent) {
     e.preventDefault();
     if (!activeSection) return;
-    setRenameSectionError(null);
-    setErrorBanner(null);
+    setEditSectionError(null);
     try {
-      const updated = await service.renameSection(activeSection.id, renameValue);
-      closeRenameSection();
-      onToast?.(`Renamed Section to "${updated.name}".`);
+      const updated = await service.updateSection(activeSection.id, {
+        name: editSectionName,
+        defaultEndTime:
+          editSectionEndTime.trim() === '' ? null : editSectionEndTime,
+      });
+      closeEditSection();
+      onToast?.(`Updated Section "${updated.name}".`);
     } catch (err) {
-      setRenameSectionError(getErrorMessage(err));
+      setEditSectionError(getErrorMessage(err));
     }
   }
 
@@ -323,7 +399,6 @@ export function SectionsView({
     setNewLastName('');
     setNewFirstName('');
     setAddStudentError(null);
-    setAddStudentNotice(null);
     setAddingStudent(false);
   }
 
@@ -339,7 +414,6 @@ export function SectionsView({
   async function submitAddStudent(mode: 'addNext' | 'close') {
     if (!activeSection || addingStudent) return;
     setAddStudentError(null);
-    setErrorBanner(null);
     setAddingStudent(true);
     try {
       const created = await service.createStudent({
@@ -351,13 +425,11 @@ export function SectionsView({
       if (mode === 'addNext') {
         setNewLastName('');
         setNewFirstName('');
-        setAddStudentNotice(`Added ${created.lastName}, ${created.firstName}.`);
         requestAnimationFrame(() => addStudentLastNameRef.current?.focus());
       } else {
         closeAddStudent();
       }
     } catch (err) {
-      setAddStudentNotice(null);
       setAddStudentError(getErrorMessage(err));
     } finally {
       setAddingStudent(false);
@@ -378,7 +450,6 @@ export function SectionsView({
   }
 
   function openEditStudent(student: Student) {
-    setErrorBanner(null);
     setSheetError(null);
     setConfirmRegenerate(false);
     setRegenerating(false);
@@ -460,37 +531,99 @@ export function SectionsView({
     }
   }
 
-  async function handleStartOpenSession() {
-    setErrorBanner(null);
+  async function openStartSessionSheet(prefillEndTime: string) {
     const settings = await service.getSettings();
     const now = new Date();
     setSessionDate(formatDateIso(now));
     setSessionStartTime(formatTime24h(now).slice(0, 5));
+    setSessionEndTime(prefillEndTime);
+    setSaveAsDefaultEndTime(false);
     setSessionLabel('');
     setSessionLateGrace(String(settings.defaultLateGracePeriodMinutes));
     setSessionTimeLimit(String(settings.defaultPassTimeLimitMinutes));
+    setSessionError(null);
     setShowOpenSession(true);
   }
+
+  async function handleStartOpenSession() {
+    if (!activeSection) return;
+    const prompt = evaluateOpenSessionSchedulePrompt(
+      activeSection,
+      classSessions,
+      new Date(),
+    );
+    if (prompt.shouldPrompt) {
+      setEndTimePrompt(prompt);
+      return;
+    }
+    await openStartSessionSheet(activeSection.defaultEndTime ?? '');
+  }
+
+  async function handleConfirmEndTimePrompt() {
+    setEndTimePrompt(null);
+    await openStartSessionSheet('');
+  }
+
+  function handleSessionEndTimeChange(nextValue: string) {
+    setSessionEndTime(nextValue);
+    setSessionError(null);
+    if (
+      !shouldShowSaveAsDefaultEndTime(nextValue, activeSection?.defaultEndTime)
+    ) {
+      setSaveAsDefaultEndTime(false);
+    }
+  }
+
+  const scheduledEndError = showOpenSession
+    ? validateScheduledEndTimeInput(
+        sessionDate,
+        sessionStartTime,
+        sessionEndTime,
+      )
+    : null;
+  const showSaveDefaultToggle = shouldShowSaveAsDefaultEndTime(
+    sessionEndTime,
+    activeSection?.defaultEndTime,
+  );
 
   async function handleCreateClassSession(e: FormEvent) {
     e.preventDefault();
     if (!activeSection) return;
-    setErrorBanner(null);
+    setSessionError(null);
+    const validationError = validateScheduledEndTimeInput(
+      sessionDate,
+      sessionStartTime,
+      sessionEndTime,
+    );
+    if (validationError) {
+      setSessionError(validationError);
+      return;
+    }
     unlockScanAudio();
     try {
+      const trimmedEnd = sessionEndTime.trim();
       const created = await service.openClassSession({
         sectionId: activeSection.id,
         date: sessionDate,
         scheduledStartTime: sessionStartTime,
+        ...(trimmedEnd ? { scheduledEndTime: trimmedEnd } : {}),
         label: sessionLabel,
         lateGracePeriodMinutes: Number(sessionLateGrace),
         passTimeLimitMinutes: Number(sessionTimeLimit),
       });
+      if (
+        saveAsDefaultEndTime &&
+        shouldShowSaveAsDefaultEndTime(trimmedEnd, activeSection.defaultEndTime)
+      ) {
+        await service.updateSection(activeSection.id, {
+          defaultEndTime: trimmedEnd,
+        });
+      }
       setShowOpenSession(false);
       onToast?.(`Opened Class Session for ${activeSection.name}.`);
       onOpenSessionScanner(created);
     } catch (err) {
-      setErrorBanner(getErrorMessage(err));
+      setSessionError(getErrorMessage(err));
     }
   }
 
@@ -508,29 +641,6 @@ export function SectionsView({
           New Section
         </button>
       </div>
-
-      {errorBanner && (
-        <div
-          role="alert"
-          className="ios-reveal flex items-start justify-between gap-3 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3.5 py-2.5 text-sm text-[var(--alert-ink)]"
-        >
-          <div className="flex items-start gap-2 pt-0.5">
-            <AlertCircle
-              className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
-              aria-hidden="true"
-            />
-            <span>{errorBanner}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setErrorBanner(null)}
-            aria-label="Dismiss error"
-            className="inline-flex items-center justify-center rounded-lg px-2 text-[var(--alert-ink)] hover:bg-[var(--ink)]/10"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-      )}
 
       {/* Empty State when no Sections exist */}
       {sections.length === 0 && (
@@ -561,13 +671,9 @@ export function SectionsView({
                       : formatDateDisplay(openSession.date)}
                   </p>
                   <p className="tabular mt-0.5 text-xs text-[var(--ink-muted)]">
-                    Start{' '}
-                    {formatTime12h(
-                      parseLocalDateTime(
-                        openSession.date,
-                        openSession.scheduledStartTime,
-                      ),
-                    )}{' '}
+                    {openSession.scheduledEndTime
+                      ? formatSessionScheduleRange(openSession)
+                      : `Start ${formatSessionScheduleRange(openSession)}`}{' '}
                     · {openSession.lateGracePeriodMinutes}m grace ·{' '}
                     {openSession.passTimeLimitMinutes}m Time Limit
                   </p>
@@ -675,14 +781,28 @@ export function SectionsView({
               {activeSection && (
                 <button
                   type="button"
-                  onClick={() => openRenameSection(activeSection.name)}
-                  aria-label="Rename Section"
+                  onClick={() => openEditSection(activeSection)}
+                  aria-label="Edit Section"
                   className="ios-btn-secondary h-11 w-11 shrink-0 px-0"
                 >
                   <Pencil className="h-4 w-4" aria-hidden="true" />
                 </button>
               )}
             </div>
+
+            {activeSection && (
+              <div className="flex items-center gap-1.5 px-0.5 text-xs text-[var(--ink-muted)]">
+                <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  Default End Time:{' '}
+                  <strong className="tabular font-semibold text-[var(--ink)]">
+                    {activeSection.defaultEndTime
+                      ? formatTimeHHmm12h(activeSection.defaultEndTime)
+                      : 'Not set'}
+                  </strong>
+                </span>
+              </div>
+            )}
 
             {activeSection && (
               <button
@@ -727,9 +847,7 @@ export function SectionsView({
           ) : (
             <ul className="ios-list">
               {classSessions.slice(0, 5).map((session) => {
-                const start12h = formatTime12h(
-                  parseLocalDateTime(session.date, session.scheduledStartTime),
-                );
+                const scheduleRange = formatSessionScheduleRange(session);
                 const isSelected = session.id === activeClassSessionId;
                 return (
                   <li
@@ -739,7 +857,7 @@ export function SectionsView({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="tabular text-sm font-semibold text-[var(--ink)]">
-                          {formatDateDisplay(session.date)} · {start12h}
+                          {formatDateDisplay(session.date)} · {scheduleRange}
                         </span>
                         <span
                           className={
@@ -750,6 +868,11 @@ export function SectionsView({
                         >
                           {session.status}
                         </span>
+                        {session.status === 'Closed' && session.autoClosed && (
+                          <span className="rounded-full border border-[var(--border-strong)] bg-[var(--surface-low)] px-2 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
+                            Auto-closed
+                          </span>
+                        )}
                       </div>
                       <p className="tabular truncate text-xs text-[var(--ink-muted)]">
                         {session.label ? `${session.label} · ` : ''}
@@ -959,26 +1082,34 @@ export function SectionsView({
           )}
 
           <form onSubmit={handleCreateSection} className="space-y-4">
-            <div className="ios-card p-3.5 space-y-1.5">
-              <label
-                htmlFor="new-section-name-input"
-                className="ios-section-label !mb-0 !px-0 block"
-              >
-                Section Name
-              </label>
-              <input
-                ref={newSectionInputRef}
-                id="new-section-name-input"
-                type="text"
-                required
-                value={newSectionName}
-                onChange={(e) => setNewSectionName(e.target.value)}
-                placeholder="e.g., Grade 10 - Rizal"
-                className="ios-input"
+            <div className="ios-card p-3.5 space-y-3">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="new-section-name-input"
+                  className="ios-section-label !mb-0 !px-0 block"
+                >
+                  Section Name
+                </label>
+                <input
+                  ref={newSectionInputRef}
+                  id="new-section-name-input"
+                  type="text"
+                  required
+                  value={newSectionName}
+                  onChange={(e) => setNewSectionName(e.target.value)}
+                  placeholder="e.g., Grade 10 - Rizal"
+                  className="ios-input"
+                />
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Use a clear Section name that matches your Student roster.
+                </p>
+              </div>
+
+              <DefaultEndTimeField
+                inputId="new-section-end-time-input"
+                value={newSectionEndTime}
+                onChange={setNewSectionEndTime}
               />
-              <p className="text-xs text-[var(--ink-muted)]">
-                Use a clear Section name that matches your Student roster.
-              </p>
             </div>
 
             <button type="submit" className="ios-btn-primary w-full">
@@ -988,43 +1119,43 @@ export function SectionsView({
         </div>
       </dialog>
 
-      {/* Rename Section Sheet */}
+      {/* Edit Section Sheet */}
       <dialog
-        ref={renameSectionDialogRef}
+        ref={editSectionDialogRef}
         className="bottom-sheet"
-        aria-labelledby={renameSectionTitleId}
+        aria-labelledby={editSectionTitleId}
         {...({ closedby: 'any' } as Record<string, string>)}
         onCancel={(e) => {
           e.preventDefault();
-          closeRenameSection();
+          closeEditSection();
         }}
         onClose={() => {
-          if (renamingSection) {
-            closeRenameSection();
+          if (editingSection) {
+            closeEditSection();
           }
-          resetRenameSectionFields();
+          resetEditSectionFields();
         }}
       >
         <div className="sheet-grabber" aria-hidden="true" />
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-2">
             <h1
-              id={renameSectionTitleId}
+              id={editSectionTitleId}
               className="font-display text-lg font-bold text-[var(--ink)]"
             >
-              Rename Section
+              Edit Section
             </h1>
             <button
               type="button"
-              onClick={closeRenameSection}
-              aria-label="Cancel Rename Section"
+              onClick={closeEditSection}
+              aria-label="Cancel Edit Section"
               className="ios-btn-secondary px-3 text-xs"
             >
               Cancel
             </button>
           </div>
 
-          {renameSectionError && (
+          {editSectionError && (
             <div
               role="alert"
               className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
@@ -1033,32 +1164,40 @@ export function SectionsView({
                 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
                 aria-hidden="true"
               />
-              <span>{renameSectionError}</span>
+              <span>{editSectionError}</span>
             </div>
           )}
 
-          <form onSubmit={handleRenameSection} className="space-y-4">
-            <div className="ios-card p-3.5 space-y-1.5">
-              <label
-                htmlFor="rename-section-name-input"
-                className="ios-section-label !mb-0 !px-0 block"
-              >
-                Section Name
-              </label>
-              <input
-                ref={renameSectionInputRef}
-                id="rename-section-name-input"
-                type="text"
-                required
-                value={renameValue}
-                onChange={(e) => setRenameValue(e.target.value)}
-                placeholder="e.g., Grade 10 - Rizal"
-                className="ios-input"
+          <form onSubmit={handleEditSection} className="space-y-4">
+            <div className="ios-card p-3.5 space-y-3">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="edit-section-name-input"
+                  className="ios-section-label !mb-0 !px-0 block"
+                >
+                  Section Name
+                </label>
+                <input
+                  ref={editSectionInputRef}
+                  id="edit-section-name-input"
+                  type="text"
+                  required
+                  value={editSectionName}
+                  onChange={(e) => setEditSectionName(e.target.value)}
+                  placeholder="e.g., Grade 10 - Rizal"
+                  className="ios-input"
+                />
+              </div>
+
+              <DefaultEndTimeField
+                inputId="edit-section-end-time-input"
+                value={editSectionEndTime}
+                onChange={setEditSectionEndTime}
               />
             </div>
 
             <button type="submit" className="ios-btn-primary w-full">
-              Save Name
+              Save Changes
             </button>
           </form>
         </div>
@@ -1117,19 +1256,6 @@ export function SectionsView({
                 aria-hidden="true"
               />
               <span>{addStudentError}</span>
-            </div>
-          )}
-
-          {addStudentNotice && (
-            <div
-              role="status"
-              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--attendance)]/35 bg-[var(--attendance-soft)] px-3 py-2 text-xs font-medium text-[var(--attendance-strong)]"
-            >
-              <CheckCircle2
-                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--attendance)]"
-                aria-hidden="true"
-              />
-              <span>{addStudentNotice}</span>
             </div>
           )}
 
@@ -1449,6 +1575,84 @@ export function SectionsView({
         )}
       </dialog>
 
+      {/* Already Ended Today Confirmation Sheet */}
+      <dialog
+        ref={endTimePromptDialogRef}
+        className="bottom-sheet"
+        aria-labelledby={endTimePromptTitleId}
+        {...({ closedby: 'any' } as Record<string, string>)}
+        onCancel={(e) => {
+          e.preventDefault();
+          setEndTimePrompt(null);
+        }}
+        onClose={() => {
+          if (endTimePrompt !== null) setEndTimePrompt(null);
+        }}
+      >
+        <div className="sheet-grabber" aria-hidden="true" />
+        {renderedEndTimePrompt && (
+          <div className="space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h1
+                  id={endTimePromptTitleId}
+                  className="font-display text-lg font-bold text-[var(--ink)]"
+                >
+                  Scheduled Class Session Ended
+                </h1>
+                {activeSection && (
+                  <p className="text-xs text-[var(--ink-muted)]">
+                    {activeSection.name}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setEndTimePrompt(null)}
+                aria-label="Cancel Open Class Session"
+                className="ios-btn-secondary px-3 text-xs"
+              >
+                Cancel
+              </button>
+            </div>
+
+            <div className="ios-card p-3.5 space-y-2 text-sm text-[var(--ink)]">
+              <p>
+                {renderedEndTimePrompt.timePassed &&
+                renderedEndTimePrompt.closedToday &&
+                renderedEndTimePrompt.defaultEndTime
+                  ? `Today's Default End Time (${formatTimeHHmm12h(renderedEndTimePrompt.defaultEndTime)}) has already passed, and a Class Session for this Section already closed today.`
+                  : renderedEndTimePrompt.timePassed &&
+                      renderedEndTimePrompt.defaultEndTime
+                    ? `Today's Default End Time (${formatTimeHHmm12h(renderedEndTimePrompt.defaultEndTime)}) has already passed.`
+                    : 'A Class Session for this Section already closed today.'}
+              </p>
+              <p className="text-xs text-[var(--ink-muted)]">
+                Continue to Start Class Session with Scheduled End cleared so
+                you can open a session manually or set a new end time.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setEndTimePrompt(null)}
+                className="ios-btn-secondary text-sm"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmEndTimePrompt}
+                className="ios-btn-primary text-sm"
+              >
+                Open Without End Time
+              </button>
+            </div>
+          </div>
+        )}
+      </dialog>
+
       {/* Start Class Session Sheet */}
       <dialog
         ref={sessionDialogRef}
@@ -1489,6 +1693,19 @@ export function SectionsView({
             </button>
           </div>
 
+          {sessionError && (
+            <div
+              role="alert"
+              className="ios-reveal flex items-start gap-2 rounded-[10px] border border-[var(--alert)] bg-[var(--alert-soft)] px-3 py-2 text-xs text-[var(--alert-ink)]"
+            >
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-[var(--alert)]"
+                aria-hidden="true"
+              />
+              <span>{sessionError}</span>
+            </div>
+          )}
+
           <form onSubmit={handleCreateClassSession} className="space-y-4">
             <div>
               <p className="ios-section-label">Schedule</p>
@@ -1509,7 +1726,10 @@ export function SectionsView({
                     type="date"
                     required
                     value={sessionDate}
-                    onChange={(e) => setSessionDate(e.target.value)}
+                    onChange={(e) => {
+                      setSessionDate(e.target.value);
+                      setSessionError(null);
+                    }}
                     className="ios-input tabular w-auto min-w-0 max-w-full text-right text-sm font-medium"
                   />
                 </label>
@@ -1521,10 +1741,72 @@ export function SectionsView({
                     type="time"
                     required
                     value={sessionStartTime}
-                    onChange={(e) => setSessionStartTime(e.target.value)}
+                    onChange={(e) => {
+                      setSessionStartTime(e.target.value);
+                      setSessionError(null);
+                    }}
                     className="ios-input tabular w-auto min-w-0 max-w-full text-right text-sm font-medium"
                   />
                 </label>
+                <div className="px-3.5 py-2 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label
+                      htmlFor="session-end-time-input"
+                      className="shrink-0 text-sm font-medium text-[var(--ink)]"
+                    >
+                      Scheduled End
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="session-end-time-input"
+                        type="time"
+                        value={sessionEndTime}
+                        onChange={(e) =>
+                          handleSessionEndTimeChange(e.target.value)
+                        }
+                        className="ios-input tabular w-auto min-w-0 max-w-full text-right text-sm font-medium"
+                      />
+                      {sessionEndTime !== '' && (
+                        <button
+                          type="button"
+                          onClick={() => handleSessionEndTimeChange('')}
+                          aria-label="Clear Scheduled End"
+                          className="ios-btn-secondary shrink-0 px-2.5 text-xs"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {scheduledEndError && (
+                    <p
+                      role="alert"
+                      className="text-xs font-medium text-[var(--alert)]"
+                    >
+                      {scheduledEndError}
+                    </p>
+                  )}
+                </div>
+                {showSaveDefaultToggle && (
+                  <label className="flex min-h-[44px] cursor-pointer items-start gap-3 px-3.5 py-2.5">
+                    <input
+                      type="checkbox"
+                      checked={saveAsDefaultEndTime}
+                      onChange={(e) =>
+                        setSaveAsDefaultEndTime(e.target.checked)
+                      }
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--primary)]"
+                    />
+                    <span className="min-w-0 space-y-0.5">
+                      <span className="block text-sm font-medium text-[var(--ink)]">
+                        Save as default end time
+                      </span>
+                      <span className="block text-xs text-[var(--ink-muted)]">
+                        Saving applies to future Class Sessions only.
+                      </span>
+                    </span>
+                  </label>
+                )}
                 <label className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
                   <span className="shrink-0 text-sm font-medium text-[var(--ink)]">
                     Period / Label

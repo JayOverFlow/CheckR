@@ -153,6 +153,81 @@ export function parseLocalDateTime(dateIso: string, timeHHmm: string): Date {
   return parsed;
 }
 
+/** Return true when value is a valid local 24-hour HH:mm time string. */
+export function isValidTimeHHmm(value: unknown): value is string {
+  return (
+    typeof value === 'string' && /^([01]\d|2[0-3]):([0-5]\d)$/.test(value)
+  );
+}
+
+/** Validate and normalize an optional HH:mm time string; returns undefined when blank/nullish. */
+export function normalizeOptionalTimeHHmm(
+  value: string | null | undefined,
+  label: string,
+): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (!isValidTimeHHmm(trimmed)) {
+    throw new Error(`${label} must be a valid HH:mm time.`);
+  }
+  return trimmed;
+}
+
+export type ScheduledEndTimeValidationResult =
+  | { ok: true; scheduledEndTime?: string }
+  | { ok: false; error: string };
+
+/** Validate optional Scheduled End (HH:mm) against Scheduled Start and current time. */
+export function validateScheduledEndTime(input: {
+  date: string;
+  scheduledStartTime: string;
+  scheduledEndTime?: string | null;
+  now?: Date | string | number;
+}): ScheduledEndTimeValidationResult {
+  const trimmedEnd = input.scheduledEndTime?.trim() ?? '';
+  if (!trimmedEnd) {
+    return { ok: true };
+  }
+  if (!isValidTimeHHmm(trimmedEnd)) {
+    return {
+      ok: false,
+      error: 'Scheduled End must be a valid HH:mm time.',
+    };
+  }
+  if (!input.date.trim() || !input.scheduledStartTime.trim()) {
+    return { ok: true, scheduledEndTime: trimmedEnd };
+  }
+
+  let startDate: Date;
+  let endDate: Date;
+  try {
+    startDate = parseLocalDateTime(input.date, input.scheduledStartTime);
+    endDate = parseLocalDateTime(input.date, trimmedEnd);
+  } catch {
+    return { ok: true, scheduledEndTime: trimmedEnd };
+  }
+
+  if (endDate.getTime() <= startDate.getTime()) {
+    return {
+      ok: false,
+      error: 'Scheduled End must be after Scheduled Start.',
+    };
+  }
+  if (endDate.getTime() <= toNowMs(input.now)) {
+    return {
+      ok: false,
+      error: 'Scheduled End must be in the future.',
+    };
+  }
+  return { ok: true, scheduledEndTime: trimmedEnd };
+}
+
+/** Format an HH:mm time string in 12-hour standard time with AM/PM via formatTime12h. */
+export function formatTimeHHmm12h(timeHHmm: string): string {
+  return formatTime12h(parseLocalDateTime('2000-01-01', timeHHmm));
+}
+
 /** Format elapsed seconds as mm:ss (or h:mm:ss when >= 1 hour). */
 export function formatElapsed(totalSeconds: number): string {
   const clamped = Math.max(0, Math.floor(totalSeconds));

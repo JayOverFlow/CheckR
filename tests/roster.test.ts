@@ -61,6 +61,85 @@ describe('CheckR Roster Service', () => {
     await expect(service.renameSection(s2.id, '')).rejects.toThrow();
   });
 
+  it('creates, updates, and clears Section defaultEndTime without modifying existing Open or Closed Class Sessions', async () => {
+    const { service } = makeTestService();
+
+    // Unset defaultEndTime omits the property cleanly
+    const plain = await service.createSection('Grade 10 - Luna');
+    expect('defaultEndTime' in plain).toBe(false);
+
+    // Whitespace defaultEndTime also omits the property
+    const blankEnd = await service.createSection('Grade 10 - Mabini', '   ');
+    expect('defaultEndTime' in blankEnd).toBe(false);
+
+    // Valid HH:mm defaultEndTime is stored
+    const withEnd = await service.createSection('Grade 10 - Rizal', '09:30');
+    expect(withEnd.defaultEndTime).toBe('09:30');
+
+    // Invalid defaultEndTime is rejected on create
+    await expect(
+      service.createSection('Bad Time', '9:30'),
+    ).rejects.toThrow(/HH:mm/i);
+    await expect(
+      service.createSection('Bad Hour', '24:00'),
+    ).rejects.toThrow(/HH:mm/i);
+
+    // Open and Closed Class Sessions exist for this Section
+    const openSession = await service.openClassSession({
+      sectionId: withEnd.id,
+      date: '2026-09-01',
+      scheduledStartTime: '08:00',
+    });
+    const closedSession = await service.openClassSession({
+      sectionId: withEnd.id,
+      date: '2026-09-02',
+      scheduledStartTime: '08:00',
+    });
+    await service.closeClassSession(closedSession.id);
+    const closedBefore = await service.getClassSession(closedSession.id);
+
+    // renameSection preserves defaultEndTime
+    const renamed = await service.renameSection(
+      withEnd.id,
+      'Grade 10 - Rizal AM',
+    );
+    expect(renamed.name).toBe('Grade 10 - Rizal AM');
+    expect(renamed.defaultEndTime).toBe('09:30');
+
+    // updateSection updates both name and defaultEndTime
+    const updated = await service.updateSection(withEnd.id, {
+      name: 'Grade 10 - Rizal Updated',
+      defaultEndTime: '10:15',
+    });
+    expect(updated.name).toBe('Grade 10 - Rizal Updated');
+    expect(updated.defaultEndTime).toBe('10:15');
+
+    // updateSection rejects invalid defaultEndTime
+    await expect(
+      service.updateSection(withEnd.id, { defaultEndTime: '25:10' }),
+    ).rejects.toThrow(/HH:mm/i);
+
+    // updateSection clears defaultEndTime when empty string or null
+    const clearedEmpty = await service.updateSection(withEnd.id, {
+      defaultEndTime: '',
+    });
+    expect(clearedEmpty.defaultEndTime).toBeUndefined();
+    expect('defaultEndTime' in clearedEmpty).toBe(false);
+
+    await service.updateSection(withEnd.id, { defaultEndTime: '11:00' });
+    const clearedNull = await service.updateSection(withEnd.id, {
+      defaultEndTime: null,
+    });
+    expect(clearedNull.defaultEndTime).toBeUndefined();
+    expect('defaultEndTime' in clearedNull).toBe(false);
+
+    // Existing Open and Closed Class Sessions were untouched
+    expect(await service.getClassSession(openSession.id)).toEqual(openSession);
+    expect(await service.getClassSession(closedSession.id)).toEqual(
+      closedBefore,
+    );
+  });
+
   it('creates Students with unique CHK:<4-char> Scan Codes and lists Section roster sorted by lastName then firstName', async () => {
     const { service } = makeTestService();
     const section = await service.createSection('Grade 10 - Rizal');

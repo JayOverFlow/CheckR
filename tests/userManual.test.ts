@@ -237,6 +237,13 @@ describe('CheckR Offline Teacher User Manual Parser', () => {
       'Session Summary',
       'Overall Summary',
       '12-hour AM/PM',
+      'Default End Time',
+      'Edit Section',
+      'Scheduled End',
+      'Save as default end time',
+      'Open Without End Time',
+      'Set Scheduled End',
+      'snackbar',
     ]) {
       expect(extracted).toContain(term);
     }

@@ -5,9 +5,11 @@ import {
   createOverTimeAlertState,
   createToastController,
   DEFAULT_TOAST_DURATION_MS,
+  ERROR_TOAST_DURATION_MS,
   dismissOverTimePasses,
   evaluateOverTimeAlerts,
   formatOverTimeBannerText,
+  syncToastPopover,
   triggerOverTimeBrowserNotification,
   type ToastMessage,
 } from '../src/ui/appFeedback.ts';
@@ -73,6 +75,7 @@ describe('createToastController', () => {
     controller.show('  Created Section "Grade 10 - Rizal".  ');
     expect(snapshots).toHaveLength(1);
     expect(snapshots[0]?.message).toBe('Created Section "Grade 10 - Rizal".');
+    expect(snapshots[0]?.tone).toBe('success');
     expect(typeof snapshots[0]?.id).toBe('number');
 
     vi.advanceTimersByTime(DEFAULT_TOAST_DURATION_MS - 1);
@@ -131,6 +134,110 @@ describe('createToastController', () => {
 
     vi.advanceTimersByTime(DEFAULT_TOAST_DURATION_MS * 2);
     expect(onChange).toHaveBeenCalledTimes(3);
+  });
+
+  it('supports info (3000ms) and error (5000ms) tones and manual dismiss', () => {
+    const snapshots: Array<ToastMessage | null> = [];
+    const controller = createToastController((toast) => {
+      snapshots.push(toast);
+    });
+
+    expect(ERROR_TOAST_DURATION_MS).toBe(5000);
+
+    // Info tone auto-dismisses at 3000ms.
+    controller.show('Restored 3 sections.', 'info');
+    expect(snapshots[0]).toMatchObject({
+      message: 'Restored 3 sections.',
+      tone: 'info',
+    });
+    vi.advanceTimersByTime(DEFAULT_TOAST_DURATION_MS - 1);
+    expect(snapshots).toHaveLength(1);
+    vi.advanceTimersByTime(1);
+    expect(snapshots).toHaveLength(2);
+    expect(snapshots[1]).toBeNull();
+
+    // Error tone stays visible past 3000ms and auto-dismisses at 5000ms.
+    controller.show('Storage quota exceeded.', 'error');
+    expect(snapshots[2]).toMatchObject({
+      message: 'Storage quota exceeded.',
+      tone: 'error',
+    });
+    vi.advanceTimersByTime(DEFAULT_TOAST_DURATION_MS);
+    expect(snapshots).toHaveLength(3);
+    vi.advanceTimersByTime(ERROR_TOAST_DURATION_MS - DEFAULT_TOAST_DURATION_MS - 1);
+    expect(snapshots).toHaveLength(3);
+    vi.advanceTimersByTime(1);
+    expect(snapshots).toHaveLength(4);
+    expect(snapshots[3]).toBeNull();
+
+    // Blank message with explicit tone is ignored without disturbing an active error toast,
+    // and manual dismiss cancels the 5000ms timer immediately.
+    controller.show('Could not export report.', 'error');
+    controller.show('   ', 'info');
+    expect(snapshots).toHaveLength(5);
+
+    controller.dismiss();
+    expect(snapshots).toHaveLength(6);
+    expect(snapshots[5]).toBeNull();
+
+    vi.advanceTimersByTime(ERROR_TOAST_DURATION_MS);
+    expect(snapshots).toHaveLength(6);
+  });
+});
+
+describe('syncToastPopover', () => {
+  it('promotes to Top Layer via showPopover, re-stacks if already open, hides when closed, and falls back safely', () => {
+    const calls: string[] = [];
+    let isOpen = false;
+    const host = {
+      matches(selector: string) {
+        return selector === ':popover-open' && isOpen;
+      },
+      showPopover() {
+        calls.push('showPopover');
+        isOpen = true;
+      },
+      hidePopover() {
+        calls.push('hidePopover');
+        isOpen = false;
+      },
+    };
+
+    syncToastPopover(host, true);
+    expect(calls).toEqual(['showPopover']);
+
+    // Opening again while already :popover-open hides then shows to stay above newly opened dialogs.
+    syncToastPopover(host, true);
+    expect(calls).toEqual(['showPopover', 'hidePopover', 'showPopover']);
+
+    syncToastPopover(host, false);
+    expect(calls).toEqual([
+      'showPopover',
+      'hidePopover',
+      'showPopover',
+      'hidePopover',
+    ]);
+
+    // Closing when already closed is a no-op.
+    syncToastPopover(host, false);
+    expect(calls).toHaveLength(4);
+
+    // Safe fallback when null, unsupported, or throwing.
+    expect(() => syncToastPopover(null, true)).not.toThrow();
+    expect(() => syncToastPopover({}, true)).not.toThrow();
+    expect(() =>
+      syncToastPopover(
+        {
+          showPopover() {
+            throw new Error('Unsupported popover state');
+          },
+          hidePopover() {
+            throw new Error('Unsupported popover state');
+          },
+        },
+        true,
+      ),
+    ).not.toThrow();
   });
 });
 

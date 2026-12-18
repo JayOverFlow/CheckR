@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SessionRosterEntry } from '../src/service/sessions.ts';
+import type { ClassSession, Section } from '../src/db/types.ts';
+import type {
+  AutoClosedSessionSummary,
+  SessionRosterEntry,
+} from '../src/service/sessions.ts';
 import {
   computeLateRate,
   computePassReasonPercent,
@@ -7,6 +11,14 @@ import {
   syncCustomDateRange,
 } from '../src/ui/analyticsMetrics.ts';
 import { filterRosterEntries } from '../src/ui/rosterFilter.ts';
+import {
+  evaluateOpenSessionSchedulePrompt,
+  formatAutoClosedToastMessage,
+  formatSessionScheduleRange,
+  getNextAutoCloseDelayMs,
+  shouldShowSaveAsDefaultEndTime,
+  validateScheduledEndTimeInput,
+} from '../src/ui/sessionSchedule.ts';
 import {
   createTransientFeedbackController,
   DEFAULT_FEEDBACK_DURATION_MS,
@@ -210,5 +222,258 @@ describe('createTransientFeedbackController', () => {
 
     vi.advanceTimersByTime(DEFAULT_FEEDBACK_DURATION_MS * 2);
     expect(onChange).toHaveBeenCalledTimes(2);
+  });
+});
+
+function makeSection(defaultEndTime?: string): Section {
+  return {
+    id: 'sec-1',
+    name: 'Grade 10 - Rizal',
+    ...(defaultEndTime !== undefined ? { defaultEndTime } : {}),
+    createdAt: '2026-09-01T00:00:00.000Z',
+    updatedAt: '2026-09-01T00:00:00.000Z',
+  };
+}
+
+function makeSession(
+  overrides: Partial<ClassSession> & Pick<ClassSession, 'id' | 'date' | 'status'>,
+): ClassSession {
+  return {
+    sectionId: 'sec-1',
+    scheduledStartTime: '08:00',
+    lateGracePeriodMinutes: 5,
+    passTimeLimitMinutes: 10,
+    openedAt: `${overrides.date}T08:00:00.000Z`,
+    ...overrides,
+  };
+}
+
+describe('sessionSchedule helpers', () => {
+  it('evaluateOpenSessionSchedulePrompt skips confirmation when Section has no defaultEndTime or neither trigger holds', () => {
+    const nowBefore = new Date(2026, 8, 10, 8, 30, 0);
+
+    expect(
+      evaluateOpenSessionSchedulePrompt(makeSection(), [], nowBefore),
+    ).toEqual({
+      shouldPrompt: false,
+      timePassed: false,
+      closedToday: false,
+      defaultEndTime: null,
+    });
+
+    // Before defaultEndTime (09:30), with only a yesterday Closed session and a today Open session
+    const sessions: ClassSession[] = [
+      makeSession({ id: 'yest', date: '2026-09-09', status: 'Closed' }),
+      makeSession({ id: 'open-today', date: '2026-09-10', status: 'Open' }),
+      makeSession({
+        id: 'other-sec-closed',
+        sectionId: 'sec-2',
+        date: '2026-09-10',
+        status: 'Closed',
+      }),
+    ];
+    expect(
+      evaluateOpenSessionSchedulePrompt(makeSection('09:30'), sessions, nowBefore),
+    ).toEqual({
+      shouldPrompt: false,
+      timePassed: false,
+      closedToday: false,
+      defaultEndTime: '09:30',
+    });
+  });
+
+  it('evaluateOpenSessionSchedulePrompt prompts when today defaultEndTime has passed or a session already closed today', () => {
+    // Exact defaultEndTime boundary (now === todayDefaultEnd)
+    expect(
+      evaluateOpenSessionSchedulePrompt(
+        makeSection('09:30'),
+        [],
+        new Date(2026, 8, 10, 9, 30, 0),
+      ),
+    ).toEqual({
+      shouldPrompt: true,
+      timePassed: true,
+      closedToday: false,
+      defaultEndTime: '09:30',
+    });
+
+    // Before defaultEndTime, but a Class Session for this Section already closed today
+    expect(
+      evaluateOpenSessionSchedulePrompt(
+        makeSection('09:30'),
+        [makeSession({ id: 'closed-today', date: '2026-09-10', status: 'Closed' })],
+        new Date(2026, 8, 10, 9, 0, 0),
+      ),
+    ).toEqual({
+      shouldPrompt: true,
+      timePassed: false,
+      closedToday: true,
+      defaultEndTime: '09:30',
+    });
+  });
+
+  it('validateScheduledEndTimeInput validates non-empty end time against start time and now', () => {
+    const now = new Date(2026, 8, 10, 8, 15, 0);
+
+    // Blank is optional / valid
+    expect(validateScheduledEndTimeInput('2026-09-10', '08:00', '', now)).toBeNull();
+    expect(
+      validateScheduledEndTimeInput('2026-09-10', '08:00', '   ', now),
+    ).toBeNull();
+
+    // <= Scheduled Start
+    expect(
+      validateScheduledEndTimeInput('2026-09-10', '08:30', '08:30', now),
+    ).toMatch(/after/i);
+    expect(
+      validateScheduledEndTimeInput('2026-09-10', '08:30', '08:20', now),
+    ).toMatch(/after/i);
+
+    // <= now (today or past date)
+    expect(
+      validateScheduledEndTimeInput('2026-09-10', '08:00', '08:15', now),
+    ).toMatch(/future/i);
+    expect(
+      validateScheduledEndTimeInput('2026-09-09', '08:00', '09:30', now),
+    ).toMatch(/future/i);
+
+    // Valid (> start and > now)
+    expect(
+      validateScheduledEndTimeInput('2026-09-10', '08:00', '09:30', now),
+    ).toBeNull();
+    expect(
+      validateScheduledEndTimeInput('2026-09-11', '07:30', '08:00', now),
+    ).toBeNull();
+  });
+
+  it('shouldShowSaveAsDefaultEndTime appears only when Scheduled End is set and differs from Section default', () => {
+    expect(shouldShowSaveAsDefaultEndTime('', undefined)).toBe(false);
+    expect(shouldShowSaveAsDefaultEndTime('', '09:30')).toBe(false);
+    expect(shouldShowSaveAsDefaultEndTime('09:30', '09:30')).toBe(false);
+    expect(shouldShowSaveAsDefaultEndTime('09:30', undefined)).toBe(true);
+    expect(shouldShowSaveAsDefaultEndTime('10:00', '09:30')).toBe(true);
+  });
+
+  it('formatSessionScheduleRange displays start – end when scheduledEndTime is set and start alone otherwise', () => {
+    expect(
+      formatSessionScheduleRange({
+        date: '2026-09-10',
+        scheduledStartTime: '08:00',
+        scheduledEndTime: '09:00',
+      }),
+    ).toBe('8:00 AM – 9:00 AM');
+
+    expect(
+      formatSessionScheduleRange({
+        date: '2026-09-10',
+        scheduledStartTime: '13:15',
+      }),
+    ).toBe('1:15 PM');
+  });
+
+  it('formatAutoClosedToastMessage summarizes one or multiple auto-closed Class Sessions concisely', () => {
+    expect(formatAutoClosedToastMessage([])).toBe('');
+
+    const baseSession = makeSession({
+      id: 's1',
+      date: '2026-09-10',
+      status: 'Closed',
+      scheduledEndTime: '09:00',
+      autoClosed: true,
+    });
+    const singleWithLabel: AutoClosedSessionSummary = {
+      classSession: baseSession,
+      sectionId: 'sec-1',
+      sectionName: 'Grade 10 - Rizal',
+      label: 'Period 1',
+      scheduledEndTime: '09:00',
+      absentMarkedCount: 2,
+      unreturnedPassCount: 1,
+    };
+    expect(formatAutoClosedToastMessage([singleWithLabel])).toBe(
+      'Auto-closed Grade 10 - Rizal (Period 1) at 9:00 AM.',
+    );
+
+    const singleNoLabel: AutoClosedSessionSummary = {
+      ...singleWithLabel,
+      label: undefined,
+    };
+    expect(formatAutoClosedToastMessage([singleNoLabel])).toBe(
+      'Auto-closed Grade 10 - Rizal Class Session at 9:00 AM.',
+    );
+
+    expect(
+      formatAutoClosedToastMessage([singleWithLabel, singleNoLabel]),
+    ).toBe('Auto-closed 2 Class Sessions at Scheduled End.');
+  });
+
+  it('getNextAutoCloseDelayMs computes next due wait time across Open sessions with scheduledEndTime', () => {
+    const nowMs = new Date(2026, 8, 10, 8, 59, 45).getTime();
+
+    expect(
+      getNextAutoCloseDelayMs(
+        [
+          makeSession({ id: 'open-no-end', date: '2026-09-10', status: 'Open' }),
+          makeSession({
+            id: 'closed-with-end',
+            date: '2026-09-10',
+            status: 'Closed',
+            scheduledEndTime: '09:00',
+          }),
+        ],
+        nowMs,
+      ),
+    ).toBeNull();
+
+    // Exact 15s remaining -> 15_000ms
+    expect(
+      getNextAutoCloseDelayMs(
+        [
+          makeSession({
+            id: 'open-due-soon',
+            date: '2026-09-10',
+            status: 'Open',
+            scheduledEndTime: '09:00',
+          }),
+          makeSession({
+            id: 'open-later',
+            date: '2026-09-10',
+            status: 'Open',
+            scheduledEndTime: '11:00',
+          }),
+        ],
+        nowMs,
+      ),
+    ).toBe(15_000);
+
+    // Far future capped at maxWaitMs (30_000ms)
+    expect(
+      getNextAutoCloseDelayMs(
+        [
+          makeSession({
+            id: 'open-later',
+            date: '2026-09-10',
+            status: 'Open',
+            scheduledEndTime: '11:00',
+          }),
+        ],
+        nowMs,
+      ),
+    ).toBe(30_000);
+
+    // Already due -> 0ms
+    expect(
+      getNextAutoCloseDelayMs(
+        [
+          makeSession({
+            id: 'open-past',
+            date: '2026-09-10',
+            status: 'Open',
+            scheduledEndTime: '08:30',
+          }),
+        ],
+        nowMs,
+      ),
+    ).toBe(0);
   });
 });

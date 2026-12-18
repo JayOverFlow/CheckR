@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AlertCircle, Check, CheckCircle2, Info, Printer, QrCode, Search, X } from 'lucide-react';
+import { Check, Info, Printer, QrCode, Search, X } from 'lucide-react';
 import { shareOrDownloadFile } from '../adapters/exportFile.ts';
 import type { Section, Student } from '../db/types.ts';
 import type { CheckRService } from '../service/index.ts';
@@ -10,6 +10,7 @@ import {
   CARDS_PER_PAGE,
   renderPrintableCardsPdf,
 } from '../service/printableCardsPdf.ts';
+import type { AppToastFn } from './appFeedback.ts';
 import { CheckRCardLogo } from './CheckRCardLogo.tsx';
 import { matchesStudentQuery } from './rosterFilter.ts';
 import { useTransientFeedback } from './useTransientFeedback.ts';
@@ -27,7 +28,7 @@ interface PrintableCardsViewProps {
   onSelectSection: (sectionId: string) => void;
   preset?: CardPrintPreset | null;
   onConsumePreset?: () => void;
-  onToast?: (message: string) => void;
+  onToast?: AppToastFn;
 }
 
 function chunkCards(cards: PrintableCard[], size: number): PrintableCard[][] {
@@ -51,10 +52,6 @@ export function PrintableCardsView({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [subsetQuery, setSubsetQuery] = useState('');
   const [isExporting, setIsExporting] = useState(false);
-  const [exportNotice, setExportNotice] = useState<{
-    tone: 'success' | 'error';
-    text: string;
-  } | null>(null);
   const pdfFeedback = useTransientFeedback();
 
   useEffect(() => {
@@ -130,7 +127,6 @@ export function PrintableCardsView({
   async function handleExportPdf() {
     if (cards.length === 0 || isExporting) return;
     setIsExporting(true);
-    setExportNotice(null);
     pdfFeedback.clear('print-pdf');
     try {
       const activeSection = sections.find((s) => s.id === activeSectionId);
@@ -145,20 +141,16 @@ export function PrintableCardsView({
         'application/pdf',
       );
       if (outcome !== 'cancelled') {
-        setExportNotice({
-          tone: 'success',
-          text: `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${filename} (${cards.length} ${cards.length === 1 ? 'card' : 'cards'}).`,
-        });
         pdfFeedback.trigger('print-pdf');
         onToast?.(
-          `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${filename}.`,
+          `${outcome === 'shared' ? 'Shared' : 'Downloaded'} ${filename} (${cards.length} ${cards.length === 1 ? 'card' : 'cards'}).`,
         );
       }
     } catch (err) {
-      setExportNotice({
-        tone: 'error',
-        text: err instanceof Error ? err.message : 'Could not generate PDF.',
-      });
+      onToast?.(
+        err instanceof Error ? err.message : 'Could not generate PDF.',
+        'error',
+      );
     } finally {
       setIsExporting(false);
     }
@@ -225,40 +217,6 @@ export function PrintableCardsView({
             )}
           </button>
         </div>
-
-        {exportNotice && (
-          <div
-            role="status"
-            className={`ios-reveal flex items-start justify-between gap-2 rounded-[10px] border px-3 py-2.5 text-xs ${
-              exportNotice.tone === 'success'
-                ? 'border-[var(--attendance)]/35 bg-[var(--attendance-soft)] text-[var(--attendance-strong)]'
-                : 'border-[var(--alert)]/40 bg-[var(--alert-soft)] text-[var(--alert-ink)]'
-            }`}
-          >
-            <div className="flex min-w-0 items-start gap-2 pt-0.5">
-              {exportNotice.tone === 'success' ? (
-                <CheckCircle2
-                  className="mt-0.5 h-4 w-4 shrink-0"
-                  aria-hidden="true"
-                />
-              ) : (
-                <AlertCircle
-                  className="mt-0.5 h-4 w-4 shrink-0"
-                  aria-hidden="true"
-                />
-              )}
-              <span className="break-all">{exportNotice.text}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setExportNotice(null)}
-              aria-label="Dismiss PDF export notice"
-              className="inline-flex shrink-0 items-center justify-center rounded-lg px-2"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
-        )}
 
         {/* 100% / Actual Size Reminder Banner */}
         <div

@@ -1,6 +1,7 @@
 import { runAtomicWrite, type CheckRDatabase } from '../db/database.ts';
 import type { Section, Student } from '../db/types.ts';
 import { slugifySegment } from '../utils/text.ts';
+import { normalizeOptionalTimeHHmm } from '../utils/time.ts';
 import { collectAllScanCodes, generateUniqueScanCode } from './scanCode.ts';
 
 function normalizeRequiredText(value: string, label: string): string {
@@ -21,6 +22,11 @@ export function compareStudentsByName(a: Student, b: Student): number {
   });
   if (firstCmp !== 0) return firstCmp;
   return a.createdAt.localeCompare(b.createdAt);
+}
+
+export interface UpdateSectionInput {
+  name?: string;
+  defaultEndTime?: string | null;
 }
 
 export interface CreateStudentInput {
@@ -192,12 +198,22 @@ export function createRosterService(db: CheckRDatabase) {
   return {
     parseBulkRosterInput,
     buildStudentImportTemplateCsv,
-    async createSection(name: string): Promise<Section> {
+    async createSection(
+      name: string,
+      defaultEndTime?: string | null,
+    ): Promise<Section> {
       const normalizedName = normalizeRequiredText(name, 'Section name');
+      const normalizedEndTime = normalizeOptionalTimeHHmm(
+        defaultEndTime,
+        'Default End Time',
+      );
       const now = new Date().toISOString();
       const section: Section = {
         id: crypto.randomUUID(),
         name: normalizedName,
+        ...(normalizedEndTime !== undefined
+          ? { defaultEndTime: normalizedEndTime }
+          : {}),
         createdAt: now,
         updatedAt: now,
       };
@@ -218,21 +234,41 @@ export function createRosterService(db: CheckRDatabase) {
       return db.sections.get(id);
     },
 
-    async renameSection(id: string, name: string): Promise<Section> {
-      const normalizedName = normalizeRequiredText(name, 'Section name');
+    async updateSection(
+      id: string,
+      input: UpdateSectionInput,
+    ): Promise<Section> {
+      const normalizedName =
+        input.name !== undefined
+          ? normalizeRequiredText(input.name, 'Section name')
+          : undefined;
+      const hasDefaultEndTime = input.defaultEndTime !== undefined;
+      const normalizedEndTime = hasDefaultEndTime
+        ? normalizeOptionalTimeHHmm(input.defaultEndTime, 'Default End Time')
+        : undefined;
+
       return runAtomicWrite(db, [db.sections], async () => {
         const existing = await db.sections.get(id);
         if (!existing) {
           throw new Error('Section not found.');
         }
+        const { defaultEndTime: existingEndTime, ...rest } = existing;
+        const nextEndTime = hasDefaultEndTime
+          ? normalizedEndTime
+          : existingEndTime;
         const updated: Section = {
-          ...existing,
-          name: normalizedName,
+          ...rest,
+          name: normalizedName ?? existing.name,
+          ...(nextEndTime !== undefined ? { defaultEndTime: nextEndTime } : {}),
           updatedAt: new Date().toISOString(),
         };
         await db.sections.put(updated);
         return updated;
       });
+    },
+
+    async renameSection(id: string, name: string): Promise<Section> {
+      return this.updateSection(id, { name });
     },
 
     async createStudent(input: CreateStudentInput): Promise<Student> {

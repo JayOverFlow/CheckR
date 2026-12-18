@@ -349,6 +349,146 @@ describe('CheckR Settings & Backup Service', () => {
     expect(restoredSettings.lastBackupAt).toBe('2026-09-05T08:00:00.000Z');
   });
 
+  it('preserves Section defaultEndTime and ClassSession scheduledEndTime in backups while accepting v2 backups without them and rejecting invalid HH:mm values', async () => {
+    const source = makeTestService();
+    const withDefault = await source.service.createSection(
+      'Grade 10 - Rizal',
+      '09:30',
+    );
+    const withoutDefault = await source.service.createSection(
+      'Grade 10 - Bonifacio',
+    );
+
+    const sessionWithEnd = await source.service.openClassSession({
+      sectionId: withDefault.id,
+      date: '2026-09-01',
+      scheduledStartTime: '08:00',
+      scheduledEndTime: '09:30',
+      now: new Date(2026, 8, 1, 7, 55),
+    });
+    const sessionWithoutEnd = await source.service.openClassSession({
+      sectionId: withoutDefault.id,
+      date: '2026-09-01',
+      scheduledStartTime: '10:00',
+      now: new Date(2026, 8, 1, 9, 55),
+    });
+
+    const exported = await source.service.exportJsonBackup(
+      new Date('2026-09-01T11:00:00.000Z'),
+    );
+
+    // Unset optional fields are omitted cleanly in exported JSON
+    const parsedExport = JSON.parse(exported.json);
+    const exportedWithoutDefault = parsedExport.data.sections.find(
+      (s: { id: string }) => s.id === withoutDefault.id,
+    );
+    const exportedSessionWithoutEnd = parsedExport.data.classSessions.find(
+      (s: { id: string }) => s.id === sessionWithoutEnd.id,
+    );
+    expect('defaultEndTime' in exportedWithoutDefault).toBe(false);
+    expect('scheduledEndTime' in exportedSessionWithoutEnd).toBe(false);
+
+    // Restore preserves set fields and omits unset fields
+    const target = makeTestService();
+    await target.service.restoreJsonBackup(exported.json);
+    expect((await target.service.getSection(withDefault.id))?.defaultEndTime).toBe(
+      '09:30',
+    );
+    expect(
+      'defaultEndTime' in
+        ((await target.service.getSection(withoutDefault.id)) ?? {}),
+    ).toBe(false);
+    expect(
+      (await target.service.getClassSession(sessionWithEnd.id))?.scheduledEndTime,
+    ).toBe('09:30');
+    expect(
+      'scheduledEndTime' in
+        ((await target.service.getClassSession(sessionWithoutEnd.id)) ?? {}),
+    ).toBe(false);
+
+    // Rejects invalid defaultEndTime on Section
+    const badSectionBackup = JSON.parse(exported.json);
+    badSectionBackup.data.sections[0].defaultEndTime = '9:30';
+    expect(() =>
+      target.service.validateAndPreviewBackup(JSON.stringify(badSectionBackup)),
+    ).toThrow(/sections/i);
+
+    const emptySectionEndBackup = JSON.parse(exported.json);
+    emptySectionEndBackup.data.sections[0].defaultEndTime = '';
+    expect(() =>
+      target.service.validateAndPreviewBackup(
+        JSON.stringify(emptySectionEndBackup),
+      ),
+    ).toThrow(/sections/i);
+
+    // Rejects invalid scheduledEndTime on ClassSession
+    const badSessionBackup = JSON.parse(exported.json);
+    badSessionBackup.data.classSessions[0].scheduledEndTime = '24:00';
+    expect(() =>
+      target.service.validateAndPreviewBackup(JSON.stringify(badSessionBackup)),
+    ).toThrow(/classSessions/i);
+
+    // Accepts legacy v2 backup JSON with neither field present
+    const legacyV2Backup = JSON.parse(exported.json);
+    for (const sec of legacyV2Backup.data.sections) {
+      delete sec.defaultEndTime;
+    }
+    for (const ses of legacyV2Backup.data.classSessions) {
+      delete ses.scheduledEndTime;
+      delete ses.autoClosed;
+    }
+    const legacyPreview = await target.service.restoreJsonBackup(
+      JSON.stringify(legacyV2Backup),
+    );
+    expect(legacyPreview.counts.sections).toBe(2);
+    expect(legacyPreview.counts.classSessions).toBe(2);
+  });
+
+  it('preserves ClassSession autoClosed boolean in backups while accepting v2 backups without it and rejecting non-booleans', async () => {
+    const source = makeTestService();
+    const section = await source.service.createSection('Grade 10 - Rizal', '09:00');
+    const session = await source.service.openClassSession({
+      sectionId: section.id,
+      date: '2026-09-01',
+      scheduledStartTime: '08:00',
+      scheduledEndTime: '09:00',
+      now: new Date(2026, 8, 1, 7, 55),
+    });
+    await source.db.classSessions.put({
+      ...session,
+      status: 'Closed',
+      closedAt: new Date(2026, 8, 1, 9, 0).toISOString(),
+      autoClosed: true,
+    });
+
+    const exported = await source.service.exportJsonBackup(
+      new Date('2026-09-01T10:00:00.000Z'),
+    );
+
+    const target = makeTestService();
+    await target.service.restoreJsonBackup(exported.json);
+    const restored = await target.service.getClassSession(session.id);
+    expect(restored?.autoClosed).toBe(true);
+
+    // Rejects non-boolean autoClosed
+    const badAutoClosed = JSON.parse(exported.json);
+    badAutoClosed.data.classSessions[0].autoClosed = 'true';
+    expect(() =>
+      target.service.validateAndPreviewBackup(JSON.stringify(badAutoClosed)),
+    ).toThrow(/classSessions/i);
+
+    // Backward compatible with v2 backups lacking autoClosed
+    const withoutAutoClosed = JSON.parse(exported.json);
+    delete withoutAutoClosed.data.classSessions[0].autoClosed;
+    const preview = await target.service.restoreJsonBackup(
+      JSON.stringify(withoutAutoClosed),
+    );
+    expect(preview.counts.classSessions).toBe(1);
+    expect('autoClosed' in ((await target.service.getClassSession(session.id)) ?? {})).toBe(
+      false,
+    );
+  });
+
   it('cascade-deletes a Section and its related records while preserving other Sections', async () => {
     const { db, service } = makeTestService();
     const sectionA = await service.createSection('Grade 10 - Rizal');

@@ -43,14 +43,15 @@ import {
   formatDateDisplay,
   formatElapsed,
   formatTime12h,
-  parseLocalDateTime,
 } from '../utils/time.ts';
+import type { AppToastFn } from './appFeedback.ts';
 import { ManualAttendanceDialog } from './ManualAttendanceDialog.tsx';
 import {
   buildManualPassReasonPrompt,
   PassReasonDialog,
   type PassReasonPromptData,
 } from './PassReasonDialog.tsx';
+import { formatSessionScheduleRange } from './sessionSchedule.ts';
 
 const UNDO_BANNER_DURATION_MS = 5_000;
 const BLUR_HINT_DELAY_MS = 4_000;
@@ -64,7 +65,7 @@ interface ScannerViewProps {
   onOpenRoster: () => void;
   onOpenPasses: () => void;
   onOpenSections: () => void;
-  onToast?: (message: string) => void;
+  onToast?: AppToastFn;
 }
 
 interface ScanBannerState {
@@ -247,9 +248,6 @@ export function ScannerView({
             undoToken: result.undoToken,
           });
         } else {
-          onToast?.(
-            `Returned Hall Pass for ${result.student.lastName}, ${result.student.firstName}.`,
-          );
           setBanner({
             id,
             tone: 'green',
@@ -454,9 +452,6 @@ export function ScannerView({
         entryMethod: passPrompt.entryMethod,
       });
       setPassPrompt(null);
-      onToast?.(
-        `Started Hall Pass for ${res.student.lastName}, ${res.student.firstName} (${res.hallPass.reason}).`,
-      );
       if (res.autoAttendanceRecord) {
         playScanTone('warning', settings.soundMuted);
         setBanner({
@@ -492,9 +487,6 @@ export function ScannerView({
       const res = await service.confirmEarlyHallPassReturn({ hallPassId });
       playScanTone('logged', settings.soundMuted);
       setBannerFocusHeld(false);
-      onToast?.(
-        `Returned Hall Pass for ${res.student.lastName}, ${res.student.firstName}.`,
-      );
       setBanner({
         id: Date.now() + Math.random(),
         tone: 'green',
@@ -554,9 +546,7 @@ export function ScannerView({
   }
 
   if (classSession.status === 'Closed') {
-    const start12h = formatTime12h(
-      parseLocalDateTime(classSession.date, classSession.scheduledStartTime),
-    );
+    const scheduleRange = formatSessionScheduleRange(classSession);
     return (
       <div className="p-4">
         <div className="ios-card p-5 space-y-3">
@@ -565,8 +555,10 @@ export function ScannerView({
           </h1>
           <p className="text-sm text-[var(--ink-muted)]">
             {activeSection.name} · {formatDateDisplay(classSession.date)} (
-            {start12h}) is Closed. Open a new Class Session to scan QR cards, or
-            review and edit records in Roster.
+            {scheduleRange}){' '}
+            {classSession.autoClosed ? 'was auto-closed' : 'is Closed'}. Open a
+            new Class Session to scan QR cards, or review and edit records in
+            Roster.
           </p>
           <div className="flex flex-wrap gap-2">
             <button

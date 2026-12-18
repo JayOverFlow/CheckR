@@ -17,6 +17,7 @@ import { compareStudentsByName } from '../service/roster.ts';
 import type { SessionRosterEntry } from '../service/sessions.ts';
 import { evaluateHallPassTiming } from '../utils/hallPass.ts';
 import { formatElapsed, formatTime12h } from '../utils/time.ts';
+import type { AppToastFn } from './appFeedback.ts';
 import {
   ATTENDANCE_STATUSES,
   STATUS_ACTIVE_BUTTON_CLASSES,
@@ -39,7 +40,7 @@ interface ManualAttendanceDialogProps {
     hallPass: HallPass,
     undoToken: string,
   ) => void;
-  onToast?: (message: string) => void;
+  onToast?: AppToastFn;
 }
 
 export function ManualAttendanceDialog({
@@ -156,10 +157,13 @@ export function ManualAttendanceDialog({
         hallPassId: view.hallPass.id,
         entryMethod: 'manual',
       });
-      onHallPassReturned?.(result.student, result.hallPass, result.undoToken);
-      onToast?.(
-        `Returned Hall Pass for ${result.student.lastName}, ${result.student.firstName}.`,
-      );
+      if (onHallPassReturned) {
+        onHallPassReturned(result.student, result.hallPass, result.undoToken);
+      } else {
+        onToast?.(
+          `Returned Hall Pass for ${result.student.lastName}, ${result.student.firstName}.`,
+        );
+      }
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? err.message : 'Could not return Hall Pass.',
